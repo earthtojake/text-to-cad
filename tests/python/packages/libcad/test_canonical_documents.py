@@ -32,6 +32,8 @@ from cad._engine import build as engine_build
 from cad._engine import document
 from tests.python.support.canonical import differences
 from tests.python.support.documents import kernel_bytes
+from nanocct.NCollection import NCollection_IndexedMap
+from nanocct.TopTools import TopTools_ShapeMapHasher
 
 REPO = Path(__file__).resolve().parents[4]
 FIXTURES = REPO / "packages" / "libcad" / "tools" / "fixtures"
@@ -123,7 +125,7 @@ def answers(doc) -> dict[str, bytes]:
 
 def labels(doc) -> list:
     """Every label under a kernel document's own, parents first."""
-    from OCP.TDF import TDF_ChildIterator
+    from nanocct.TDF import TDF_ChildIterator
 
     found, children = [], TDF_ChildIterator(doc.Main(), True)
     while children.More():
@@ -136,11 +138,11 @@ def without_shapes(data: bytes, writer: str | None = None, keys: dict[str, str] 
     """An .xbf's document as the kernel saves it with no shape and no placement on any label: everything else the file
     holds, byte for byte. With ``writer``, under that writer record; with ``keys``, each part's claimed key the one
     ``keys`` gives for it."""
-    from OCP.Standard import Standard_GUID
-    from OCP.TCollection import TCollection_AsciiString
-    from OCP.TDataStd import TDataStd_AsciiString
-    from OCP.TNaming import TNaming_NamedShape
-    from OCP.XCAFDoc import XCAFDoc_Location
+    from nanocct.Standard import Standard_GUID
+    from nanocct.TCollection import TCollection_AsciiString
+    from nanocct.TDataStd import TDataStd_AsciiString
+    from nanocct.TNaming import TNaming_NamedShape
+    from nanocct.XCAFDoc import XCAFDoc_Location
 
     doc = document.read_bytes(data)
     if writer is not None:
@@ -158,15 +160,16 @@ def shapes_of(data: bytes) -> tuple[list, list]:
     """What each label of an .xbf's document holds for a shape, labels in order: its entry, the shape's kind, how many
     sub-shapes it has, and where it lies among the sub-shapes of its parent label's shape (an element's label; 0 for
     any other); and, beside them, the numbers of each one's placement."""
-    from OCP.TCollection import TCollection_AsciiString
-    from OCP.TDF import TDF_Tool
-    from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS_Shape
-    from OCP.XCAFDoc import XCAFDoc_ShapeTool
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.TCollection import TCollection_AsciiString
+    from nanocct.TDF import TDF_Tool
+    from nanocct.TopExp import TopExp
+    from nanocct.TopoDS import TopoDS_Shape
+    from nanocct.XCAFDoc import XCAFDoc_ShapeTool
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
 
     def mapped(shape):
-        found = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        found = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
         TopExp.MapShapes_s(shape, found)
         return found
 

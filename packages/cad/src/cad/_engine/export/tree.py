@@ -41,8 +41,8 @@ def _located(matrix: np.ndarray) -> Any:
     build's components are (``moved`` to the origin): a component placed by the empty
     location is the very shape of its prototype, and the shape tool and the STEP writer
     then take the one for the other (a STEP's occurrence names come out shifted)."""
-    from OCP.gp import gp_Trsf
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.gp import gp_Trsf
+    from nanocct.TopLoc import TopLoc_Location
 
     trsf = gp_Trsf()
     trsf.SetValues(*(float(matrix[row, column]) for row in range(3) for column in range(4)))

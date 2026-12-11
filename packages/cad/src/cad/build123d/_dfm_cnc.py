@@ -769,9 +769,9 @@ def _measure_part(model: Model, index: int, axes: int, turning: bool, tools: tup
 
 def _voids(model: Model) -> list[dict[str, Any]]:
     """Closed cavities: the inner shells of the part's solids."""
-    from OCP.BRepClass3d import BRepClass3d
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
+    from nanocct.BRepClass3d import BRepClass3d
+    from nanocct.BRepGProp import BRepGProp
+    from nanocct.GProp import GProp_GProps
 
     found = []
     for solid in model.part.solids():

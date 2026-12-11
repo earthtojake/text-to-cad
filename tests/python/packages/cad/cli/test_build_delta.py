@@ -74,9 +74,9 @@ class BoundsTest(unittest.TestCase):
         """The world box's size from each (shape, location) pair's exact box (``AddOptimal``) in the
         shape's own frame placed at the location, as ``cad inspect`` measures it, to the run line's
         figures."""
-        from OCP.Bnd import Bnd_Box
-        from OCP.BRepBndLib import BRepBndLib
-        from OCP.gp import gp_Pnt
+        from nanocct.Bnd import Bnd_Box
+        from nanocct.BRepBndLib import BRepBndLib
+        from nanocct.gp import gp_Pnt
 
         from cad._engine.delta import _shown
 
@@ -100,7 +100,7 @@ class BoundsTest(unittest.TestCase):
 
         loft = bd.loft([bd.Plane.XY.offset(z) * bd.Circle(r) for z, r in ((0, 10), (20, 30), (40, 10))])
         side = next(face for face in loft.faces() if face.geom_type == bd.GeomType.BSPLINE)
-        from OCP.BRep import BRep_Tool
+        from nanocct.BRep import BRep_Tool
 
         surface = BRep_Tool.Surface_s(side.wrapped)
         poles = [(surface.Pole(i, j).X(), surface.Pole(i, j).Z()) for i in range(1, surface.NbUPoles() + 1)
@@ -136,9 +136,9 @@ class BoundsTest(unittest.TestCase):
         (``delta._in_period``)."""
         import math
 
-        from OCP.Geom import Geom_CylindricalSurface, Geom_RectangularTrimmedSurface
-        from OCP.GeomConvert import GeomConvert
-        from OCP.gp import gp_Ax3
+        from nanocct.Geom import Geom_CylindricalSurface, Geom_RectangularTrimmedSurface
+        from nanocct.GeomConvert import GeomConvert
+        from nanocct.gp import gp_Ax3
 
         from cad._engine import delta
 

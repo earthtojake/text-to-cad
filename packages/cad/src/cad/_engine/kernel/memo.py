@@ -188,11 +188,12 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from OCP.BRep import BRep_TEdge, BRep_TFace, BRep_TVertex
-from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
-from OCP.TopExp import TopExp
-from OCP.TopoDS import TopoDS_Compound
-from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+from nanocct.BRep import BRep_TEdge, BRep_TFace, BRep_TVertex
+from nanocct.TopAbs import TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
+from nanocct.TopExp import TopExp
+from nanocct.TopoDS import TopoDS_Compound
+from nanocct.NCollection import NCollection_IndexedMap
+from nanocct.TopTools import TopTools_ShapeMapHasher
 
 from cad._engine.build import BuildError
 from cad._engine.kernel.bounds import box_limits
@@ -1713,7 +1714,7 @@ def _named_path(values: tuple, kwargs: dict) -> str | None:
         if kind == "TCollection_AsciiString":
             return value.ToCString()
         if kind == "OSD_Path":
-            from OCP.TCollection import TCollection_AsciiString
+            from nanocct.TCollection import TCollection_AsciiString
 
             text = TCollection_AsciiString()
             value.SystemName(text)
@@ -1946,7 +1947,7 @@ def _query_parts(given: tuple, kwargs: dict, state: "_Run", read: list) -> tuple
     """A query's arguments as key parts: each shape by its memo key, geometry alone
     (``_query_shape``; its record appended to ``read``), each other argument as an
     operation's (``_normalize``)."""
-    from OCP.TopoDS import TopoDS_Shape
+    from nanocct.TopoDS import TopoDS_Shape
 
     shape_type = _build123d().Shape
 
@@ -2028,7 +2029,7 @@ def _revived(kept: Any) -> Any:
 
         return Vector(*kept[1])
     from build123d.geometry import BoundBox
-    from OCP.Bnd import Bnd_Box
+    from nanocct.Bnd import Bnd_Box
 
     bnd = Bnd_Box()
     if kept[1]:
@@ -2304,7 +2305,7 @@ def _analysis_part(value: Any, state: "_Run", read: list | None) -> Any:
     """One input or setting of an OCCT analysis as a key part: a shape by its memo key
     (``_query_handle``), a number, a bool or None as an operation's, an OCCT enumeration by
     its value."""
-    from OCP.TopoDS import TopoDS_Shape
+    from nanocct.TopoDS import TopoDS_Shape
 
     if isinstance(value, TopoDS_Shape):
         if read is None:
@@ -2322,7 +2323,7 @@ def _analysis_part(value: Any, state: "_Run", read: list | None) -> Any:
 def _shape_argument(value: Any) -> Any:
     """A shape an analysis is given, or ``_Unkeyable``: what no key names, a progress range
     included, keeps it OCCT's own."""
-    from OCP.TopoDS import TopoDS_Shape
+    from nanocct.TopoDS import TopoDS_Shape
 
     if not isinstance(value, TopoDS_Shape):
         raise _Unkeyable(f"not a shape: {type(value).__name__}")
@@ -2355,8 +2356,8 @@ class _CheckSpec(_Spec):
         return (self.data("SetData", args, None) if args else None), {}
 
     def data(self, method: str, args: tuple, current: tuple | None) -> tuple:
-        from OCP.BOPAlgo import BOPAlgo_Operation
-        from OCP.TopoDS import TopoDS_Shape
+        from nanocct.BOPAlgo import BOPAlgo_Operation
+        from nanocct.TopoDS import TopoDS_Shape
 
         if len(args) > 1 and isinstance(args[1], TopoDS_Shape):
             if len(args) > 5:
@@ -2386,8 +2387,8 @@ class _CheckSpec(_Spec):
 def _idle_vertex() -> Any:
     """A vertex at the origin: what an analyzer the memo answered was constructed on, since
     ``BRepCheck_Analyzer`` has no constructor that does not run."""
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
-    from OCP.gp import gp_Pnt
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+    from nanocct.gp import gp_Pnt
 
     return BRepBuilderAPI_MakeVertex(gp_Pnt(0, 0, 0)).Vertex()
 
@@ -2449,7 +2450,7 @@ class _DistanceSpec(_Spec):
                 ("IsMultiThread", "SetMultiThread", None))
 
     def parse(self, args: tuple) -> tuple[tuple | None, dict]:
-        from OCP.Extrema import Extrema_ExtAlgo, Extrema_ExtFlag
+        from nanocct.Extrema import Extrema_ExtAlgo, Extrema_ExtFlag
 
         if not args:
             return None, {}
@@ -2653,9 +2654,9 @@ def _store_pcurves(result: Any, given: tuple) -> None:
     has its p-curve on each plane of the result written once (``BRepLib``, which writes one
     only where the face is a plane and none is stored): the result's own edges, never an
     input's, so the boolean still leaves its inputs as it was given them."""
-    from OCP.BRepLib import BRepLib
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
+    from nanocct.BRepLib import BRepLib
+    from nanocct.TopExp import TopExp_Explorer
+    import nanocct.TopoDS as TopoDS
 
     wrapped = _wrapped(result)
     if wrapped is None:
@@ -2664,11 +2665,11 @@ def _store_pcurves(result: Any, given: tuple) -> None:
     for shape in given:
         handle = _wrapped(shape)
         if handle is not None:
-            edges = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+            edges = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
             TopExp.MapShapes_s(handle, TopAbs_EDGE, edges)
             find = edges.FindKey
             inputs.update(find(ordinal).TShape() for ordinal in range(1, edges.Extent() + 1))
-    faces = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    faces = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(wrapped, TopAbs_FACE, faces)
     for ordinal in range(1, faces.Extent() + 1):
         face = TopoDS.Face(faces.FindKey(ordinal))
@@ -2820,7 +2821,7 @@ class _Run:
         names by ordinal, None when no feature of the run made it, and the feature of the
         run, by index, each feature name of the lineage stands for. ``handle`` is the
         part's ``TopoDS_Shape``; its location is not part of it."""
-        from OCP.TopLoc import TopLoc_Location
+        from nanocct.TopLoc import TopLoc_Location
 
         return self.trace.account(handle.Located(TopLoc_Location()), self.made_by, self.holder)
 
@@ -2835,7 +2836,7 @@ class _Run:
         """The feature of this run whose result holds ``shape`` as a sub-shape (``_SUBS``,
         by its own TShape or its first face's): a part an assembly's copy holds, which no
         call returned itself."""
-        from OCP.TopExp import TopExp_Explorer
+        from nanocct.TopExp import TopExp_Explorer
 
         root = _SUBS.get(shape.TShape())
         if root is None:
@@ -3404,7 +3405,7 @@ def _shape_geometry(kind: str, attrs: dict, wrapped: Any, children: list) -> tup
             None if wrapped is None else (_location_key(wrapped), int(wrapped.Orientation())))
     if children:
         return ("shape", head, tuple(children))
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.TopLoc import TopLoc_Location
 
     return ("shape", head, None if wrapped is None else _Leaf(wrapped.Located(TopLoc_Location())))
 
@@ -3431,7 +3432,7 @@ def _brep(shape: Any) -> bytes:
     with another's in this process, never a key."""
     import io
 
-    from OCP.BinTools import BinTools, BinTools_FormatVersion_VERSION_4
+    from nanocct.BinTools import BinTools, BinTools_FormatVersion_VERSION_4
 
     from cad._engine.mesh import _settled
 
@@ -3447,16 +3448,15 @@ def _measured(shape: Any) -> tuple:
     point, each rounded to 1e-6 and sorted. Two shapes alike but for the order of their BRep's
     entries measure alike; a value one unit in its last place apart may round apart, which
     reads as other geometry (the safe side)."""
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
-    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX
-    from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.BRep import BRep_Tool
+    from nanocct.BRepGProp import BRepGProp
+    from nanocct.GProp import GProp_GProps
+    from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX
+    from nanocct.TopExp import TopExp
+    import nanocct.TopoDS as TopoDS
 
     def each(kind: Any) -> list:
-        found = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        found = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
         TopExp.MapShapes_s(shape, kind, found)
         return [found.FindKey(index) for index in range(1, found.Size() + 1)]
 
@@ -4162,7 +4162,7 @@ _IN_PLACE = frozenset({"ShapeFix_Shape"})
 def _placed_twice(handle: Any) -> bool:
     """Whether ``handle`` holds one edge's or one vertex's TShape at two places or more."""
     for kind in (TopAbs_EDGE, TopAbs_VERTEX):
-        found = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()  # by TShape and place: an edge two faces share is one
+        found = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()  # by TShape and place: an edge two faces share is one
         TopExp.MapShapes_s(handle, kind, found)
         count = found.Extent()
         if count > 1 and len({found.FindKey(ordinal).TShape() for ordinal in range(1, count + 1)}) < count:
@@ -4224,8 +4224,8 @@ def _apart(handle: Any) -> Any:
     """``handle``, or, when it holds one TShape at two places (``_placed_twice``), a copy of it --
     ``BRepBuilderAPI_Copy``, which gives each place a sub-shape of its own: the same geometry,
     every sub-shape at one place. Counted (``copied_apart``)."""
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
-    from OCP.TopoDS import TopoDS_Shape
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_Copy
+    from nanocct.TopoDS import TopoDS_Shape
 
     if not isinstance(handle, TopoDS_Shape) or handle.IsNull() or not _placed_twice(handle):
         return handle
@@ -4239,8 +4239,8 @@ def _unshared(args: tuple) -> tuple:
     a copy of it -- the layer's own ``BRepBuilderAPI_Copy``, so the copy is a feature of
     the model's run, keyed and named as the shape it copies -- outside a model's run, or
     for a shape no placement shares, the arguments as given. Counted (``copied_on_write``)."""
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
-    from OCP.TopoDS import TopoDS_Shape
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_Copy
+    from nanocct.TopoDS import TopoDS_Shape
 
     state = getattr(_LOCAL, "run", None)
     if state is None or state.depth or not any(isinstance(value, TopoDS_Shape) for value in args):
@@ -4386,7 +4386,7 @@ class _Maker:
                 pass
             except Exception:  # noqa: BLE001
                 _STATS["errors"] += 1
-        from OCP.TopoDS import TopoDS_Shape
+        from nanocct.TopoDS import TopoDS_Shape
 
         shapes = [_Given(value) for value in self.args if isinstance(value, TopoDS_Shape)] if own else []
         # Run once: a maker an entry keeps holds no run, argument or call of its own.
@@ -4525,7 +4525,7 @@ class _Maker:
     def key(self) -> tuple[int, list]:
         """The maker's key, as an operation's: its class, the constructor's arguments and
         the setters called, in order; and the shapes it was given, as inputs."""
-        from OCP.TopoDS import TopoDS_Shape
+        from nanocct.TopoDS import TopoDS_Shape
 
         state = self.state
         base = next((value for value in self.args if isinstance(value, TopoDS_Shape)), None)
@@ -4560,8 +4560,8 @@ class _MakerRun:
 def _maker_value(value: Any, state: _Run, base: Any) -> Any:
     """One argument a maker was given, as a key part: a shape by :func:`_raw_key`, a
     transformation by its matrix, an OCCT enumeration by its value."""
-    from OCP.TopoDS import TopoDS_Shape
-    from OCP.gp import gp_GTrsf, gp_Trsf
+    from nanocct.TopoDS import TopoDS_Shape
+    from nanocct.gp import gp_GTrsf, gp_Trsf
 
     if isinstance(value, TopoDS_Shape):
         return ("shape", _raw_key(value, state, base))
@@ -4625,7 +4625,7 @@ def _register_handle(handle: Any, key: tuple[int, int], state: _Run, entry: "_En
 def _constructs(label: str, args: tuple, kwargs: dict) -> bool:
     """Whether a constructor call builds a shape, rather than wrapping a
     ``TopoDS`` the kernel already holds or making an empty one."""
-    from OCP.TopoDS import TopoDS_Shape
+    from nanocct.TopoDS import TopoDS_Shape
 
     given = [value for value in args[1:]] + [value for name, value in kwargs.items()
                                               if name in ("obj", "outer_wire", "edges", "edge", "wire", "curve", "children")]
@@ -4925,7 +4925,7 @@ def _location_key(wrapped: Any) -> bytes:
 
 
 def _identity_key() -> bytes:
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.TopLoc import TopLoc_Location
 
     value = TopLoc_Location().Transformation().Value
     return _TRANSFORM.pack(*(value(row, column) for row in (1, 2, 3) for column in (1, 2, 3, 4)))
@@ -5124,7 +5124,7 @@ def _held_head(tshape: Any, kind: int) -> tuple:
 def _holder(tshape: Any, kind: int) -> tuple["_Made", int]:
     """The persistent root holding ``tshape`` (``_SUBS``) and the TShape's first ordinal
     among the root's sub-shapes of ``kind``."""
-    from OCP.TopAbs import TopAbs_ShapeEnum
+    from nanocct.TopAbs import TopAbs_ShapeEnum
 
     root = _SUBS.get(tshape)
     if root is None or root.tainted or root.parent is not None or not root.persistent():
@@ -5132,7 +5132,7 @@ def _holder(tshape: Any, kind: int) -> tuple["_Made", int]:
     with _LOCK:
         ordinals = _ORDINALS.get((root.tshape, kind))
         if ordinals is None:
-            mapped = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+            mapped = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
             TopExp.MapShapes_s(_handle_of(root.tshape), TopAbs_ShapeEnum(kind), mapped)
             ordinals = {}
             for ordinal in range(1, mapped.Extent() + 1):
@@ -5151,7 +5151,7 @@ def _holder(tshape: Any, kind: int) -> tuple["_Made", int]:
 def _sub_map(parent_wrapped: Any, kind: int) -> Any:
     """``TopExp.MapShapes`` of a located shape for one kind, kept for the shapes
     a model keeps extracting from."""
-    from OCP.TopAbs import TopAbs_ShapeEnum
+    from nanocct.TopAbs import TopAbs_ShapeEnum
 
     key = (hash(parent_wrapped), kind)
     with _LOCK:
@@ -5159,7 +5159,7 @@ def _sub_map(parent_wrapped: Any, kind: int) -> Any:
         if found is not None and found[0].IsSame(parent_wrapped):
             _MAPS.move_to_end(key)
             return found[1]
-    mapped = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    mapped = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(parent_wrapped, TopAbs_ShapeEnum(kind), mapped)
     with _LOCK:
         _MAPS[key] = (parent_wrapped.Located(parent_wrapped.Location()), mapped)
@@ -5351,7 +5351,7 @@ def _rowed(tshape: Any, holder: "_Made | None") -> None:
 
 
 def _handle_of(tshape: Any) -> Any:
-    from OCP.TopoDS import TopoDS_Shape
+    from nanocct.TopoDS import TopoDS_Shape
 
     shape = TopoDS_Shape()
     shape.TShape(tshape)
@@ -5398,7 +5398,7 @@ def _map_subs(wrapped: Any, made: _Made, state: _Run) -> None:
     under the first root to hold them: registering a container of parts
     costs its direct children, not the parts' sub-shapes. A compound no root holds
     is entered, a shape of any other kind mapped whole."""
-    from OCP.TopoDS import TopoDS_Iterator
+    from nanocct.TopoDS import TopoDS_Iterator
 
     if _SUBS.setdefault(wrapped.TShape(), made) is not made:
         return  # a root registered before holds it, and walked below it
@@ -5992,7 +5992,7 @@ def _effects(captured: list[_Captured], state: _Run) -> tuple[list[tuple[int, "_
 
 def _mapped(handle: Any) -> tuple[Any, list]:
     """A shape's full ``TopExp`` map, and the TShape of each sub-shape by ordinal."""
-    mapped = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    mapped = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(handle, mapped)
     find = mapped.FindKey
     return mapped, [find(ordinal).TShape() for ordinal in range(1, mapped.Extent() + 1)]
@@ -6035,7 +6035,7 @@ def _forget_states(made: _Made) -> None:
         for tshape in _mapped(handle)[1]:
             forget(tshape)
         return
-    from OCP.TopoDS import TopoDS_Iterator
+    from nanocct.TopoDS import TopoDS_Iterator
 
     forget(handle.TShape())
     pending = [handle]

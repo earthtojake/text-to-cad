@@ -18,6 +18,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterator
+from nanocct.NCollection import NCollection_IndexedMap
+from nanocct.TopTools import TopTools_ShapeMapHasher
+from nanocct.TopoDS import TopoDS_Shape
 
 if TYPE_CHECKING:
     from cad._engine.refs import Node
@@ -30,11 +33,13 @@ SUFFIXES = (".step", ".stp", ".xbf")
 
 def face_map(shape):
     """A shape's faces by the engine's ordinals (``TopExp.MapShapes``: ``face N`` is ``FindKey(N)``)."""
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.TopAbs import TopAbs_FACE
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
 
-    faces = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    faces = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
     return faces
 
@@ -42,7 +47,7 @@ def face_map(shape):
 def _owned(shape: Any) -> Any:
     """A copy of an OCP shape, as a build123d shape: changing it changes nothing the engine holds."""
     from build123d import Compound
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_Copy
 
     copier = BRepBuilderAPI_Copy(shape, True, False)
     if not copier.IsDone() or copier.Shape().IsNull():
@@ -108,8 +113,8 @@ class Occurrence(Selection):
 
     def placed(self, shape: Any) -> Any:
         """``shape`` (of this part's prototype) moved to where this occurrence stands."""
-        from OCP.gp import gp_Trsf
-        from OCP.TopLoc import TopLoc_Location
+        from nanocct.gp import gp_Trsf
+        from nanocct.TopLoc import TopLoc_Location
 
         m = self.document.loaded.instances[self.node.payload["instance"]].matrix  # 4x4, column-major
         if [round(value, 12) for value in m] == [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]:

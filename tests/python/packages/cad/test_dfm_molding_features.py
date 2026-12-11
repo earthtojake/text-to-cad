@@ -213,8 +213,8 @@ class ProjectionPartingClampTest(unittest.TestCase):
 
 def _ellipsoid(a: float, b: float, c: float) -> Any:
     """A unit sphere stretched to semi-axes a, b, c: one closed freeform face."""
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_GTransform
-    from OCP.gp import gp_GTrsf, gp_Mat
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_GTransform
+    from nanocct.gp import gp_GTrsf, gp_Mat
 
     stretch = gp_GTrsf()
     stretch.SetVectorialPart(gp_Mat(a, 0, 0, 0, b, 0, 0, 0, c))

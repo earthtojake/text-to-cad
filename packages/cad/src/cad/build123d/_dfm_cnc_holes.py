@@ -391,7 +391,7 @@ def _axis_length(model: Model, ordinal: int, a: np.ndarray) -> float | None:
     """The length of a cylinder face's axis between its two ends: each end's edges (those reaching the face's
     extreme along the axis: not a seam, a side along it or an opening in its side) over the middle of their
     extent along it; None where the face has no two ends."""
-    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from nanocct.BRepAdaptor import BRepAdaptor_Curve
 
     low, high = model.extent(ordinal, a)
     whole = high - low
@@ -536,7 +536,7 @@ def _mouth(model: Model, group: set[int], hole: dict[str, Any], threads: set[int
 
 def _edge_points(model: Model, edge: brep.Edge) -> np.ndarray:
     """Seventeen points along an edge, end to end."""
-    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from nanocct.BRepAdaptor import BRepAdaptor_Curve
 
     curve = BRepAdaptor_Curve(model.part.edges()[edge.ordinal - 1].wrapped)
     first, last = curve.FirstParameter(), curve.LastParameter()
@@ -663,7 +663,7 @@ def threads(model: Model, holes: list[dict[str, Any]]) -> tuple[list[dict[str, A
 def _pitch(model: Model, ordinal: int, a: np.ndarray, o: np.ndarray) -> float | None:
     """The axial advance per turn of a flank's edge points: their angle about the axis unwrapped, against
     their place along it."""
-    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from nanocct.BRepAdaptor import BRepAdaptor_Curve
 
     seed = np.array([1.0, 0.0, 0.0]) if abs(a[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
     u = unit(np.cross(a, seed))

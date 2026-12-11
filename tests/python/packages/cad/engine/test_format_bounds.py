@@ -305,15 +305,15 @@ class CoreMeshBoundsTest(FolderTest):
 def external_step(folder: Path) -> Path:
     """A STEP assembly whose one part is another file it names (an external document reference, by
     absolute path), as OCCT's writer makes one in its multi-file mode; the part's file beside it."""
-    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
-    from OCP.IFSelect import IFSelect_RetDone
-    from OCP.STEPCAFControl import STEPCAFControl_Writer
-    from OCP.STEPControl import STEPControl_AsIs
-    from OCP.TCollection import TCollection_ExtendedString
-    from OCP.TDataStd import TDataStd_Name
-    from OCP.TDocStd import TDocStd_Document
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.XCAFDoc import XCAFDoc_DocumentTool
+    from nanocct.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from nanocct.IFSelect import IFSelect_RetDone
+    from nanocct.STEPCAFControl import STEPCAFControl_Writer
+    from nanocct.STEPControl import STEPControl_AsIs
+    from nanocct.TCollection import TCollection_ExtendedString
+    from nanocct.TDataStd import TDataStd_Name
+    from nanocct.TDocStd import TDocStd_Document
+    from nanocct.TopLoc import TopLoc_Location
+    from nanocct.XCAFDoc import XCAFDoc_DocumentTool
 
     doc = TDocStd_Document(TCollection_ExtendedString("XCAF"))
     shapes = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
@@ -346,8 +346,8 @@ class StepReferenceTest(FolderTest):
     def test_the_check_counts_entities_in_the_kernel_not_one_by_one(self) -> None:
         # Fetching a STEP's entities into Python one at a time cost about 0.25 ms each: 235 s of
         # tom's cold build went to one million-entity file. The check never takes one entity.
-        from OCP.IFSelect import IFSelect_RetDone
-        from OCP.STEPCAFControl import STEPCAFControl_Reader
+        from nanocct.IFSelect import IFSelect_RetDone
+        from nanocct.STEPCAFControl import STEPCAFControl_Reader
 
         path = external_step(self.folder)
         [named] = [entry for entry in self.folder.iterdir() if entry.name.startswith("named")]

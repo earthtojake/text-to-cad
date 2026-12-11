@@ -84,10 +84,10 @@ from dataclasses import dataclass
 from typing import Any, Iterator
 
 import numpy as np
-from OCP.BRep import BRep_Tool
-from OCP.GeomAbs import GeomAbs_G1
-from OCP.TopoDS import TopoDS
-from OCP.collections import List_TopoDS_Shape
+from nanocct.BRep import BRep_Tool
+from nanocct.GeomAbs import GeomAbs_G1
+import nanocct.TopoDS as TopoDS
+from nanocct.NCollection import NCollection_List
 
 __all__ = ["ANGULAR", "BOUNDARY", "DEVIATION", "FACTS_VERSION", "FEATURE", "HEADER", "MAGIC", "Mesh", "NONMANIFOLD", "SEAM",
            "TANGENT", "TESSELLATION", "check", "deflection", "mesh_shape"]
@@ -117,13 +117,18 @@ from cad._engine.mesh_format import (
     VERSION,
     Mesh,
 )
+from nanocct.NCollection import (
+    NCollection_IndexedDataMap,
+    NCollection_IndexedMap,
+)
+from nanocct.TopTools import TopTools_ShapeMapHasher
 
 
 def deflection(shape: Any) -> float:
     """The linear deflection of ``shape``: ``(Lx + Ly + Lz) / 300 * DEVIATION`` of its
     bounding box, with a floor for a box that is void or a point."""
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
     BRepBndLib.Add_s(shape, box, False)
@@ -135,8 +140,8 @@ def deflection(shape: Any) -> float:
 
 
 def _write(shape: Any) -> bytes:
-    from OCP.BinTools import BinTools, BinTools_FormatVersion_VERSION_4
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.BinTools import BinTools, BinTools_FormatVersion_VERSION_4
+    from nanocct.TopLoc import TopLoc_Location
 
     stream = io.BytesIO()
     BinTools.Write_s(shape.Located(TopLoc_Location()), stream, False, False, BinTools_FormatVersion_VERSION_4)
@@ -155,10 +160,11 @@ def _settled(shape: Any) -> Iterator[None]:
     """``shape`` with every sub-shape's bookkeeping flags at ``_BOOKKEEPING``, set back after: what libcad writes of
     a part's shape, and the shape a kernel operation that clears flags as it walks (``document.direct``) or a
     comparison of two shapes' bytes (the memo's) is given, the model's own flags left as they were."""
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
 
-    mapped = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    mapped = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(shape, mapped)
     free, modified, checked, locked = _BOOKKEEPING
     changed = []
@@ -197,8 +203,8 @@ def shape_bytes(shape: Any) -> bytes:
 
 def read_shape(data: bytes) -> Any:
     """The shape of ``shape_bytes``: a fresh one, sharing nothing with any other."""
-    from OCP.BinTools import BinTools
-    from OCP.TopoDS import TopoDS_Shape
+    from nanocct.BinTools import BinTools
+    from nanocct.TopoDS import TopoDS_Shape
 
     shape = TopoDS_Shape()
     BinTools.Read_s(shape, io.BytesIO(bytes(data)))
@@ -212,8 +218,8 @@ def mesh_shape(shape: Any, *, parallel: bool = True, tolerance: float | None = N
     ``tolerance`` is an export's own ceiling on the linear deflection, in millimetres: the finer of it
     and the part's quarter per cent (``deflection``). ``angle`` is its own ceiling on the angular
     deflection, in degrees: the finer of it and ``ANGULAR``."""
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
-    from OCP.IMeshTools import IMeshTools_Parameters
+    from nanocct.BRepMesh import BRepMesh_IncrementalMesh
+    from nanocct.IMeshTools import IMeshTools_Parameters
 
     local = read_shape(shape if isinstance(shape, (bytes, bytearray, memoryview)) else shape_bytes(shape))
     linear = deflection(local) if tolerance is None else min(deflection(local), float(tolerance))
@@ -241,7 +247,7 @@ def _unique_faces(owners: Any) -> list[Any]:
     elif size <= 2:
         listed = [owners.First(), owners.Last()][:size]
     else:
-        rest = List_TopoDS_Shape()
+        rest = NCollection_List[TopoDS_Shape]()
         rest.Assign(owners)
         listed = []
         while not rest.IsEmpty():
@@ -271,10 +277,10 @@ def check(face: Any) -> str:
     """What ``BRepCheck_Analyzer`` says of one face: ``valid``, or each fault it finds on
     the face, its wires and its edges, the wires' first ("wire 1: SelfIntersectingWire;
     face: UnorientableShape")."""
-    import OCP.BRepCheck as brepcheck
-    from OCP.BRepCheck import BRepCheck_Analyzer
-    from OCP.TopAbs import TopAbs_EDGE, TopAbs_WIRE
-    from OCP.TopExp import TopExp_Explorer
+    import nanocct.BRepCheck as brepcheck
+    from nanocct.BRepCheck import BRepCheck_Analyzer
+    from nanocct.TopAbs import TopAbs_EDGE, TopAbs_WIRE
+    from nanocct.TopExp import TopExp_Explorer
 
     from cad._engine.kernel.checks import probed_statuses
 
@@ -337,16 +343,25 @@ def _transform(location: Any) -> np.ndarray | None:
 
 
 def _extract(shape: Any, mesher_status: str = "no status") -> Mesh:
-    from OCP.BinTools import BinTools, BinTools_FormatVersion_VERSION_4
-    from OCP.BRep import BRep_Builder, BRep_Tool
-    from OCP.BRepLib import BRepLib, BRepLib_ToolTriangulatedShape
-    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_VERTEX
-    from OCP.TopExp import TopExp
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Edge, TopoDS_Face
-    from OCP.collections import IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher, IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.BinTools import BinTools, BinTools_FormatVersion_VERSION_4
+    from nanocct.BRep import BRep_Builder, BRep_Tool
+    from nanocct.BRepLib import BRepLib, BRepLib_ToolTriangulatedShape
+    from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_VERTEX
+    from nanocct.TopExp import TopExp
+    from nanocct.TopLoc import TopLoc_Location
+    from nanocct.TopoDS import (
+        TopoDS_Compound,
+        TopoDS_Edge,
+        TopoDS_Face,
+    )
+    import nanocct.TopoDS as TopoDS
+    from nanocct.NCollection import (
+        NCollection_IndexedDataMap,
+        NCollection_IndexedMap,
+    )
+    from nanocct.TopTools import TopTools_ShapeMapHasher
 
-    faces = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    faces = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
     builder = BRep_Builder()
     holder = TopoDS_Compound()
@@ -377,9 +392,9 @@ def _extract(shape: Any, mesher_status: str = "no status") -> Mesh:
         by_face[tshape] = index
 
     BRepLib.EncodeRegularity_s(shape, 1e-3)  # the copy's own edges: continuity for the classes
-    edges = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    edges = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(shape, TopAbs_EDGE, edges)
-    ancestors = IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher()
+    ancestors = NCollection_IndexedDataMap[TopoDS_Shape, NCollection_List[TopoDS_Shape], TopTools_ShapeMapHasher]()
     TopExp.MapShapesAndAncestors_s(shape, TopAbs_EDGE, TopAbs_FACE, ancestors)
     polygons: dict[tuple, int] = {}
     polygon_list: list[Any] = []
@@ -420,7 +435,7 @@ def _extract(shape: Any, mesher_status: str = "no status") -> Mesh:
             builder.Add(holder, bare)
         edge_rows.append((ordinal, kind, index, _transform(location)))
 
-    vertex_map = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    vertex_map = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(shape, TopAbs_VERTEX, vertex_map)
     vertices = np.zeros((vertex_map.Extent(), 4), dtype=np.float32)
     for ordinal in range(1, vertex_map.Extent() + 1):

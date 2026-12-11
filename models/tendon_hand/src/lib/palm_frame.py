@@ -29,7 +29,7 @@ def _eye(center,radius=3.75,bore=2.53,thickness=2.,axis='z'):
 
 
 def _root_fillet(shape,edges):
-    from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet
+    from nanocct.BRepFilletAPI import BRepFilletAPI_MakeFillet
     builder=BRepFilletAPI_MakeFillet(shape.wrapped)
     # Micron-scale surface approximation keeps tiny aesthetic blends tractable;
     # the exported solids still undergo the ordinary strict validity checks.

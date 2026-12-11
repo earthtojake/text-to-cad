@@ -18,6 +18,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
+from nanocct.NCollection import NCollection_IndexedMap
+from nanocct.TopTools import TopTools_ShapeMapHasher
+from nanocct.TopoDS import TopoDS_Shape
 
 if TYPE_CHECKING:
     from cad._internal.fea.document import Document
@@ -110,8 +113,8 @@ class Glued:
 
 def gprops(shape, kind: str = "Surface"):
     """OCP's ``Volume``, ``Surface`` or ``Linear`` properties of a shape: its ``Mass()`` is the volume, area or length."""
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
+    from nanocct.BRepGProp import BRepGProp
+    from nanocct.GProp import GProp_GProps
 
     props = GProp_GProps()
     getattr(BRepGProp, f"{kind}Properties_s")(shape, props)
@@ -146,8 +149,8 @@ def part_faces(shape) -> list:
 
 def bounding_box(shape, enlarge: float):
     """The tight bounding box of a shape (computed from its geometry, not its control points), grown by ``enlarge``."""
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
     BRepBndLib.AddOptimal_s(shape, box, False, False)
@@ -185,7 +188,7 @@ class _Faces:
     """
 
     def __init__(self, shape, reach: float):
-        from OCP.BRepMesh import BRepMesh_IncrementalMesh
+        from nanocct.BRepMesh import BRepMesh_IncrementalMesh
 
         BRepMesh_IncrementalMesh(shape, _DEFLECTION_MM, False, _ANGLE_RAD, False)
         self.faces = part_faces(shape)
@@ -196,9 +199,9 @@ class _Faces:
 def _sampled(face):
     """``(KD-tree of samples, radius)`` of a face, or ``None`` when it has no tessellation."""
     import numpy as np
-    from OCP.BRep import BRep_Tool
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.TopoDS import TopoDS
+    from nanocct.BRep import BRep_Tool
+    from nanocct.TopLoc import TopLoc_Location
+    import nanocct.TopoDS as TopoDS
     from scipy.spatial import cKDTree
 
     location = TopLoc_Location()
@@ -253,7 +256,7 @@ def _too_far(a, b, reach: float) -> bool:
 
 def _distance(a, b):
     """The extrema between two shapes, or ``None`` when OpenCascade finds none."""
-    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from nanocct.BRepExtrema import BRepExtrema_DistShapeShape
 
     extrema = BRepExtrema_DistShapeShape(a, b)
     extrema.Perform()
@@ -275,9 +278,9 @@ def part_centre(part: Part) -> tuple[float, float, float]:
 
 def _overlap_area(face_a, face_b, extrema) -> float:
     """The area the two faces share once ``face_b`` is moved across the gap onto ``face_a``."""
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
-    from OCP.gp import gp_Trsf, gp_Vec
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.BRepAlgoAPI import BRepAlgoAPI_Common
+    from nanocct.gp import gp_Trsf, gp_Vec
+    from nanocct.TopLoc import TopLoc_Location
 
     if extrema.Value() > _TOUCHING_MM:
         move = gp_Trsf()
@@ -292,7 +295,7 @@ def detect_overlaps(parts: list[Part], *, log=None) -> list[Overlap]:
 
     Only parts whose boxes meet are intersected (:func:`_close_pairs`).
     """
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+    from nanocct.BRepAlgoAPI import BRepAlgoAPI_Common
 
     candidates = _close_pairs([bounding_box(part.shape, 0.0) for part in parts])
     if log:
@@ -320,8 +323,8 @@ def solid_thickness(solid, volume: float, area: float) -> float:
     when both say so. A slab whose footprint is split into several faces reads thicker than it is, which errs towards
     leaving it an overlap.
     """
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp_Explorer
+    from nanocct.TopAbs import TopAbs_FACE
+    from nanocct.TopExp import TopExp_Explorer
 
     largest = 0.0
     explorer = TopExp_Explorer(solid, TopAbs_FACE)
@@ -415,12 +418,14 @@ def glue(shapes: list, bonded: list[tuple[int, int, float]], tolerance_mm: float
     interference's depth counts as one); parts in different groups only sit side by side in the compound and share
     nothing.
     """
-    from OCP.BOPAlgo import BOPAlgo_Builder
-    from OCP.BRep import BRep_Builder
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
-    from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS_Compound
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.BOPAlgo import BOPAlgo_Builder
+    from nanocct.BRep import BRep_Builder
+    from nanocct.TopAbs import TopAbs_FACE, TopAbs_SOLID
+    from nanocct.TopExp import TopExp
+    from nanocct.TopoDS import TopoDS_Compound
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
 
     compound, maker = TopoDS_Compound(), BRep_Builder()
     maker.MakeCompound(compound)
@@ -451,15 +456,15 @@ def glue(shapes: list, bonded: list[tuple[int, int, float]], tolerance_mm: float
         modified = builder.Modified(shape)
         return list(modified) if modified.Size() else [shape]
 
-    solids = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    solids = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(compound, TopAbs_SOLID, solids)
-    faces = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    faces = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(compound, TopAbs_FACE, faces)
 
     solid_part = [-1] * solids.Extent()
     face_images = []
     for index, shape in enumerate(shapes):
-        own = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        own = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
         TopExp.MapShapes_s(shape, TopAbs_SOLID, own)
         for k in range(1, own.Extent() + 1):
             for image in images(index, own.FindKey(k)):

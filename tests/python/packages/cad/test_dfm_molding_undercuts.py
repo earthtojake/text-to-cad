@@ -220,8 +220,8 @@ class UndercutTest(unittest.TestCase):
         found, counted and said, and every family measured."""
         from unittest import mock
 
-        from OCP.IntCurvesFace import IntCurvesFace_Intersector as Real
-        from OCP.Standard import Standard_Failure
+        from nanocct.IntCurvesFace import IntCurvesFace_Intersector as Real
+        from nanocct.Standard import Standard_Failure
 
         made: list[Any] = []
 
@@ -251,8 +251,8 @@ class UndercutTest(unittest.TestCase):
         rays it cost, and the family's rules say it was not measured there -- never a plain pass."""
         from unittest import mock
 
-        from OCP.IntCurvesFace import IntCurvesFace_Intersector as Real
-        from OCP.Standard import Standard_Failure
+        from nanocct.IntCurvesFace import IntCurvesFace_Intersector as Real
+        from nanocct.Standard import Standard_Failure
 
         part = _tray()
         part.label = "tray"
@@ -285,8 +285,8 @@ class UndercutTest(unittest.TestCase):
         ``rays_unintersected``, naming it, and the pulls' too."""
         from unittest import mock
 
-        from OCP.IntCurvesFace import IntCurvesFace_Intersector as Real
-        from OCP.Standard import Standard_Failure
+        from nanocct.IntCurvesFace import IntCurvesFace_Intersector as Real
+        from nanocct.Standard import Standard_Failure
 
         from cad.build123d import _dfm_molding
 
@@ -330,8 +330,8 @@ class UndercutTest(unittest.TestCase):
         (``unmeasured_faces``), as one part's is, not by the part's ``rays_unintersected`` alone."""
         from unittest import mock
 
-        from OCP.IntCurvesFace import IntCurvesFace_Intersector as Real
-        from OCP.Standard import Standard_Failure
+        from nanocct.IntCurvesFace import IntCurvesFace_Intersector as Real
+        from nanocct.Standard import Standard_Failure
 
         from cad.build123d import _dfm_molding
 

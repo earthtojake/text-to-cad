@@ -63,9 +63,9 @@ class StoreKeepingTest(store_fixtures.StoreCase):
                                      "model's script again")
 
     def test_an_xbf_of_a_later_format_is_refused_and_preserved_across_restarts(self) -> None:
-        from OCP.Standard import Standard_GUID
-        from OCP.TDataStd import TDataStd_AsciiString
-        from OCP.TCollection import TCollection_AsciiString
+        from nanocct.Standard import Standard_GUID
+        from nanocct.TDataStd import TDataStd_AsciiString
+        from nanocct.TCollection import TCollection_AsciiString
         from cad._engine import document
 
         doc = document.read_bytes((FIXTURES / "xbf8_materials.xbf").read_bytes())

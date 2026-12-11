@@ -41,6 +41,9 @@ from collections import OrderedDict
 from typing import Any
 
 from cad._engine.kernel.bounds import box_limits, optimal_box
+from nanocct.NCollection import NCollection_IndexedMap
+from nanocct.TopTools import TopTools_ShapeMapHasher
+from nanocct.TopoDS import TopoDS_Shape
 
 # Per part geometry key, what is known of its box in its own frame (``_Box``), or None for no geometry.
 _BOXES: "OrderedDict[str, _Box | None]" = OrderedDict()
@@ -182,13 +185,15 @@ def _tolerance(quick: tuple[float, ...]) -> float:
 
 def _vertices(shape: Any) -> tuple[float, ...] | None:
     """The box of a part's vertices: points on it, so a side reaches at least that far. None for none."""
-    from OCP.BRep import BRep_Tool
-    from OCP.TopAbs import TopAbs_VERTEX
-    from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.BRep import BRep_Tool
+    from nanocct.TopAbs import TopAbs_VERTEX
+    from nanocct.TopExp import TopExp
+    import nanocct.TopoDS as TopoDS
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
 
-    found = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    found = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(shape, TopAbs_VERTEX, found)
     if not found.Extent():
         return None
@@ -204,8 +209,8 @@ def _box(part: Any) -> _Box | None:
     if found != ():
         _BOXES.move_to_end(part.key)
         return found
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
     BRepBndLib.Add_s(part.shape, box, False)
@@ -232,8 +237,8 @@ def _elements(shape: Any) -> list:
     """What a part's box is the box of: its faces, then each edge outside a face and each vertex
     outside an edge (a wire's, a point's), in the kernel's order, the same for every shape of one
     geometry key."""
-    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SHAPE, TopAbs_VERTEX
-    from OCP.TopExp import TopExp_Explorer
+    from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SHAPE, TopAbs_VERTEX
+    from nanocct.TopExp import TopExp_Explorer
 
     found = []
     for kind, outside in ((TopAbs_FACE, TopAbs_SHAPE), (TopAbs_EDGE, TopAbs_FACE), (TopAbs_VERTEX, TopAbs_EDGE)):
@@ -248,12 +253,12 @@ def _bound(element: Any) -> tuple[tuple[float, ...] | None, int]:
     """A box an element does not reach past (but by a sampled surface's spacing), None for one with no
     geometry, and how many times it can be narrowed (``_narrowed``): the kernel's quick box, and a
     torus's own box where the kernel's circumscribes an octagon about each of its circles."""
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.BRepBndLib import BRepBndLib
-    from OCP.GeomAbs import GeomAbs_BezierSurface, GeomAbs_BSplineSurface, GeomAbs_Torus
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopoDS import TopoDS
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRepAdaptor import BRepAdaptor_Surface
+    from nanocct.BRepBndLib import BRepBndLib
+    from nanocct.GeomAbs import GeomAbs_BezierSurface, GeomAbs_BSplineSurface, GeomAbs_Torus
+    from nanocct.TopAbs import TopAbs_FACE
+    import nanocct.TopoDS as TopoDS
 
     box = Bnd_Box()
     BRepBndLib.Add_s(element, box, False)
@@ -303,10 +308,10 @@ def _narrowed(face: Any, cuts: int) -> tuple[float, ...] | None:
 def _patch(face: Any) -> tuple[Any, float, float, float, float] | None:
     """A free-form face's surface as a B-spline of its own (the conversion copies one, so the face's
     is never changed) and the face's parameter range on it; None where there is none to cut."""
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepTools import BRepTools
-    from OCP.GeomConvert import GeomConvert
-    from OCP.TopoDS import TopoDS
+    from nanocct.BRep import BRep_Tool
+    from nanocct.BRepTools import BRepTools
+    from nanocct.GeomConvert import GeomConvert
+    import nanocct.TopoDS as TopoDS
 
     face = TopoDS.Face(face)
     try:
@@ -327,8 +332,8 @@ def _patch(face: Any) -> tuple[Any, float, float, float, float] | None:
 def _hull(surface: Any, low_u: float, high_u: float, low_v: float, high_v: float) -> tuple[float, ...] | None:
     """The box of the poles of a B-spline surface cut to a parameter range (a copy is cut): the
     surface there lies inside it. None where the kernel will not cut it."""
-    from OCP.Bnd import Bnd_Box
-    from OCP.GeomConvert import GeomConvert
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.GeomConvert import GeomConvert
 
     try:
         cut = GeomConvert.SurfaceToBSplineSurface_s(surface)
@@ -421,7 +426,7 @@ _LAST: dict[str, tuple[tuple, dict[str, Any]]] = {}
 
 
 def _walked(tree: Any) -> dict[str, Any]:
-    from OCP.gp import gp_Trsf
+    from nanocct.gp import gp_Trsf
 
     from cad._engine.document import Assembly
 

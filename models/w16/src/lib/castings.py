@@ -54,6 +54,12 @@ import sys
 from typing import Callable, Iterable, Sequence
 
 import build123d as bd
+from nanocct.NCollection import (
+    NCollection_IndexedDataMap,
+    NCollection_List,
+)
+from nanocct.TopTools import TopTools_ShapeMapHasher
+from nanocct.TopoDS import TopoDS_Shape
 
 
 # Run BRepAlgoAPI_Check as part of is_sound(). Costs real time on big
@@ -131,13 +137,18 @@ def locate(shape, origin, z_dir, x_dir=None):
 
 def _is_closed(shape) -> bool:
     """Every non-degenerate edge bounded by exactly two faces."""
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher
-    from OCP.BRep import BRep_Tool
-    from OCP.TopAbs import TopAbs_ShapeEnum
-    from OCP.TopoDS import TopoDS
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import (
+        NCollection_IndexedDataMap,
+        NCollection_List,
+    )
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
+    from nanocct.BRep import BRep_Tool
+    from nanocct.TopAbs import TopAbs_ShapeEnum
+    import nanocct.TopoDS as TopoDS
     try:
-        m = IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher()
+        m = NCollection_IndexedDataMap[TopoDS_Shape, NCollection_List[TopoDS_Shape], TopTools_ShapeMapHasher]()
         TopExp.MapShapesAndAncestors_s(
             shape.wrapped,
             TopAbs_ShapeEnum.TopAbs_EDGE,
@@ -165,7 +176,7 @@ def is_sound(shape) -> bool:
     Volume is checked PER SOLID: an inverted member inside a compound cancels
     against a sound one, so an aggregate volume sees nothing wrong.
     """
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Check
+    from nanocct.BRepAlgoAPI import BRepAlgoAPI_Check
     if shape is None:
         return False
     wrapped = getattr(shape, "wrapped", None)

@@ -46,6 +46,11 @@ from lib import fasteners as F
 from lib import geo
 from lib import palette as P
 from lib import spec as S
+from nanocct.NCollection import (
+    NCollection_Array1,
+    NCollection_Array2,
+    NCollection_HArray1,
+)
 
 MATERIALS = ("fastener", "polished_alu", "safety_wire", "steel_machined", "steel_polished")
 
@@ -226,12 +231,11 @@ STATIONS = [82, 110, 140, 165, 190, 210, 230, 250, 270, 290, 310, 332, 356, 382,
 
 
 def _interp(points, params):
-    from OCP.GeomAPI import GeomAPI_Interpolate
-    from OCP.collections import HArray1_gp_Pnt
-    from OCP.collections import HArray1_double
-    from OCP.gp import gp_Pnt
-    hp = HArray1_gp_Pnt(1, len(points))
-    hk = HArray1_double(1, len(points))
+    from nanocct.GeomAPI import GeomAPI_Interpolate
+    from nanocct.NCollection import NCollection_HArray1
+    from nanocct.gp import gp_Pnt
+    hp = NCollection_HArray1[gp_Pnt](1, len(points))
+    hk = NCollection_HArray1[float](1, len(points))
     for i, (p, t) in enumerate(zip(points, params)):
         hp.SetValue(i + 1, gp_Pnt(*map(float, p)))
         hk.SetValue(i + 1, float(t))
@@ -245,9 +249,9 @@ def _blade_surface():
     with the SAME parameters (the cosine-spacing index, so all sections share one
     knot vector), then each pole row is interpolated across the stations with
     the station radius as parameter. Exact through every grid point."""
-    from OCP.Geom import Geom_BSplineSurface
-    from OCP.collections import Array2_gp_Pnt
-    from OCP.collections import Array1_int, Array1_double
+    from nanocct.Geom import Geom_BSplineSurface
+    from nanocct.NCollection import NCollection_Array2
+    from nanocct.NCollection import NCollection_Array1
     nu = 2 * N_HALF + 1
     upar = [i / (nu - 1) for i in range(nu)]
     secs = [_interp(_section_pts(s), upar) for s in STATIONS]
@@ -262,14 +266,14 @@ def _blade_surface():
         rows.append(_interp(pts, vpar))
     r0 = rows[0]
     npv = r0.NbPoles()
-    poles = Array2_gp_Pnt(1, npu, 1, npv)
+    poles = NCollection_Array2[gp_Pnt](1, npu, 1, npv)
     for i, r in enumerate(rows):
         for j in range(1, npv + 1):
             poles.SetValue(i + 1, j, r.Pole(j))
 
     def kv(c):
-        kn = Array1_double(1, c.NbKnots())
-        ml = Array1_int(1, c.NbKnots())
+        kn = NCollection_Array1[float](1, c.NbKnots())
+        ml = NCollection_Array1[int](1, c.NbKnots())
         for i in range(1, c.NbKnots() + 1):
             kn.SetValue(i, c.Knot(i))
             ml.SetValue(i, c.Multiplicity(i))
@@ -284,17 +288,17 @@ def blade_proto():
     """One B-spline surface interpolated through the section grid (contour x
     span), a ruled trailing-edge strip, planar root and tip caps, sewn. OCCT's own
     makers, which no key names: a `@memo` call keys the solid they make."""
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace,
+    from nanocct.BRep import BRep_Tool
+    from nanocct.BRepBuilderAPI import (BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace,
                                     BRepBuilderAPI_MakeSolid, BRepBuilderAPI_MakeWire,
                                     BRepBuilderAPI_Sewing)
-    from OCP.BRepFill import BRepFill
-    from OCP.GeomAbs import GeomAbs_C2
-    from OCP.GeomAPI import GeomAPI_PointsToBSplineSurface
-    from OCP.ShapeFix import ShapeFix_Solid
-    from OCP.collections import Array2_gp_Pnt
-    from OCP.TopoDS import TopoDS
-    from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
+    from nanocct.BRepFill import BRepFill
+    from nanocct.GeomAbs import GeomAbs_C2
+    from nanocct.GeomAPI import GeomAPI_PointsToBSplineSurface
+    from nanocct.ShapeFix import ShapeFix_Solid
+    from nanocct.NCollection import NCollection_Array2
+    import nanocct.TopoDS as TopoDS
+    from nanocct.gp import gp_Dir, gp_Pln, gp_Pnt
 
     surf = _blade_surface()
     u0, u1, v0, v1 = surf.Bounds()

@@ -136,6 +136,8 @@ from typing import Any, Callable
 import numpy as np
 
 from cad._engine.arithmetic import dot, inverse, matmul, norm
+from nanocct.NCollection import NCollection_List
+from nanocct.TDF import TDF_Label
 
 __all__ = ["CONFIGURATIONS", "COUPLINGS", "GUID", "MOTIONS", "Coupling", "KinematicsError", "Link", "LinkWorlds", "Mechanism",
            "Motion", "Pair", "Timeline", "block", "configuration_sequence", "gear_pair", "harvest", "mechanism_state",
@@ -576,9 +578,9 @@ def posed(assembly: Any, state: Any) -> Any:
 
     import build123d as bd
     from build123d.topology.shape_core import _make_topods_compound_from_shapes, downcast
-    from OCP.gp import gp_Trsf
-    from OCP.TopAbs import TopAbs_COMPOUND
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.gp import gp_Trsf
+    from nanocct.TopAbs import TopAbs_COMPOUND
+    from nanocct.TopLoc import TopLoc_Location
 
     from cad._engine import document
     from cad._engine.api import Document
@@ -746,7 +748,7 @@ def _posed_document(handle: Any, pose: Any) -> Any:
 def _objects(result: Any, root_path: tuple[int, ...]) -> list[tuple[Any, tuple[int, ...]]]:
     """Every node of a result with its occurrence path, as ``document.collect`` reads the
     tree: a node's children are components where its compound holds as many."""
-    from OCP.TopAbs import TopAbs_COMPOUND
+    from nanocct.TopAbs import TopAbs_COMPOUND
 
     from cad._engine.document import _children, _identity
 
@@ -1650,8 +1652,8 @@ def _convert(values: dict[str, Any], where: str, mechanism: Mechanism, naming: d
 def _sphere(part: Any) -> tuple[np.ndarray, float] | None:
     """A part's bounding sphere in its own frame, from its geometry (never a mesh): its box's
     centre and half its diagonal. None for a part with no geometry."""
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRepBndLib import BRepBndLib
 
     from cad._engine.document import _identity
 
@@ -1696,8 +1698,8 @@ def _fixed(holder: tuple[int, ...], leaves: list[tuple[int, ...]], parent: dict,
 
 def _size(result: Any) -> float:
     """A model's size: its bounding box's diagonal, from its geometry (never a mesh), at least 1 mm."""
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
     BRepBndLib.Add_s(result.wrapped, box, False)
@@ -1912,7 +1914,7 @@ def _dof_names(kind: str) -> tuple[str, ...]:
 
 
 def _text(value: str) -> Any:
-    from OCP.TCollection import TCollection_ExtendedString
+    from nanocct.TCollection import TCollection_ExtendedString
 
     return TCollection_ExtendedString(value, True)
 
@@ -2049,7 +2051,7 @@ def _read_couplers(name: str, label: Any, pair_at: dict[str, int], pairs: list[P
 
 
 def _children_of(label: Any) -> list:
-    from OCP.TDF import TDF_ChildIterator
+    from nanocct.TDF import TDF_ChildIterator
 
     found = []
     iterator = TDF_ChildIterator(label, False)
@@ -2060,7 +2062,7 @@ def _children_of(label: Any) -> list:
 
 
 def _named(label: Any) -> Any:
-    from OCP.TDataStd import TDataStd_NamedData
+    from nanocct.TDataStd import TDataStd_NamedData
 
     from cad._engine.document import _find
 
@@ -2090,15 +2092,16 @@ def _references(label: Any) -> list[str]:
     """The label's reference list as entries, in order. Read off a copy with ``First``/
     ``RemoveFirst``: the bound list's Python iterator ends in a C++ exception, about 3 ms a
     list, which over a large mechanism's thousands of lists was most of a read."""
-    from OCP.TDataStd import TDataStd_ReferenceList
-    from OCP.collections import List_TDF_Label
+    from nanocct.TDataStd import TDataStd_ReferenceList
+    from nanocct.NCollection import NCollection_List
+    from nanocct.TDF import TDF_Label
 
     from cad._engine.document import _entry, _find
 
     found = TDataStd_ReferenceList()
     if not _find(label, found, TDataStd_ReferenceList.GetID_s()):
         return []
-    rest = List_TDF_Label()
+    rest = NCollection_List[TDF_Label]()
     rest.Assign(found.List())
     entries = []
     while not rest.IsEmpty():
@@ -2111,7 +2114,7 @@ def _read_state(label: Any, references: list[str], pair_at: dict[str, int],
                 pairs: list[Pair]) -> dict[str, tuple[float, ...]]:
     """A state held on ``label``: its values, one row per entry of ``references`` (its own
     reference list, read once by the caller)."""
-    from OCP.TDataStd import TDataStd_IntegerArray, TDataStd_RealArray
+    from nanocct.TDataStd import TDataStd_IntegerArray, TDataStd_RealArray
 
     from cad._engine.document import _find
 
@@ -2130,8 +2133,8 @@ def _read_state(label: Any, references: list[str], pair_at: dict[str, int],
 def read(doc: Any, occurrences: dict[str, tuple[int, ...]]) -> Mechanism | None:
     """The mechanism a document holds, or None. ``occurrences`` maps an occurrence's label
     entries, ``/``-joined from the root, to its component indices."""
-    from OCP.Standard import Standard_GUID
-    from OCP.XCAFDoc import XCAFDoc_AssemblyItemRef
+    from nanocct.Standard import Standard_GUID
+    from nanocct.XCAFDoc import XCAFDoc_AssemblyItemRef
 
     from cad._engine.document import _entry, _find, _label_name
 

@@ -740,8 +740,8 @@ class ReadTracingTest(unittest.TestCase):
         return report
 
     def width(self, model: str = "holder") -> float:
-        from OCP.Bnd import Bnd_Box
-        from OCP.BRepBndLib import BRepBndLib
+        from nanocct.Bnd import Bnd_Box
+        from nanocct.BRepBndLib import BRepBndLib
 
         bounds = Bnd_Box()
         BRepBndLib.Add_s(document.load(self.folder / f"XBF/{model}.xbf").prototypes[0].shape, bounds)
@@ -903,8 +903,8 @@ class ListingTest(unittest.TestCase):
         return report
 
     def width(self, model: str) -> float:
-        from OCP.Bnd import Bnd_Box
-        from OCP.BRepBndLib import BRepBndLib
+        from nanocct.Bnd import Bnd_Box
+        from nanocct.BRepBndLib import BRepBndLib
 
         bounds = Bnd_Box()
         BRepBndLib.Add_s(document.load(self.folder / f"XBF/{model}.xbf").prototypes[0].shape, bounds)

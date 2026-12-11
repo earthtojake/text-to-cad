@@ -77,8 +77,8 @@ def measured(shape):
     a thin shell between two lofted surfaces it is good to about a per cent, and the pieces
     of a correct cut then fail to add up by thousands of cubic millimetres. This costs a
     second or two on such a shell, so the guards below call it only when the quick sum fails."""
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
+    from nanocct.BRepGProp import BRepGProp
+    from nanocct.GProp import GProp_GProps
 
     properties = GProp_GProps()
     BRepGProp.VolumeProperties_s(shape.wrapped, properties, 1e-3, False, True)

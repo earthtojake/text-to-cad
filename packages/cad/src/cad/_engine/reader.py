@@ -52,6 +52,11 @@ from contextlib import contextmanager
 from typing import Any, Iterator
 
 from cad._engine.said import plain
+from nanocct.NCollection import (
+    NCollection_IndexedMap,
+    NCollection_Sequence,
+)
+from nanocct.TopTools import TopTools_ShapeMapHasher
 
 __all__ = ["MESH_SUFFIXES", "Mesh", "Reader", "assemble", "describe", "main", "read_mesh", "read_step", "read_xbf",
            "refuse_written", "session", "written_by_build"]
@@ -82,17 +87,18 @@ def describe(doc: Any, step: bool, name: str = "") -> tuple[dict[str, Any], list
 
     doc = upgraded(doc, name)
 
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
-    from OCP.Quantity import Quantity_ColorRGBA
-    from OCP.TDF import TDF_Label
-    from OCP.collections import Sequence_TDF_Label
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS_Iterator
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
-    from OCP.XCAFDoc import XCAFDoc_ColorCurv, XCAFDoc_ColorGen, XCAFDoc_ColorSurf, XCAFDoc_ColorTool
-    from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRepBndLib import BRepBndLib
+    from nanocct.Quantity import Quantity_ColorRGBA
+    from nanocct.TDF import TDF_Label
+    from nanocct.NCollection import NCollection_Sequence
+    from nanocct.TopAbs import TopAbs_FACE
+    from nanocct.TopExp import TopExp
+    from nanocct.TopoDS import TopoDS_Iterator
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.XCAFDoc import XCAFDoc_ColorCurv, XCAFDoc_ColorGen, XCAFDoc_ColorSurf, XCAFDoc_ColorTool
+    from nanocct.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
 
     from cad._engine.document import _entry, _label_material, _label_name, material_json, step_name
     from cad._engine.kernel import imported
@@ -155,7 +161,7 @@ def describe(doc: Any, step: bool, name: str = "") -> tuple[dict[str, Any], list
         paints: dict[str, list[float]] = {}
         given: dict[int, Any] = {}
         holding: list[tuple[Any, Any]] = []
-        subs = Sequence_TDF_Label()
+        subs = NCollection_Sequence[TDF_Label]()
         XCAFDoc_ShapeTool.GetSubShapes_s(label, subs)
         faces = None
         for at in range(1, subs.Length() + 1):
@@ -169,7 +175,7 @@ def describe(doc: Any, step: bool, name: str = "") -> tuple[dict[str, Any], list
                     holding.append((held, material))
                 continue
             if faces is None:
-                faces = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+                faces = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
                 TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
             ordinal = faces.FindIndex(held)
             if not ordinal:
@@ -185,7 +191,7 @@ def describe(doc: Any, step: bool, name: str = "") -> tuple[dict[str, Any], list
         if holding:
             from cad._engine.document import _held_materials
             if faces is None:
-                faces = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+                faces = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
                 TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
             material = _held_materials(faces, holding, material, given)
         return paints, {str(k): material_json(v) for k, v in given.items()}, material
@@ -210,7 +216,7 @@ def describe(doc: Any, step: bool, name: str = "") -> tuple[dict[str, Any], list
         found = index[key] = len(products)
         products.append(record)
         if assembly:
-            components = Sequence_TDF_Label()
+            components = NCollection_Sequence[TDF_Label]()
             XCAFDoc_ShapeTool.GetComponents_s(label, components, False)
             record["components"] = [component(components.Value(at)) for at in range(1, components.Length() + 1)]
         else:
@@ -237,7 +243,7 @@ def describe(doc: Any, step: bool, name: str = "") -> tuple[dict[str, Any], list
         return {"product": product(referred), "name": name_of(label) if own else "",
                 "color": label_color(label) if own else None, "location": at}
 
-    free = Sequence_TDF_Label()
+    free = NCollection_Sequence[TDF_Label]()
     tool.GetFreeShapes(free)
     roots = [component(free.Value(at)) for at in range(1, free.Length() + 1)]
     return {"products": products, "roots": roots}, shapes, locations
@@ -314,9 +320,9 @@ def assemble(header: dict[str, Any], shapes: list[Any], locations: list[Any]) ->
 def pack(shapes: list[Any], locations: list[Any]) -> bytes:
     """Every shape, then a marker (an empty compound) at each location, in one compound's
     ``BinTools`` dump."""
-    from OCP.BinTools import BinTools, BinTools_FormatVersion_VERSION_4
-    from OCP.BRep import BRep_Builder
-    from OCP.TopoDS import TopoDS_Compound
+    from nanocct.BinTools import BinTools, BinTools_FormatVersion_VERSION_4
+    from nanocct.BRep import BRep_Builder
+    from nanocct.TopoDS import TopoDS_Compound
 
     builder = BRep_Builder()
     holder = TopoDS_Compound()
@@ -334,8 +340,8 @@ def pack(shapes: list[Any], locations: list[Any]) -> bytes:
 
 def unpack(data: bytes, shapes: int) -> tuple[list[Any], list[Any]]:
     """``pack``'s shapes and locations, read back."""
-    from OCP.BinTools import BinTools
-    from OCP.TopoDS import TopoDS_Iterator, TopoDS_Shape
+    from nanocct.BinTools import BinTools
+    from nanocct.TopoDS import TopoDS_Iterator, TopoDS_Shape
 
     holder = TopoDS_Shape()
     BinTools.Read_s(holder, io.BytesIO(data))
@@ -353,11 +359,11 @@ def unpack(data: bytes, shapes: int) -> tuple[list[Any], list[Any]]:
 def _parse(path: str) -> tuple[dict[str, Any], bytes]:
     """A STEP read into an XCAF document and described, in this process: the description and
     the packed shapes and locations."""
-    from OCP.IFSelect import IFSelect_RetDone
-    from OCP.Interface import Interface_Static
-    from OCP.STEPCAFControl import STEPCAFControl_Reader
-    from OCP.TCollection import TCollection_ExtendedString
-    from OCP.TDocStd import TDocStd_Document
+    from nanocct.IFSelect import IFSelect_RetDone
+    from nanocct.Interface import Interface_Static
+    from nanocct.STEPCAFControl import STEPCAFControl_Reader
+    from nanocct.TCollection import TCollection_ExtendedString
+    from nanocct.TDocStd import TDocStd_Document
 
     doc = TDocStd_Document(TCollection_ExtendedString("XCAF"))
     reader = STEPCAFControl_Reader()
@@ -596,8 +602,8 @@ class Mesh:
         """The box of its vertices as build123d's ``BoundBox`` (``.size``, ``.min``, ``.max``,
         ``.center()``): what a model sizes or places B-rep by."""
         from build123d import BoundBox
-        from OCP.Bnd import Bnd_Box
-        from OCP.gp import gp_Pnt
+        from nanocct.Bnd import Bnd_Box
+        from nanocct.gp import gp_Pnt
 
         if not len(self.vertices):
             raise ValueError(f"the mesh {self.name!r} has no triangles, so no box")

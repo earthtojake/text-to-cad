@@ -499,7 +499,7 @@ def place(shape, pose):
     """Copy of `shape` moved by `pose` (build123d)."""
     import build123d as bd
     M = pose_matrix(pose)
-    from OCP.gp import gp_Trsf
+    from nanocct.gp import gp_Trsf
     tr = gp_Trsf()
     tr.SetValues(M[0][0], M[0][1], M[0][2], M[0][3],
                  M[1][0], M[1][1], M[1][2], M[1][3],

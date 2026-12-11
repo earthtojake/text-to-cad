@@ -923,7 +923,7 @@ class ExactRaysTest(unittest.TestCase):
     def test_rays_answer_as_the_kernel_s_intersector_and_skip_faces_they_cannot_cross(self) -> None:
         from unittest import mock
 
-        from OCP.IntCurvesFace import IntCurvesFace_Intersector
+        from nanocct.IntCurvesFace import IntCurvesFace_Intersector
 
         shape = _lofted()
         part = brep.Part("p", "p", shape)
@@ -978,17 +978,17 @@ class ExactRaysTest(unittest.TestCase):
         # the face that the fast intersector finds is never dropped for the stretch's answer.
         from unittest import mock
 
-        from OCP.BRep import BRep_Tool
-        from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
-        from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
-        from OCP.BRepExtrema import BRepExtrema_DistShapeShape
-        from OCP.BRepLProp import BRepLProp_SLProps
-        from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
-        from OCP.IntCurvesFace import IntCurvesFace_Intersector
-        from OCP.TopAbs import TopAbs_EDGE
-        from OCP.TopExp import TopExp_Explorer
-        from OCP.TopoDS import TopoDS
-        from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
+        from nanocct.BRep import BRep_Tool
+        from nanocct.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+        from nanocct.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+        from nanocct.BRepExtrema import BRepExtrema_DistShapeShape
+        from nanocct.BRepLProp import BRepLProp_SLProps
+        from nanocct.GeomAPI import GeomAPI_ProjectPointOnSurf
+        from nanocct.IntCurvesFace import IntCurvesFace_Intersector
+        from nanocct.TopAbs import TopAbs_EDGE
+        from nanocct.TopExp import TopExp_Explorer
+        import nanocct.TopoDS as TopoDS
+        from nanocct.gp import gp_Dir, gp_Lin, gp_Pnt
 
         heavy = mock.patch.object(brep, "HEAVY_EDGES", 1)
         heavy.start()
@@ -1045,8 +1045,8 @@ class ExactRaysTest(unittest.TestCase):
     def test_a_stretch_the_kernel_fails_on_loses_its_own_crossings_alone(self) -> None:
         from unittest import mock
 
-        from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
-        from OCP.Standard import Standard_Failure
+        from nanocct.gp import gp_Dir, gp_Lin, gp_Pnt
+        from nanocct.Standard import Standard_Failure
 
         heavy = mock.patch.object(brep, "HEAVY_EDGES", 1)
         heavy.start()
@@ -1074,8 +1074,8 @@ class ExactRaysTest(unittest.TestCase):
     def test_a_ray_the_fast_intersector_fails_on_and_the_full_does_not_finish_is_counted(self) -> None:
         from unittest import mock
 
-        from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
-        from OCP.Standard import Standard_Failure
+        from nanocct.gp import gp_Dir, gp_Lin, gp_Pnt
+        from nanocct.Standard import Standard_Failure
 
         heavy = mock.patch.object(brep, "HEAVY_EDGES", 1)
         heavy.start()
@@ -1103,7 +1103,7 @@ class ExactRaysTest(unittest.TestCase):
     def test_one_crossing_found_by_both_intersectors_is_taken_once_and_keeps_the_boundary(self) -> None:
         # the fast and the full intersector put one crossing of a torus up to 1e-5 apart: a consumer counting
         # crossings counts it once, and the full one's word that it is on the boundary is kept
-        from OCP.TopAbs import TopAbs_IN, TopAbs_ON
+        from nanocct.TopAbs import TopAbs_IN, TopAbs_ON
 
         intersector = brep.Rays(bd.Box(10, 10, 10))._intersector(0)
 
@@ -1147,7 +1147,7 @@ class ExactRaysTest(unittest.TestCase):
     def test_a_copy_names_its_own_faces_the_kernel_failed_on_and_its_rules_say_they_were_not_measured(self) -> None:
         from unittest import mock
 
-        from OCP.Standard import Standard_Failure
+        from nanocct.Standard import Standard_Failure
 
 
         parts = []
@@ -1183,7 +1183,7 @@ class ExactRaysTest(unittest.TestCase):
     def test_a_face_the_kernel_cannot_intersect_is_said_and_the_family_completes(self) -> None:
         from unittest import mock
 
-        from OCP.Standard import Standard_Failure
+        from nanocct.Standard import Standard_Failure
 
 
         shape = bd.Box(30, 20, 10) - bd.Pos(0, 0, 3) * bd.Box(20, 10, 6)

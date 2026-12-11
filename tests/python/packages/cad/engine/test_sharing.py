@@ -32,7 +32,7 @@ def _nodes(shape):
 
 def _held(shape):
     """The TShapes a compound holds, in order."""
-    from OCP.TopoDS import TopoDS_Iterator
+    from nanocct.TopoDS import TopoDS_Iterator
 
     held, parts = [], TopoDS_Iterator(shape.wrapped, False, False)
     while parts.More():
@@ -131,8 +131,8 @@ class CopyOnWriteTest(MemoCase):
     @staticmethod
     def _box():
         import build123d as bd
-        from OCP.BRep import BRep_Builder
-        from OCP.TopoDS import TopoDS
+        from nanocct.BRep import BRep_Builder
+        import nanocct.TopoDS as TopoDS
 
         box = bd.Solid.make_box(1, 1, 1)
         builder = BRep_Builder()
@@ -143,7 +143,7 @@ class CopyOnWriteTest(MemoCase):
     @classmethod
     def _model(cls):
         import build123d as bd
-        from OCP.ShapeFix import ShapeFix_Shape
+        from nanocct.ShapeFix import ShapeFix_Shape
 
         box = cls._box()
         first = box.moved(bd.Location((5, 0, 0)))
@@ -154,8 +154,8 @@ class CopyOnWriteTest(MemoCase):
 
     @staticmethod
     def _flags(shape) -> set:
-        from OCP.BRep import BRep_Tool
-        from OCP.TopoDS import TopoDS
+        from nanocct.BRep import BRep_Tool
+        import nanocct.TopoDS as TopoDS
 
         return {BRep_Tool.SameParameter_s(TopoDS.Edge(edge.wrapped)) for edge in shape.edges()}
 
@@ -170,7 +170,7 @@ class CopyOnWriteTest(MemoCase):
 
     def test_a_maker_given_any_node_of_a_placed_assembly_leaves_the_source_as_it_was(self) -> None:
         import build123d as bd
-        from OCP.ShapeFix import ShapeFix_Shape
+        from nanocct.ShapeFix import ShapeFix_Shape
 
         placements = {
             "moved": lambda outer: outer.moved(bd.Location((5, 0, 0))),
@@ -262,7 +262,8 @@ class OnePlaceTest(MemoCase):
         return bd.Solid.extrude(face, (0, 2.032, 0))
 
     def test_a_unify_failing_on_a_shape_placed_twice_is_made_again_on_a_copy_with_its_settings(self) -> None:
-        from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
+        # OCCT #1541 workaround; back to nanocct.ShapeUpgrade once OCCT is fixed
+        from nanocct.AddOns.ShapeClean import ShapeUpgrade_UnifySameDomain
 
         ear = self._ear()
         self.assertTrue(memo._placed_twice(ear.wrapped), "a prism's caps: one TShape at two places")
@@ -299,7 +300,8 @@ class OnePlaceTest(MemoCase):
     def test_build123d_s_and_a_model_s_unify_run_on_the_kernel_s_shape_where_they_succeed(self) -> None:
         import build123d as bd
         from build123d.topology import shape_core
-        from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
+        # OCCT #1541 workaround; back to nanocct.ShapeUpgrade once OCCT is fixed
+        from nanocct.AddOns.ShapeClean import ShapeUpgrade_UnifySameDomain
 
         self.assertTrue(getattr(shape_core.ShapeUpgrade_UnifySameDomain, "__kernel_one_place__", False))
         self.assertTrue(issubclass(ShapeUpgrade_UnifySameDomain, shape_core.ShapeUpgrade_UnifySameDomain.__mro__[1]))

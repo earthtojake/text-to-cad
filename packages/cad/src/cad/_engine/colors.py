@@ -106,7 +106,7 @@ def color(rgba: Any) -> Any:
     """A build123d ``Color`` holding the linear ``rgba`` the document holds (alpha 1 when three
     channels are given)."""
     from build123d import Color
-    from OCP.Quantity import Quantity_Color, Quantity_ColorRGBA, Quantity_TypeOfColor
+    from nanocct.Quantity import Quantity_Color, Quantity_ColorRGBA, Quantity_TypeOfColor
 
     channels = tuple(float(item) for item in rgba)
     held = Quantity_Color(channels[0], channels[1], channels[2], Quantity_TypeOfColor.Quantity_TOC_RGB)

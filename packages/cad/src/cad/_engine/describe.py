@@ -860,10 +860,10 @@ class _Describer:
         key = prototype["key"]
         if key in self.measured:
             return self.measured[key]
-        from OCP.BRepGProp import BRepGProp
-        from OCP.GProp import GProp_GProps
-        from OCP.TopAbs import TopAbs_SOLID
-        from OCP.TopExp import TopExp_Explorer
+        from nanocct.BRepGProp import BRepGProp
+        from nanocct.GProp import GProp_GProps
+        from nanocct.TopAbs import TopAbs_SOLID
+        from nanocct.TopExp import TopExp_Explorer
 
         shape = self._shape(key)
         found = None
@@ -911,8 +911,8 @@ def fit(shape: Any, name: str, kind: str) -> tuple[np.ndarray, tuple[float, ...]
 def oriented_box(shape: Any, name: str, kind: str) -> tuple[list[np.ndarray], np.ndarray, np.ndarray]:
     """``shape``'s oriented bounding box (``Bnd_OBB``, the exact B-rep's): its three axes (unit vectors), its half
     sizes and its centre (metres); refused by name for a mesh's part (no B-rep) or a shape of no extent."""
-    from OCP.Bnd import Bnd_OBB
-    from OCP.BRepBndLib import BRepBndLib
+    from nanocct.Bnd import Bnd_OBB
+    from nanocct.BRepBndLib import BRepBndLib
 
     if shape is None:
         raise DescriptionError(f"part {name!r} is a mesh: no {kind} is fitted to it without its B-rep")
@@ -973,13 +973,13 @@ def _turned_axis(shape: Any, axes: list[np.ndarray], halves: np.ndarray) -> int 
     conical faces share, weighed by their area, where those faces hold at least ``TURNED`` of the surface and the
     direction lies within ``TURNED_ALIGNED`` of a side: a housing turned about one axis is mostly such faces. A
     block with a hole or a boss is neither: its holes are narrower than the block and hold little of its surface."""
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder
-    from OCP.GProp import GProp_GProps
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
+    from nanocct.BRepAdaptor import BRepAdaptor_Surface
+    from nanocct.BRepGProp import BRepGProp
+    from nanocct.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder
+    from nanocct.GProp import GProp_GProps
+    from nanocct.TopAbs import TopAbs_FACE
+    from nanocct.TopExp import TopExp_Explorer
+    import nanocct.TopoDS as TopoDS
 
     if shape is None:
         return None

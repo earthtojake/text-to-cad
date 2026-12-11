@@ -3,13 +3,13 @@ import unittest
 from unittest import mock
 
 from build123d import Compound, Pos, Shell, Solid, Wire
-from OCP.TopoDS import TopoDS
+import nanocct.TopoDS as TopoDS
 from cad.build123d._geometry import GeometryError, boundary_edges, is_sound, self_intersections, topology_errors
 
 
 def _open_solid():
-    from OCP.BRep import BRep_Builder
-    from OCP.TopoDS import TopoDS_Solid
+    from nanocct.BRep import BRep_Builder
+    from nanocct.TopoDS import TopoDS_Solid
     wrapped, builder = TopoDS_Solid(), BRep_Builder()
     builder.MakeSolid(wrapped)
     builder.Add(wrapped, Shell(Solid.make_box(10, 10, 10).faces()[1:]).wrapped)
@@ -92,7 +92,6 @@ class GeometryDiagnosticsTests(unittest.TestCase):
                 self_intersections(self.box)
         checker.HasErrors.return_value = False
         checker.IsValid.return_value = False
-        from OCP.collections import List_BOPAlgo_CheckResult
         checker.Result.return_value = List_BOPAlgo_CheckResult()
         with mock.patch("OCP.BRepAlgoAPI.BRepAlgoAPI_Check", return_value=checker):
             with self.assertRaisesRegex(GeometryError, "without diagnostics"):
@@ -101,7 +100,7 @@ class GeometryDiagnosticsTests(unittest.TestCase):
     def test_self_intersection_check_runs_the_kernel_once(self):
         # BRepAlgoAPI_Check(shape, bTestSE, bTestSI) performs the check in its
         # constructor; a further Perform() repeats the whole boolean analysis.
-        from OCP.BRepAlgoAPI import BRepAlgoAPI_Check as real_check
+        from nanocct.BRepAlgoAPI import BRepAlgoAPI_Check as real_check
         performs = []
 
         class Counted:
@@ -135,8 +134,8 @@ class IsSoundTests(unittest.TestCase):
     def test_null_and_empty_shapes_are_not_sound(self):
         # A gate in a model body must not crash on an empty intermediate: the
         # boolean kernel rejects it as an argument (BOPAlgo_BadType), a verdict.
-        from OCP.BRep import BRep_Builder
-        from OCP.TopoDS import TopoDS_Shell, TopoDS_Solid, TopoDS_Wire
+        from nanocct.BRep import BRep_Builder
+        from nanocct.TopoDS import TopoDS_Shell, TopoDS_Solid, TopoDS_Wire
 
         def empty(topods, make):
             make(topods)
@@ -150,7 +149,7 @@ class IsSoundTests(unittest.TestCase):
         self.assertEqual([is_sound(shape) for shape in shapes], [False] * len(shapes))
 
     def test_failed_and_inconclusive_checks_raise(self):
-        from OCP.BOPAlgo import BOPAlgo_CheckStatus
+        from nanocct.BOPAlgo import BOPAlgo_CheckStatus
         box = Solid.make_box(10, 10, 10)
         checker = mock.Mock()
         checker.HasErrors.return_value = True
@@ -188,7 +187,7 @@ class OcctListIterationTests(unittest.TestCase):
         self.assertEqual(_items(Guarded([])), [])
 
     def test_items_match_full_iteration_of_real_checker_lists(self):
-        from OCP.BRepAlgoAPI import BRepAlgoAPI_Check
+        from nanocct.BRepAlgoAPI import BRepAlgoAPI_Check
         from cad.build123d._geometry import _items
         checker = BRepAlgoAPI_Check(_overlapping_boxes().wrapped, False, True)
         results = list(checker.Result())

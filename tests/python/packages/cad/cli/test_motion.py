@@ -157,7 +157,7 @@ class DocumentTest(_Folder):
         self.assertEqual(motions["wave"].keys, [(0.0, None, {"elbow": (-10.0,)}), (2.0, None, {"elbow": (60.0,)})])
         self.assertEqual(motions["wave"].ease, "linear")
         # Each segment's interpolation is AP242's: the ease to the next, the last's a discontinuity.
-        from OCP.Standard import Standard_GUID
+        from nanocct.Standard import Standard_GUID
 
         root = next(label for label in mechanism._children_of(loaded.doc.Main())
                     if label.IsAttribute(Standard_GUID(mechanism.GUID)))

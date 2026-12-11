@@ -3,16 +3,16 @@ with none of cad's attributes -- an assembly of a box and a pin, a colour, names
 writes (a real, an integer, a comment, two arrays). What the engine opens, the core must."""
 from pathlib import Path
 
-from OCP.BinXCAFDrivers import BinXCAFDrivers
-from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
-from OCP.gp import gp_Trsf, gp_Vec
-from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
-from OCP.TCollection import TCollection_ExtendedString
-from OCP.TDataStd import TDataStd_Comment, TDataStd_Integer, TDataStd_IntegerArray, TDataStd_Name, TDataStd_Real, TDataStd_RealArray
-from OCP.TDocStd import TDocStd_Document
-from OCP.TopLoc import TopLoc_Location
-from OCP.XCAFApp import XCAFApp_Application
-from OCP.XCAFDoc import XCAFDoc_ColorSurf, XCAFDoc_DocumentTool
+from nanocct.BinXCAFDrivers import BinXCAFDrivers
+from nanocct.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+from nanocct.gp import gp_Trsf, gp_Vec
+from nanocct.Quantity import Quantity_Color, Quantity_TOC_RGB
+from nanocct.TCollection import TCollection_ExtendedString
+from nanocct.TDataStd import TDataStd_Comment, TDataStd_Integer, TDataStd_IntegerArray, TDataStd_Name, TDataStd_Real, TDataStd_RealArray
+from nanocct.TDocStd import TDocStd_Document
+from nanocct.TopLoc import TopLoc_Location
+from nanocct.XCAFApp import XCAFApp_Application
+from nanocct.XCAFDoc import XCAFDoc_ColorSurf, XCAFDoc_DocumentTool
 
 
 def occt_plain(path: Path) -> None:

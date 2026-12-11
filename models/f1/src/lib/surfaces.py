@@ -145,7 +145,7 @@ def is_valid_shape(shape) -> bool:
     NEGATIVE volume as valid (an inverted orientation), and that body then
     exports and renders as a hole in the world. Always ask for both.
     """
-    from OCP.BRepCheck import BRepCheck_Analyzer
+    from nanocct.BRepCheck import BRepCheck_Analyzer
 
     try:
         if shape is None or shape.wrapped is None:
@@ -167,7 +167,7 @@ def repair(shape, precision: float = 1e-4, max_tolerance: float = 1e-2):
     far from its cause. Running ShapeFix here turns that into a local, cheap
     repair. Returns the original shape if the repair does not improve it.
     """
-    from OCP.ShapeFix import ShapeFix_Shape
+    from nanocct.ShapeFix import ShapeFix_Shape
 
     if is_valid_shape(shape):
         return shape
@@ -216,8 +216,8 @@ def fuse_all(base, others):
 
 def obox(shape):
     """TIGHT bounds. `bbox()` is pole-based and over-reports on B-splines."""
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
     BRepBndLib.AddOptimal_s(shape.wrapped, box, False, True)
@@ -718,8 +718,8 @@ def bbox(shape):
     changes what every placement of it shares. Always use this instead.
     Returns ((xmin, ymin, zmin), (xmax, ymax, zmax)).
     """
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
     BRepBndLib.Add_s(shape.wrapped, box, False)

@@ -52,16 +52,16 @@ def foreign_step(path: Path, roots: int) -> None:
     """A STEP another program writes (OCCT's XCAF writer, as is): a box and a pin, named (one name not ASCII) and
     coloured, an assembly placing each by a rotation about a slanted axis, placed twice by the root, one component
     coloured its own; with ``roots`` 2, a second free part beside it."""
-    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
-    from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
-    from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
-    from OCP.STEPCAFControl import STEPCAFControl_Writer
-    from OCP.STEPControl import STEPControl_AsIs
-    from OCP.TCollection import TCollection_ExtendedString
-    from OCP.TDataStd import TDataStd_Name
-    from OCP.TDocStd import TDocStd_Document
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.XCAFDoc import XCAFDoc_ColorSurf, XCAFDoc_DocumentTool
+    from nanocct.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from nanocct.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
+    from nanocct.Quantity import Quantity_Color, Quantity_TOC_RGB
+    from nanocct.STEPCAFControl import STEPCAFControl_Writer
+    from nanocct.STEPControl import STEPControl_AsIs
+    from nanocct.TCollection import TCollection_ExtendedString
+    from nanocct.TDataStd import TDataStd_Name
+    from nanocct.TDocStd import TDocStd_Document
+    from nanocct.TopLoc import TopLoc_Location
+    from nanocct.XCAFDoc import XCAFDoc_ColorSurf, XCAFDoc_DocumentTool
 
     def placed(angle, axis, move):
         turn, shift = gp_Trsf(), gp_Trsf()
@@ -100,10 +100,10 @@ def foreign_step(path: Path, roots: int) -> None:
 def resaved(data: bytes, writer: str | None = None, keys: dict | None = None) -> bytes:
     """An .xbf's document read by the kernel's own reader and saved again by it, as the engine reads and saves one;
     with ``writer`` its writer record, and with ``keys`` each part's claimed key the one ``keys`` gives for it."""
-    from OCP.Standard import Standard_GUID
-    from OCP.TCollection import TCollection_AsciiString
-    from OCP.TDataStd import TDataStd_AsciiString
-    from OCP.TDF import TDF_ChildIterator
+    from nanocct.Standard import Standard_GUID
+    from nanocct.TCollection import TCollection_AsciiString
+    from nanocct.TDataStd import TDataStd_AsciiString
+    from nanocct.TDF import TDF_ChildIterator
 
     from cad._engine import document
 
@@ -510,11 +510,11 @@ class CadOcct(unittest.TestCase):
         self.needs_cad()
         import io
 
-        from OCP.BinTools import BinTools, BinTools_FormatVersion_VERSION_4
-        from OCP.BRep import BRep_Builder
-        from OCP.BRepPrimAPI import BRepPrimAPI_MakeTorus
-        from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
-        from OCP.TopoDS import TopoDS_Compound
+        from nanocct.BinTools import BinTools, BinTools_FormatVersion_VERSION_4
+        from nanocct.BRep import BRep_Builder
+        from nanocct.BRepPrimAPI import BRepPrimAPI_MakeTorus
+        from nanocct.gp import gp_Ax2, gp_Dir, gp_Pnt
+        from nanocct.TopoDS import TopoDS_Compound
 
         # A part that takes seconds to mesh: fifteen hundred tori.
         compound, builder, written = TopoDS_Compound(), BRep_Builder(), io.BytesIO()

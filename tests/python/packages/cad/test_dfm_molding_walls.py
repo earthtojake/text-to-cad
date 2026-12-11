@@ -82,7 +82,7 @@ class DraftTest(unittest.TestCase):
                 self.assertTrue(all(abs(draft) < 1e-6 for draft in rounds), rounds)
 
     def test_splines_that_are_analytic_surfaces_read_as_them(self) -> None:
-        from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
+        from nanocct.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
 
         def nurbs(shape: Any) -> list[Any]:
             return bd.Shape.cast(BRepBuilderAPI_NurbsConvert(shape.wrapped, True).Shape()).faces()

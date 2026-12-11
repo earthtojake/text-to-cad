@@ -456,8 +456,8 @@ class Source:
         from build123d import Compound, Location
         from build123d.importers import topods_lut
         from build123d.topology.shape_core import downcast
-        from OCP.gp import gp_Trsf
-        from OCP.TopLoc import TopLoc_Location
+        from nanocct.gp import gp_Trsf
+        from nanocct.TopLoc import TopLoc_Location
 
         from cad._engine.colors import color as as_color
         from cad._engine.export.tree import _material

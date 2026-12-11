@@ -21,9 +21,9 @@ AXES = (20.0, 10.0, 5.0)
 def ellipsoid(turn_degrees: float = 0.0, shift: tuple[float, float, float] = (0.0, 0.0, 0.0)):
     """A unit sphere scaled to ``AXES`` (a non-uniform scale makes its face a B-spline), turned
     about Z and moved."""
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_GTransform, BRepBuilderAPI_Transform
-    from OCP.BRepPrimAPI import BRepPrimAPI_MakeSphere
-    from OCP.gp import gp_Ax1, gp_Dir, gp_GTrsf, gp_Mat, gp_Pnt, gp_Trsf, gp_Vec
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_GTransform, BRepBuilderAPI_Transform
+    from nanocct.BRepPrimAPI import BRepPrimAPI_MakeSphere
+    from nanocct.gp import gp_Ax1, gp_Dir, gp_GTrsf, gp_Mat, gp_Pnt, gp_Trsf, gp_Vec
 
     scale = gp_GTrsf()
     scale.SetVectorialPart(gp_Mat(AXES[0], 0, 0, 0, AXES[1], 0, 0, 0, AXES[2]))

@@ -22,6 +22,9 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
+from nanocct.NCollection import NCollection_IndexedMap
+from nanocct.TopTools import TopTools_ShapeMapHasher
+from nanocct.TopoDS import TopoDS_Shape
 
 if TYPE_CHECKING:
     import numpy as np
@@ -149,7 +152,7 @@ def occurrence_fingerprints(occurrence: "Occurrence") -> list[FaceFingerprint]:
 
 
 def write_brep(shape, path: Path) -> None:
-    from OCP.BRepTools import BRepTools
+    from nanocct.BRepTools import BRepTools
 
     if not BRepTools.Write_s(shape, str(path)):
         raise RuntimeError(f"could not write the BREP the mesher reads: {path}")
@@ -217,8 +220,8 @@ def mesh_occurrence(
 
 
 def shape_diagonal(shape) -> float:
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRepBndLib import BRepBndLib
     from cad._engine.kernel.bounds import box_limits
 
     box = Bnd_Box()
@@ -314,8 +317,8 @@ def check_domains(nodes, tets, domain, parts) -> None:
     """
     import numpy as np
 
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRepBndLib import BRepBndLib
     from cad._engine.kernel.bounds import box_limits
 
     corners = nodes[tets[:, :4]]
@@ -351,9 +354,11 @@ def mesh_assembly(document: "Document", part_refs: list[str], bonded: "list[Cont
 
     from cad._internal.fea.assembly import SharedSolid, display_names, glue, list_parts, part_faces
     from cad._internal.fea.checks import quoted
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.TopAbs import TopAbs_FACE
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
 
     by_ref = {part.ref: part for part in list_parts(document)}
     missing = [ref for ref in part_refs if ref not in by_ref]
@@ -392,7 +397,7 @@ def mesh_assembly(document: "Document", part_refs: list[str], bonded: "list[Cont
     refs = list(faces)
 
     # Which part faces each face of the glued shape came from.
-    glued_faces = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    glued_faces = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(glued.shape, TopAbs_FACE, glued_faces)
     sources: dict[int, list[int]] = {}
     parts_on: dict[int, set[int]] = {}

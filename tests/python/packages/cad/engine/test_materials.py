@@ -519,9 +519,9 @@ class MaterialsTest(unittest.TestCase):
                          document.material_key(metals.aluminum()))
 
     def test_future_material_document_format_is_refused_and_current_format_reloads(self):
-        from OCP.Standard import Standard_GUID
-        from OCP.TCollection import TCollection_AsciiString
-        from OCP.TDataStd import TDataStd_AsciiString
+        from nanocct.Standard import Standard_GUID
+        from nanocct.TCollection import TCollection_AsciiString
+        from nanocct.TDataStd import TDataStd_AsciiString
         from cad._engine import previous
 
         shape = bd.Box(1, 2, 3)

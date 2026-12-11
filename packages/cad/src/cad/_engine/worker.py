@@ -344,7 +344,7 @@ def load_kernel() -> None:
     worker pays this in its first build; the operating system's first look at a fresh
     installation's native libraries (macOS checks each once) is paid here, while nobody waits."""
     import build123d
-    import OCP.TopoDS  # noqa: F401
+    import nanocct.TopoDS  # noqa: F401
 
     from cad._engine.kernel import history, memo, trace  # noqa: F401
 

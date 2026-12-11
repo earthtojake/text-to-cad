@@ -14,15 +14,16 @@ def probed_statuses(entity, face=None) -> list:
     fewer than a result's status list, but every one of them is named exactly.
     Edges and vertices have no such question: the analyzer still says they are
     invalid, and the shell or face they belong to reports the fault."""
-    from OCP.BRepCheck import (
+    from nanocct.BRepCheck import (
         BRepCheck_Face,
         BRepCheck_NoError,
         BRepCheck_Shell,
         BRepCheck_UnorientableShape,
         BRepCheck_Wire,
     )
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_SHELL, TopAbs_WIRE
-    from OCP.TopoDS import TopoDS, TopoDS_Edge
+    from nanocct.TopAbs import TopAbs_FACE, TopAbs_SHELL, TopAbs_WIRE
+    from nanocct.TopoDS import TopoDS_Edge
+    import nanocct.TopoDS as TopoDS
 
     kind = entity.ShapeType()
     statuses = []

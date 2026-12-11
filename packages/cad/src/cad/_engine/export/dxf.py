@@ -57,6 +57,9 @@ from typing import Any, Iterable
 
 from cad._engine.atomic_replace import put
 from cad._engine.export import ExportRefused
+from nanocct.NCollection import NCollection_IndexedMap
+from nanocct.TopTools import TopTools_ShapeMapHasher
+from nanocct.TopoDS import TopoDS_Shape
 
 __all__ = ["DEFAULT_LAYER", "DrawingFinding", "DrawingValidationError", "DxfDeterminismError", "DxfUnreadable",
            "check_file", "document_is_drawing", "drawing_apparatus", "dxf_bytes", "layer_allows_open_geometry", "layer_intent", "layer_table_intents",
@@ -121,8 +124,8 @@ def dxf_bytes(view: Any) -> bytes:
 def _shapes(view: Any, named: str) -> dict[int, Any]:
     """Each prototype the view places, by its index: its shape as its bytes read once (the form
     its document holds), at its own frame. A solid is refused: the document is 3D."""
-    from OCP.TopAbs import TopAbs_SOLID
-    from OCP.TopExp import TopExp_Explorer
+    from nanocct.TopAbs import TopAbs_SOLID
+    from nanocct.TopExp import TopExp_Explorer
 
     from cad._engine.mesh import read_shape
 
@@ -168,11 +171,13 @@ def _edges(view: Any, placements: list[Any], shapes: dict[int, Any], named: str)
     edge off the plane is refused by its element name."""
     import numpy as np
     from build123d import Edge
-    from OCP.BRep import BRep_Tool
-    from OCP.TopAbs import TopAbs_EDGE
-    from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.BRep import BRep_Tool
+    from nanocct.TopAbs import TopAbs_EDGE
+    from nanocct.TopExp import TopExp
+    import nanocct.TopoDS as TopoDS
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
 
     from cad._engine.export.tree import _located
 
@@ -181,7 +186,7 @@ def _edges(view: Any, placements: list[Any], shapes: dict[int, Any], named: str)
         shape = shapes[placed.prototype]
         if not np.array_equal(placed.matrix, np.eye(4)):
             shape = shape.Moved(_located(placed.matrix))
-        mapped = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        mapped = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
         TopExp.MapShapes_s(shape, TopAbs_EDGE, mapped)
         for ordinal in range(1, mapped.Extent() + 1):
             topods = TopoDS.Edge(mapped.FindKey(ordinal))

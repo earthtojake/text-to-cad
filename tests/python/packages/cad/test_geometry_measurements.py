@@ -13,7 +13,7 @@ def _unbounded_plane():
     its one line, kept because the measurement contract it exercises -- a
     non-empty surface with nothing to enumerate -- has no other spelling."""
     from build123d import Face, Plane
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_MakeFace
 
     return Face(BRepBuilderAPI_MakeFace(Plane.XY.wrapped).Face())
 

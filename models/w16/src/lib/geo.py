@@ -103,14 +103,14 @@ def _fuzzy(operation, shape, tools, fuzzy: float):
 def cut_fuzzy(shape, tools, fuzzy: float = 1e-3):
     """Boolean cut with an OCCT fuzzy value: absorbs near-tangent/coincident
     surface noise that makes an exact cut BOP-invalid. `tools` is a list."""
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from nanocct.BRepAlgoAPI import BRepAlgoAPI_Cut
 
     return _fuzzy(BRepAlgoAPI_Cut(), shape, tools, fuzzy)
 
 
 def common_fuzzy(shape, tools, fuzzy: float = 1e-3):
     """Multi-tool intersection with an OCCT fuzzy value, as `cut_fuzzy`."""
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+    from nanocct.BRepAlgoAPI import BRepAlgoAPI_Common
 
     return _fuzzy(BRepAlgoAPI_Common(), shape, tools, fuzzy)
 
@@ -126,8 +126,8 @@ def sound(shape) -> bool:
     """Geometry gate for the big castings: OCCT-valid, BOP-valid, one or more
     positive-volume solids, closed shells per OCCT (the tool `cadgen step inspect
     validate` runs the authoritative version of this after export)."""
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Check
-    from OCP.BRep import BRep_Tool
+    from nanocct.BRepAlgoAPI import BRepAlgoAPI_Check
+    from nanocct.BRep import BRep_Tool
 
     try:
         if shape is None or shape.wrapped is None or not shape.is_valid:

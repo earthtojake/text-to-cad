@@ -1303,7 +1303,7 @@ class SeamTest(unittest.TestCase):
                    if info.ordinal != face.ordinal and info.ordinal not in ctx.adjacent(0, face.ordinal))
         original = measured._first_hits
 
-        from OCP.BRepTools import BRepTools
+        from nanocct.BRepTools import BRepTools
 
         def middle(ordinal):  # a crossing's (u, v): the face's middle, where its normal faces the ray
             umin, umax, vmin, vmax = BRepTools.UVBounds_s(ctx.info(0, ordinal).face.wrapped)

@@ -21,6 +21,9 @@ from cad._engine.kernel import memo
 from cad._engine.kernel.trace import folded_atoms
 from cad._engine.refs import ELEMENT_NAME
 from tests.python.support.paths import SOURCE_PATH
+from nanocct.NCollection import NCollection_IndexedMap
+from nanocct.TopTools import TopTools_ShapeMapHasher
+from nanocct.TopoDS import TopoDS_Shape
 
 # The viewer's ref grammar's shared cases (read, never imported: the engine stands alone).
 PARITY = Path(__file__).resolve().parents[5] / "packages/core/src/lib/cadRefs.parity.json"
@@ -537,11 +540,13 @@ class VertexNamesTest(NamingCase):
         path = self.folder / "XBF/block.xbf"
         loaded = document.load(path)
         prototype = loaded.prototypes[0]
-        from OCP.TopAbs import TopAbs_VERTEX
-        from OCP.TopExp import TopExp
-        from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+        from nanocct.TopAbs import TopAbs_VERTEX
+        from nanocct.TopExp import TopExp
+        from nanocct.NCollection import NCollection_IndexedMap
+        from nanocct.TopTools import TopTools_ShapeMapHasher
+        from nanocct.TopoDS import TopoDS_Shape
 
-        vertices = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        vertices = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
         TopExp.MapShapes_s(prototype.shape, TopAbs_VERTEX, vertices)
         self.assertEqual(sorted(prototype.vertex_names), list(range(1, vertices.Extent() + 1)))
         self.assertTrue(all(name.startswith("v:block.") for name in prototype.vertex_names.values()))
@@ -573,13 +578,15 @@ class RunOrderTest(unittest.TestCase):
         import subprocess
         import sys
 
-        from OCP.BRep import BRep_Tool
-        from OCP.BRepGProp import BRepGProp
-        from OCP.GProp import GProp_GProps
-        from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
-        from OCP.TopExp import TopExp
-        from OCP.TopoDS import TopoDS
-        from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+        from nanocct.BRep import BRep_Tool
+        from nanocct.BRepGProp import BRepGProp
+        from nanocct.GProp import GProp_GProps
+        from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
+        from nanocct.TopExp import TopExp
+        import nanocct.TopoDS as TopoDS
+        from nanocct.NCollection import NCollection_IndexedMap
+        from nanocct.TopTools import TopTools_ShapeMapHasher
+        from nanocct.TopoDS import TopoDS_Shape
 
         folder = Path(tempfile.mkdtemp(prefix="engine-run-order-")).resolve()
         self.addCleanup(lambda: shutil.rmtree(folder, ignore_errors=True))
@@ -603,7 +610,7 @@ class RunOrderTest(unittest.TestCase):
             found = {}
             for kind, names in ((TopAbs_FACE, prototype.face_names), (TopAbs_EDGE, prototype.edge_names),
                                 (TopAbs_VERTEX, prototype.vertex_names)):
-                elements = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+                elements = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
                 TopExp.MapShapes_s(prototype.shape, kind, elements)
                 for ordinal, name in names.items():
                     found[(int(kind), where(elements.FindKey(ordinal), kind))] = name

@@ -28,6 +28,13 @@ import numpy as np
 from cad._engine import build as engine_build
 from cad._engine import document, mechanism
 from tests.python.support.canonical import differences
+from nanocct.NCollection import (
+    NCollection_IndexedMap,
+    NCollection_List,
+)
+from nanocct.TDF import TDF_Label
+from nanocct.TopTools import TopTools_ShapeMapHasher
+from nanocct.TopoDS import TopoDS_Shape
 
 HINGE = """
 import build123d as bd
@@ -163,16 +170,18 @@ def _arm_tip(q: float) -> np.ndarray:
 def _vertices(loaded: document.Loaded, name: str | tuple[str, ...], matrices: list | None = None) -> np.ndarray:
     """Every vertex of the instance named ``name`` (or whose path ends in the names ``name`` holds),
     where the document places it (or where ``matrices``, the structure's instance matrices at a pose, do)."""
-    from OCP.TopAbs import TopAbs_VERTEX
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
-    from OCP.BRep import BRep_Tool
-    from OCP.TopoDS import TopoDS
+    from nanocct.TopAbs import TopAbs_VERTEX
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
+    from nanocct.BRep import BRep_Tool
+    import nanocct.TopoDS as TopoDS
 
     tail = (name,) if isinstance(name, str) else name
     index, instance = next((at, i) for at, i in enumerate(loaded.instances) if tuple(i.path[-len(tail):]) == tail)
     shape = loaded.prototypes[instance.prototype].shape
-    mapped = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    mapped = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(shape, TopAbs_VERTEX, mapped)
     matrix = np.array(instance.matrix if matrices is None else matrices[index]).reshape(4, 4).T
     points = []
@@ -240,7 +249,7 @@ class HingeTest(_Folder):
         self.assertEqual(found.as_built, {"elbow": (30.0,)})
         self.assertEqual(found.configurations, {"flat": {"elbow": (0.0,)}, "raised": {"elbow": (90.0,)}})
         # The subtree is AP242's: the pair's entity, found by the GUID the root label carries.
-        from OCP.Standard import Standard_GUID
+        from nanocct.Standard import Standard_GUID
 
         root = next(label for label in mechanism._children_of(loaded.doc.Main())
                     if label.IsAttribute(Standard_GUID(mechanism.GUID)))
@@ -1006,8 +1015,8 @@ OCAF_ATTRIBUTES = {"TDataStd_Name", "TDataStd_NamedData", "TDataStd_ReferenceLis
 
 class ConformanceTest(_Folder):
     def test_the_mechanism_subtree_holds_ap242_names_and_nothing_else(self) -> None:
-        from OCP.Standard import Standard_GUID
-        from OCP.TDF import TDF_AttributeIterator, TDF_ChildIterator
+        from nanocct.Standard import Standard_GUID
+        from nanocct.TDF import TDF_AttributeIterator, TDF_ChildIterator
 
         report = self.build("bench", BENCH)
         self.assertNotIn("kinematics", report, "no warning")
@@ -1077,7 +1086,8 @@ class ReaderTest(unittest.TestCase):
     (ground, pair links, states, a motion's configuration and values, a coupling) unchanged."""
 
     def test_read_copies_reference_lists_without_iterating(self) -> None:
-        from OCP.collections import List_TDF_Label
+        from nanocct.NCollection import NCollection_List
+        from nanocct.TDF import TDF_Label
 
         pairs = [mechanism.Pair("a", "revolute", (0, 1), None, ((0.0, 90.0),)),
                  mechanism.Pair("b", "revolute", (1, 2), None, ((None, None),))]
@@ -1092,16 +1102,16 @@ class ReaderTest(unittest.TestCase):
         tree = document.collect(bd.Box(1, 1, 1), "arm")
         tree.mechanism = written
         doc = document.read_bytes(document.saved_bytes(tree, "arm"))
-        iterate = List_TDF_Label.__iter__
+        iterate = NCollection_List[TDF_Label].__iter__
 
         def refused(_self: Any) -> Any:
             raise AssertionError("a reference list iterated from Python")
 
-        List_TDF_Label.__iter__ = refused
+        NCollection_List[TDF_Label].__iter__ = refused
         try:
             read = mechanism.read(doc, {})
         finally:
-            List_TDF_Label.__iter__ = iterate
+            NCollection_List[TDF_Label].__iter__ = iterate
         self.assertEqual(read.signature(), written.signature())
         self.assertEqual((read.as_built, read.configurations), (written.as_built, written.configurations))
         self.assertEqual(read.motions, written.motions)

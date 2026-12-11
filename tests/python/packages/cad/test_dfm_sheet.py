@@ -30,6 +30,8 @@ from cad._internal.dfm import sheet as sheet_rules
 from cad.build123d import _dfm_brep as brep
 from cad.build123d import _dfm_sheet as sheet
 from tests.python.support import operations
+from nanocct.NCollection import NCollection_List
+from nanocct.TopoDS import TopoDS_Shape
 
 # --- parts, built here -----------------------------------------------------------------------------------
 
@@ -116,10 +118,11 @@ def rounded(steps: list[tuple], t: float, width: float, sides: int) -> bd.Part:
 def layered(part: bd.Shape, *tools: bd.Shape) -> bd.Solid:
     """``part`` cut along each of ``tools`` (by the kernel's splitter) and joined again as the kernel
     joins it: the same solid, no face merged."""
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse, BRepAlgoAPI_Splitter
-    from OCP.collections import List_TopoDS_Shape
+    from nanocct.BRepAlgoAPI import BRepAlgoAPI_Fuse, BRepAlgoAPI_Splitter
+    from nanocct.NCollection import NCollection_List
+    from nanocct.TopoDS import TopoDS_Shape
 
-    parts, cutters = List_TopoDS_Shape(), List_TopoDS_Shape()
+    parts, cutters = NCollection_List[TopoDS_Shape](), NCollection_List[TopoDS_Shape]()
     parts.Append(part.solids()[0].wrapped)
     for tool in tools:
         cutters.Append(tool.wrapped)
@@ -387,7 +390,7 @@ class UnfoldTest(unittest.TestCase):
         self.assertIn("sheet.flat_overlap", [f.code for f in checked(part).findings if f.severity == "error"])
         # a bracket with a hole in its wall, its planes and cylinders written as NURBS (as some CAD writes a STEP):
         # the fused flat's area is a square millimetre short of its pieces', and nothing lies on anything
-        from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
+        from nanocct.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
 
         bracket = bent([("line", 40), ("bend", 90, r), ("line", 30)], t, 50)
         bracket = bracket - bd.Pos(43, 12, 20) * bd.Rot(0, 90, 0) * bd.Cylinder(2.75, 20)
@@ -397,7 +400,7 @@ class UnfoldTest(unittest.TestCase):
         self.assertEqual(verdicts(checked(nurbs)), [])
 
     def test_a_wide_tolerance_the_part_left_on_a_vertex_does_not_change_the_flat(self) -> None:
-        from OCP.BRep import BRep_Builder, BRep_Tool
+        from nanocct.BRep import BRep_Builder, BRep_Tool
 
         # a plate with an elliptical notch, rounded on both skins: on Linux the fillet leaves 0.9 mm on the
         # vertex where the notch's round meets the straight one, and the flat's fuse took the breaks within it
@@ -653,7 +656,7 @@ class EqualWebsTest(unittest.TestCase):
         return analysis
 
     def test_a_corner_is_one_faces(self) -> None:
-        from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
+        from nanocct.BRepAlgoAPI import BRepAlgoAPI_Fuse
 
         analysis = self.flat_of(bd.Box(60, 40, 2) - bd.Box(12, 12, 4))
         (window,) = [loop for loop in analysis.flat_loops if loop.label == "hole"]
@@ -838,7 +841,7 @@ class SlotBesideAHoleTest(unittest.TestCase):
     @staticmethod
     def split(part: bd.Shape, *cuts: bd.Plane) -> bd.Solid:
         """``part`` cut and joined again with no face merged: each skin and wall the cuts cross, in pieces."""
-        from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
+        from nanocct.BRepAlgoAPI import BRepAlgoAPI_Fuse
 
         pieces = part.solids()
         for cut in cuts:
@@ -1518,7 +1521,7 @@ class ModellingMistakeTest(unittest.TestCase):
 
         def joined(first: bd.Shape, *more: bd.Shape) -> bd.Solid:
             """The solids fused as the kernel fuses them: no face merged with the next (build123d's fuse merges)."""
-            from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
+            from nanocct.BRepAlgoAPI import BRepAlgoAPI_Fuse
 
             shape = first.wrapped
             for other in more:
@@ -1661,10 +1664,11 @@ class ModellingMistakeTest(unittest.TestCase):
         # every skin, and that piece was no sheet at all; a cone laid into the flat in pieces left a round hole
         # of chords, read as a cutout. A plate cut through its holes and joined unmerged holds no wire of them:
         # its countersinks were not countersunk, and a skin in several faces counted each chamfer once a face
-        from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse, BRepAlgoAPI_Splitter
-        from OCP.BRepCheck import BRepCheck_Analyzer
-        from OCP.collections import List_TopoDS_Shape
-        from OCP.ShapeUpgrade import ShapeUpgrade_ShapeDivideClosed
+        from nanocct.BRepAlgoAPI import BRepAlgoAPI_Fuse, BRepAlgoAPI_Splitter
+        from nanocct.BRepCheck import BRepCheck_Analyzer
+        from nanocct.NCollection import NCollection_List
+        from nanocct.TopoDS import TopoDS_Shape
+        from nanocct.ShapeUpgrade import ShapeUpgrade_ShapeDivideClosed
 
         def divided(part: bd.Part, points: int) -> bd.Solid:
             """Each closed face of ``part`` in ``points + 1`` faces."""
@@ -1676,7 +1680,7 @@ class ModellingMistakeTest(unittest.TestCase):
         def cut_through(part: bd.Part, xs: list[float]) -> bd.Solid:
             """``part`` cut across X at each of ``xs`` (by the kernel's splitter) and joined again as the kernel
             joins it, no face merged."""
-            parts, tools = List_TopoDS_Shape(), List_TopoDS_Shape()
+            parts, tools = NCollection_List[TopoDS_Shape](), NCollection_List[TopoDS_Shape]()
             parts.Append(part.solids()[0].wrapped)
             for x in xs:
                 tools.Append(bd.Face.make_rect(400, 400, bd.Plane(origin=(x, 0, 0), x_dir=(0, 0, 1), z_dir=(-1, 0, 0))).wrapped)

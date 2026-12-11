@@ -13,6 +13,13 @@ from typing import Any
 
 from cad._engine.kernel.bounds import box_limits, optimal_box
 from cad._engine.mesh import BOUNDARY, CLASS_NAMES, _unique_faces, check, edge_class, read_shape, shape_bytes
+from nanocct.NCollection import (
+    NCollection_IndexedDataMap,
+    NCollection_IndexedMap,
+    NCollection_List,
+)
+from nanocct.TopTools import TopTools_ShapeMapHasher
+from nanocct.TopoDS import TopoDS_Shape
 
 __all__ = ["Topology", "measured"]
 
@@ -38,21 +45,23 @@ class Topology:
     continuity it encodes is written on no one else's shape."""
 
     def __init__(self, shape: Any) -> None:
-        from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
-        from OCP.TopExp import TopExp
-        from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+        from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
+        from nanocct.TopExp import TopExp
+        from nanocct.NCollection import NCollection_IndexedMap
+        from nanocct.TopTools import TopTools_ShapeMapHasher
+        from nanocct.TopoDS import TopoDS_Shape
 
         self.shape = read_shape(shape if isinstance(shape, (bytes, bytearray, memoryview)) else shape_bytes(shape))
         self.maps = {}
         for name, kind in (("face", TopAbs_FACE), ("edge", TopAbs_EDGE), ("vertex", TopAbs_VERTEX)):
-            found = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+            found = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
             TopExp.MapShapes_s(self.shape, kind, found)
             self.maps[name] = found
         self._ancestors: Any = None
         self._boxes: dict[int, Any] = {}  # each face's box, once: the part's box is their union (``measured``)
 
     def _get(self, kind: str, ordinal: int) -> Any:
-        from OCP.TopoDS import TopoDS
+        import nanocct.TopoDS as TopoDS
 
         found = self.maps[kind]
         if not 1 <= ordinal <= found.Extent():
@@ -68,9 +77,9 @@ class Topology:
 
     def face(self, ordinal: int, checked: bool = True) -> dict[str, Any]:
         """One face's facts; ``checked``, with its checker's verdict (``check``), as a pick asks."""
-        from OCP.BRepAdaptor import BRepAdaptor_Surface
-        from OCP.BRepGProp import BRepGProp
-        from OCP.GProp import GProp_GProps
+        from nanocct.BRepAdaptor import BRepAdaptor_Surface
+        from nanocct.BRepGProp import BRepGProp
+        from nanocct.GProp import GProp_GProps
 
         face = self._get("face", ordinal)
         props = GProp_GProps()
@@ -94,19 +103,24 @@ class Topology:
         return found
 
     def edge(self, ordinal: int) -> dict[str, Any]:
-        from OCP.BRep import BRep_Tool
-        from OCP.BRepAdaptor import BRepAdaptor_Curve
-        from OCP.BRepGProp import BRepGProp
-        from OCP.BRepLib import BRepLib
-        from OCP.GProp import GProp_GProps
-        from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
-        from OCP.TopExp import TopExp
-        from OCP.collections import IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher
+        from nanocct.BRep import BRep_Tool
+        from nanocct.BRepAdaptor import BRepAdaptor_Curve
+        from nanocct.BRepGProp import BRepGProp
+        from nanocct.BRepLib import BRepLib
+        from nanocct.GProp import GProp_GProps
+        from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE
+        from nanocct.TopExp import TopExp
+        from nanocct.NCollection import (
+            NCollection_IndexedDataMap,
+            NCollection_List,
+        )
+        from nanocct.TopTools import TopTools_ShapeMapHasher
+        from nanocct.TopoDS import TopoDS_Shape
 
         edge = self._get("edge", ordinal)
         if self._ancestors is None:
             BRepLib.EncodeRegularity_s(self.shape, 1e-3)  # as the mesher classes edges
-            self._ancestors = IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher()
+            self._ancestors = NCollection_IndexedDataMap[TopoDS_Shape, NCollection_List[TopoDS_Shape], TopTools_ShapeMapHasher]()
             TopExp.MapShapesAndAncestors_s(self.shape, TopAbs_EDGE, TopAbs_FACE, self._ancestors)
         degenerate = BRep_Tool.Degenerated_s(edge)
         at = self._ancestors.FindIndex(edge)
@@ -130,7 +144,7 @@ class Topology:
         return found
 
     def vertex(self, ordinal: int) -> dict[str, Any]:
-        from OCP.BRep import BRep_Tool
+        from nanocct.BRep import BRep_Tool
 
         vertex = self._get("vertex", ordinal)
         return {"kind": "vertex", "ordinal": ordinal, "position": _point(BRep_Tool.Pnt_s(vertex)),
@@ -151,9 +165,9 @@ class Topology:
     def measured(self) -> dict[str, Any]:
         """The part measured as a whole (module ``measured``), its box the union of its faces' boxes (those
         its facts made already, and the rest), and of its edges outside faces and vertices outside edges."""
-        from OCP.Bnd import Bnd_Box
-        from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
-        from OCP.TopExp import TopExp_Explorer
+        from nanocct.Bnd import Bnd_Box
+        from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
+        from nanocct.TopExp import TopExp_Explorer
 
         box = Bnd_Box()
         for ordinal in range(1, self.maps["face"].Extent() + 1):
@@ -178,13 +192,15 @@ def measured(data: Any) -> dict[str, Any]:
 
 
 def _whole(shape: Any, box: Any) -> dict[str, Any]:
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
-    from OCP.TopAbs import TopAbs_SOLID
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.BRepGProp import BRepGProp
+    from nanocct.GProp import GProp_GProps
+    from nanocct.TopAbs import TopAbs_SOLID
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
 
-    solids = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    solids = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(shape, TopAbs_SOLID, solids)
     total, inverted = 0.0, 0
     for at in range(1, solids.Extent() + 1):

@@ -26,6 +26,9 @@ import numpy as np
 from cad._engine import build as engine_build
 from cad._engine import document, mechanism
 from tests.python.support.canonical import differences
+from nanocct.NCollection import NCollection_IndexedMap
+from nanocct.TopTools import TopTools_ShapeMapHasher
+from nanocct.TopoDS import TopoDS_Shape
 
 # The spec's finger: four bones along +X, a knuckle across each joint between two, straight as
 # built, and one control curling all three knuckles.
@@ -157,14 +160,16 @@ def hand():
 def _vertices(loaded: document.Loaded, name: str, pose: Any = None) -> np.ndarray:
     """Every vertex of the instance named ``name``, where the document places it, or where
     ``pose`` does (``mechanism.posed_structure``, as the viewer and the snapshot pose it)."""
-    from OCP.BRep import BRep_Tool
-    from OCP.TopAbs import TopAbs_VERTEX
-    from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.BRep import BRep_Tool
+    from nanocct.TopAbs import TopAbs_VERTEX
+    from nanocct.TopExp import TopExp
+    import nanocct.TopoDS as TopoDS
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
 
     index, instance = next((at, i) for at, i in enumerate(loaded.instances) if i.path[-1] == name)
-    mapped = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    mapped = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(loaded.prototypes[instance.prototype].shape, TopAbs_VERTEX, mapped)
     matrix = np.array(instance.matrix if pose is None else
                       mechanism.posed_structure(loaded.structure(), pose)["instances"][index]["matrix"]).reshape(4, 4).T
@@ -175,7 +180,7 @@ def _vertices(loaded: document.Loaded, name: str, pose: Any = None) -> np.ndarra
 def _couplers(loaded: document.Loaded) -> dict[str, list[tuple]]:
     """Each coupling's couplers in the document's subtree, by the coupling's name: entity, kind,
     ratios (or a screw's pitch), value types and the pairs it references, by name."""
-    from OCP.Standard import Standard_GUID
+    from nanocct.Standard import Standard_GUID
 
     root = next(label for label in mechanism._children_of(loaded.doc.Main())
                 if label.IsAttribute(Standard_GUID(mechanism.GUID)))

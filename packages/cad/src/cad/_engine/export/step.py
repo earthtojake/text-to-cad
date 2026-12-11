@@ -52,6 +52,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
+from nanocct.NCollection import NCollection_Sequence
 
 __all__ = ["SCHEMA", "WRITTEN_STAMP", "write"]
 
@@ -75,11 +76,11 @@ def write(view: Any, path: Path) -> None:
 
 
 def write_document(doc: Any, path: Path) -> None:
-    from OCP.IFSelect import IFSelect_RetDone
-    from OCP.Interface import Interface_Static
-    from OCP.Message import Message
-    from OCP.STEPCAFControl import STEPCAFControl_Writer
-    from OCP.STEPControl import STEPControl_AsIs
+    from nanocct.IFSelect import IFSelect_RetDone
+    from nanocct.Interface import Interface_Static
+    from nanocct.Message import Message
+    from nanocct.STEPCAFControl import STEPCAFControl_Writer
+    from nanocct.STEPControl import STEPControl_AsIs
 
     from cad._engine.document import _XCAF_LOCK
 
@@ -121,16 +122,16 @@ def _usages_apart(doc: Any) -> Iterator[None]:
     would be another's key is given a datum of its own, of the same transformation, written as
     the same numbers; the components and their assemblies' compounds are set back after, each
     compound's named shape at the version it had, so the document saves to the bytes it did."""
-    from OCP.TDF import TDF_AttributeIterator, TDF_Label
-    from OCP.collections import Sequence_TDF_Label
-    from OCP.TNaming import TNaming_NamedShape
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_Location, XCAFDoc_ShapeTool
+    from nanocct.TDF import TDF_AttributeIterator, TDF_Label
+    from nanocct.NCollection import NCollection_Sequence
+    from nanocct.TNaming import TNaming_NamedShape
+    from nanocct.TopLoc import TopLoc_Location
+    from nanocct.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_Location, XCAFDoc_ShapeTool
 
     from cad._engine.document import _entry
 
     tool = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
-    labels = Sequence_TDF_Label()
+    labels = NCollection_Sequence[TDF_Label]()
     tool.GetShapes(labels)
     placed: dict[tuple[str, int], list] = {}
     moved: list[tuple[Any, Any]] = []
@@ -140,7 +141,7 @@ def _usages_apart(doc: Any) -> Iterator[None]:
         if not XCAFDoc_ShapeTool.IsAssembly_s(assembly):
             continue
         assemblies.append(assembly)
-        components = Sequence_TDF_Label()
+        components = NCollection_Sequence[TDF_Label]()
         XCAFDoc_ShapeTool.GetComponents_s(assembly, components, False)
         for place in range(1, components.Length() + 1):
             component = components.Value(place)
@@ -178,8 +179,8 @@ def _usages_apart(doc: Any) -> Iterator[None]:
 
 def _stamp(model: Any) -> None:
     """The header's time stamp pinned (``WRITTEN_STAMP``)."""
-    from OCP.APIHeaderSection import APIHeaderSection_MakeHeader
-    from OCP.TCollection import TCollection_HAsciiString
+    from nanocct.APIHeaderSection import APIHeaderSection_MakeHeader
+    from nanocct.TCollection import TCollection_HAsciiString
 
     header = APIHeaderSection_MakeHeader(model)
     header.SetTimeStamp(TCollection_HAsciiString(WRITTEN_STAMP))

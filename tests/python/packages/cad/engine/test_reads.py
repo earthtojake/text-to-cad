@@ -37,7 +37,10 @@ from tests.python.support.documents import kernel_bytes
 REPO = Path(__file__).resolve().parents[5]
 sys.path.insert(0, str(REPO / "packages" / "libcad" / "bench"))
 import reference  # noqa: E402 - the engine's Python reads, the reference the core is held to
-from facts import Topology  # noqa: E402 - and its Python facts, likewise
+from facts import Topology
+from nanocct.NCollection import NCollection_IndexedMap
+from nanocct.TopTools import TopTools_ShapeMapHasher
+from nanocct.TopoDS import TopoDS_Shape  # noqa: E402 - and its Python facts, likewise
 
 PLATE = """
 import build123d as bd
@@ -164,9 +167,9 @@ def records(structure: dict) -> tuple[bytes, list]:
 
 def rewritten(source: Path, target: Path, writer: str | None) -> Path:
     """``source``'s document saved as ``target`` with its writer record ``writer``, or none."""
-    from OCP.Standard import Standard_GUID
-    from OCP.TCollection import TCollection_AsciiString
-    from OCP.TDataStd import TDataStd_AsciiString
+    from nanocct.Standard import Standard_GUID
+    from nanocct.TCollection import TCollection_AsciiString
+    from nanocct.TDataStd import TDataStd_AsciiString
 
     from cad._engine import document
 
@@ -189,10 +192,10 @@ def opened(data: bytes) -> bytes:
 def one_key(source: Path, target: Path) -> Path:
     """``source``'s document saved as ``target`` with its second part's key record naming the first's key: two
     geometries claiming one key, which ``document._checked_keys`` keys alike."""
-    from OCP.Standard import Standard_GUID
-    from OCP.TCollection import TCollection_AsciiString
-    from OCP.TDataStd import TDataStd_AsciiString
-    from OCP.TDF import TDF_ChildIterator
+    from nanocct.Standard import Standard_GUID
+    from nanocct.TCollection import TCollection_AsciiString
+    from nanocct.TDataStd import TDataStd_AsciiString
+    from nanocct.TDF import TDF_ChildIterator
 
     from cad._engine import document
 
@@ -211,10 +214,10 @@ def one_key(source: Path, target: Path) -> Path:
 def claimed(source: Path, target: Path, claim: str) -> Path:
     """``source``'s document saved as ``target`` with every part's key record naming ``claim``: geometries claiming
     one key, which ``document._checked_keys`` keys alike by the claim and their own keys."""
-    from OCP.Standard import Standard_GUID
-    from OCP.TCollection import TCollection_AsciiString
-    from OCP.TDataStd import TDataStd_AsciiString
-    from OCP.TDF import TDF_ChildIterator
+    from nanocct.Standard import Standard_GUID
+    from nanocct.TCollection import TCollection_AsciiString
+    from nanocct.TDataStd import TDataStd_AsciiString
+    from nanocct.TDF import TDF_ChildIterator
 
     from cad._engine import document
 
@@ -255,9 +258,9 @@ def apart():
 
 def several_roots(path: Path) -> None:
     """A STEP of three free shapes, as another CAD tool writes one: no assembly, so the document is named by its file."""
-    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
-    from OCP.gp import gp_Pnt
-    from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
+    from nanocct.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
+    from nanocct.gp import gp_Pnt
+    from nanocct.STEPControl import STEPControl_AsIs, STEPControl_Writer
 
     writer = STEPControl_Writer()
     for shape in (BRepPrimAPI_MakeBox(10, 20, 30).Shape(), BRepPrimAPI_MakeCylinder(5, 40).Shape(),
@@ -269,11 +272,11 @@ def several_roots(path: Path) -> None:
 def unmeshable() -> bytes:
     """A part's shape bytes whose first face the mesher leaves without triangles: a face bounded by a wire that
     crosses itself (a bow tie), beside a box that meshes."""
-    from OCP.BRep import BRep_Builder
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
-    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
-    from OCP.gp import gp_Pnt
-    from OCP.TopoDS import TopoDS_Compound
+    from nanocct.BRep import BRep_Builder
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+    from nanocct.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from nanocct.gp import gp_Pnt
+    from nanocct.TopoDS import TopoDS_Compound
 
     bow = BRepBuilderAPI_MakePolygon(gp_Pnt(0, 0, 0), gp_Pnt(10, 10, 0), gp_Pnt(10, 0, 0), gp_Pnt(0, 10, 0), True)
     builder, compound = BRep_Builder(), TopoDS_Compound()
@@ -954,9 +957,11 @@ class Parts(unittest.TestCase):
         return description, list(givers)
 
     def test_the_fixtures_hold_what_they_are_for(self) -> None:
-        from OCP.TopAbs import TopAbs_FACE
-        from OCP.TopExp import TopExp
-        from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+        from nanocct.TopAbs import TopAbs_FACE
+        from nanocct.TopExp import TopExp
+        from nanocct.NCollection import NCollection_IndexedMap
+        from nanocct.TopTools import TopTools_ShapeMapHasher
+        from nanocct.TopoDS import TopoDS_Shape
 
         turned, keys = self.given(self.trees["turned"], "turned")
         parts = [entry for entry in turned["order"] if "part" in entry]
@@ -972,7 +977,7 @@ class Parts(unittest.TestCase):
         apart, keys = self.given(self.trees["apart"], "apart")
         self.assertEqual((len([entry for entry in apart["order"] if "part" in entry]), len(keys)), (4, 2),
                          "two geometries, each painted twice")
-        left, right = (IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher() for _ in range(2))
+        left, right = (NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]() for _ in range(2))
         for part, faces in zip(self.trees["shared"].parts, (left, right)):
             TopExp.MapShapes_s(part.shape, TopAbs_FACE, faces)
         self.assertEqual(sum(right.Contains(left.FindKey(at)) for at in range(1, left.Extent() + 1)), 1,

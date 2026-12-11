@@ -76,7 +76,7 @@ def cyl_location(k: int) -> bd.Location:
 
 def axis_rotation(axis, deg, origin=(0.0, 0.0, 0.0)) -> bd.Location:
     """Right-handed rotation of `deg` about `axis` through `origin`."""
-    from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf
+    from nanocct.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf
     tr = gp_Trsf()
     tr.SetRotation(gp_Ax1(gp_Pnt(*origin), gp_Dir(*axis)), math.radians(deg))
     return bd.Location(tr)
@@ -322,8 +322,8 @@ def cut(shape, cutter):
 # Soundness gate (same as the W16's): valid, closed, positive volume, BOP-clean
 # ---------------------------------------------------------------------------
 def sound(shape) -> bool:
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Check
+    from nanocct.BRep import BRep_Tool
+    from nanocct.BRepAlgoAPI import BRepAlgoAPI_Check
 
     try:
         if shape is None or shape.wrapped is None or not shape.is_valid:

@@ -285,8 +285,8 @@ class ReadsTest(unittest.TestCase):
         return report
 
     def size(self, name: str) -> tuple:
-        from OCP.Bnd import Bnd_Box
-        from OCP.BRepBndLib import BRepBndLib
+        from nanocct.Bnd import Bnd_Box
+        from nanocct.BRepBndLib import BRepBndLib
 
         box = Bnd_Box()
         for prototype in document.Loaded(self.folder / f"XBF/{name}.xbf").prototypes:

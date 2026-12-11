@@ -160,10 +160,10 @@ def _poses(structure: dict[str, Any], options: dict[str, Any]) -> list[tuple[str
 def _own_box(shape: Any) -> tuple[np.ndarray, np.ndarray] | None:
     """A part's tight box in its own frame, as its centre and half extents; None for one with no solid
     (a surface, a wire: nothing a volume is shared with)."""
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
-    from OCP.TopAbs import TopAbs_SOLID
-    from OCP.TopExp import TopExp_Explorer
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRepBndLib import BRepBndLib
+    from nanocct.TopAbs import TopAbs_SOLID
+    from nanocct.TopExp import TopExp_Explorer
 
     if not TopExp_Explorer(shape, TopAbs_SOLID).More():
         return None
@@ -257,11 +257,11 @@ class _Surface:
     (``whole``), and how many faces it has (``count``: what a measurement of it costs, roughly)."""
 
     def __init__(self, shape: Any) -> None:
-        from OCP.BRep import BRep_Tool
-        from OCP.TopAbs import TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX
-        from OCP.TopExp import TopExp_Explorer
-        from OCP.TopLoc import TopLoc_Location
-        from OCP.TopoDS import TopoDS
+        from nanocct.BRep import BRep_Tool
+        from nanocct.TopAbs import TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX
+        from nanocct.TopExp import TopExp_Explorer
+        from nanocct.TopLoc import TopLoc_Location
+        import nanocct.TopoDS as TopoDS
 
         from cad._engine import mesh
 
@@ -296,9 +296,9 @@ class _Surface:
 
     def inside(self, points: np.ndarray) -> bool:
         """Whether any of ``points``, in this part's frame, lies in or on one of its solids."""
-        from OCP.BRepClass3d import BRepClass3d_SolidClassifier
-        from OCP.gp import gp_Pnt
-        from OCP.TopAbs import TopAbs_IN, TopAbs_ON
+        from nanocct.BRepClass3d import BRepClass3d_SolidClassifier
+        from nanocct.gp import gp_Pnt
+        from nanocct.TopAbs import TopAbs_IN, TopAbs_ON
 
         for solid in self.solids:
             for point in points[np.all((points >= solid[1]) & (points <= solid[2]), axis=1)]:
@@ -312,8 +312,8 @@ class _Surface:
 
 def _mesh(shape: Any, linear: float) -> None:
     """Mesh ``shape`` in place as the engine meshes a part (``mesh.mesh_shape``), to ``linear``."""
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
-    from OCP.IMeshTools import IMeshTools_Parameters
+    from nanocct.BRepMesh import BRepMesh_IncrementalMesh
+    from nanocct.IMeshTools import IMeshTools_Parameters
 
     from cad._engine import mesh
 
@@ -325,8 +325,8 @@ def _mesh(shape: Any, linear: float) -> None:
 
 
 def _box(shape: Any) -> tuple[np.ndarray, np.ndarray]:
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
     BRepBndLib.Add_s(shape, box, False)
@@ -341,10 +341,10 @@ def _apart(a: _Surface, b: _Surface, placed: np.ndarray) -> bool:
     triangle of one mesh within ``reach`` of a triangle of the other (the kernel's own proximity test, a
     tree of each mesh's triangles: ``BRepExtrema_ShapeProximity``), so the true surfaces meet nowhere, and
     no shell of either inside a solid of the other. False is no verdict: the pair is the kernel's."""
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
-    from OCP.BRepExtrema import BRepExtrema_ShapeProximity
-    from OCP.gp import gp_Trsf
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from nanocct.BRepExtrema import BRepExtrema_ShapeProximity
+    from nanocct.gp import gp_Trsf
+    from nanocct.TopLoc import TopLoc_Location
 
     if not (a.whole and b.whole):
         return False
@@ -824,7 +824,7 @@ def _serve() -> None:
     ``{"n", "error"}``); the kernel's own prints go to its standard error. It ends at the end of its
     input, once what it is measuring is done; its caller ends it sooner (``_Crew._end``), and where the
     caller itself is gone, the crew's guard does (``_Guard``)."""
-    from OCP.gp import gp_Trsf
+    from nanocct.gp import gp_Trsf
 
     from cad.build123d._geometry import _overlap_volume
     from cad._engine import mesh
@@ -841,8 +841,8 @@ def _serve() -> None:
 
     def placed(shape: Any, rows: list[float]) -> Any:
         import build123d as bd
-        from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
-        from OCP.TopLoc import TopLoc_Location
+        from nanocct.BRepBuilderAPI import BRepBuilderAPI_Transform
+        from nanocct.TopLoc import TopLoc_Location
 
         trsf = gp_Trsf()
         trsf.SetValues(*(float(value) for value in rows))

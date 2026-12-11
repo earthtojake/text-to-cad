@@ -53,10 +53,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterator
 
-from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX, TopAbs_WIRE
-from OCP.TopExp import TopExp
-from OCP.TopoDS import TopoDS_Shape
-from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, List_TopoDS_Shape
+from nanocct.TopAbs import TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX, TopAbs_WIRE
+from nanocct.TopExp import TopExp
+from nanocct.TopoDS import TopoDS_Shape
+from nanocct.NCollection import (
+    NCollection_IndexedMap,
+    NCollection_List,
+)
+from nanocct.TopTools import TopTools_ShapeMapHasher
 
 __all__ = ["History", "KINDS", "by_ordinal", "compose", "install", "listed", "recording", "stats", "uninstall"]
 
@@ -312,7 +316,7 @@ def _note_inputs(record: _Record, values: Any) -> None:
         if isinstance(value, TopoDS_Shape):
             if not value.IsNull():
                 record.inputs.append(value.Located(value.Location()))
-        elif isinstance(value, List_TopoDS_Shape):
+        elif isinstance(value, NCollection_List[TopoDS_Shape]):
             record.inputs.extend(listed(value))
         elif type(value).__name__.startswith("TopTools_") and hasattr(value, "Length") and hasattr(value, "Value"):
             for index in range(1, value.Length() + 1):
@@ -328,7 +332,7 @@ def listed(shapes: Any) -> list[Any]:
     size = shapes.Size()
     if size < 3:
         return [] if size == 0 else [shapes.First()] if size == 1 else [shapes.First(), shapes.Last()]
-    copy = List_TopoDS_Shape()
+    copy = NCollection_List[TopoDS_Shape]()
     copy.Assign(shapes)
     found = []
     for _member in range(size):
@@ -581,7 +585,7 @@ def _finisher(original: Any) -> Any:
 
 
 def _map(shape: Any, kind: Any) -> Any:
-    found = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    found = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(shape, kind, found)
     return found
 
@@ -696,7 +700,7 @@ def compose(inputs: list[Any], results: list[Any], records: list[_Record]) -> Hi
     if not taken:
         return History()
     given: list[list | None] = [None] * len(inputs)
-    reported = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    reported = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     # Per reported shape, by its index there: the shape, its kind (an index of ``KINDS``)
     # and its origins by source element -- (how, place), merged as they come (``_merge``).
     shapes: list[Any] = []
@@ -884,7 +888,7 @@ def _copies(inputs: list[Any], results: list[Any], copied: list[tuple[_Record, C
     changed = None
 
     def tshapes(shape: Any) -> set:
-        mapped = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        mapped = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
         TopExp.MapShapes_s(shape, mapped)
         return {mapped.FindKey(at).TShape() for at in range(1, mapped.Extent() + 1)}
 
@@ -928,7 +932,7 @@ def _places(shapes: list[Any], kinds: list[int], held: list[tuple[int, list[Any]
                 if ordinal and (position, ordinal) not in found[index]:
                     found[index].append((position, ordinal))
         return found
-    every = [IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher() for _kind in KINDS]
+    every = [NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]() for _kind in KINDS]
     places: list[list[list[tuple[int, int]]]] = [[] for _kind in KINDS]
     for position, maps in held:
         for kind in range(len(KINDS)):
@@ -964,7 +968,7 @@ def _asked(query: Callable[[Any], list[tuple[Any, str]]], sub: Any) -> list[tupl
 
 
 def _identity() -> tuple:
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.TopLoc import TopLoc_Location
 
     value = TopLoc_Location().Transformation().Value
     return tuple(value(row, column) for row in (1, 2, 3) for column in (1, 2, 3, 4))
@@ -979,14 +983,14 @@ def _wire_copies(record: _Record, source: Callable[[Any, int], tuple | None],
     """``BRepBuilderAPI_MakeWire`` reports nothing, and copies each edge whose vertices it
     merges with a neighbour's: an edge of the wire that is no edge it was given, on the
     same curve object over the same parameters as one it was, is that edge copied."""
-    from OCP.BRep import BRep_Tool
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.TopoDS import TopoDS
+    from nanocct.BRep import BRep_Tool
+    from nanocct.TopLoc import TopLoc_Location
+    import nanocct.TopoDS as TopoDS
 
     def signature(edge: Any, alive: list) -> tuple | None:
         location = TopLoc_Location()
         cast = TopoDS.Edge(edge)
-        curve = BRep_Tool.Curve_s(cast, location, 0.0, 0.0)
+        curve, _, _ = BRep_Tool.Curve_s(cast, location)
         if curve is None:
             return None
         alive.append(curve)  # the wrapper kept alive, so the same curve answers as the same object
@@ -996,7 +1000,7 @@ def _wire_copies(record: _Record, source: Callable[[Any, int], tuple | None],
         return (_object_key(curve), BRep_Tool.Range_s(cast),
                 tuple(value(row, column) for row in (1, 2, 3) for column in (1, 2, 3, 4)))
 
-    held = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    held = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     inputs = []
     for shape in record.inputs:
         edges = _map(shape, TopAbs_EDGE)

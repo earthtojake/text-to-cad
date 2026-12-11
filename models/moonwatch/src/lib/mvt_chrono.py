@@ -254,7 +254,7 @@ def _bop_clean(shape):
     """True when BRepAlgoAPI_Check finds no faults (matches what
     `inspect validate` keys its selfIntersecting reason on)."""
     try:
-        from OCP.BRepAlgoAPI import BRepAlgoAPI_Check
+        from nanocct.BRepAlgoAPI import BRepAlgoAPI_Check
         ch = BRepAlgoAPI_Check(shape.wrapped, True, True)
         ch.Perform()
         return bool(ch.IsValid())

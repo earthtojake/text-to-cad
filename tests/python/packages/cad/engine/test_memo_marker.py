@@ -259,8 +259,8 @@ class MemoTest(MemoCase):
         # One shape's sub-shapes in another order (as a parallel boolean or a replay can write
         # them): another BRep, the same geometry -- `same`. Moved, it is other geometry.
         import build123d as bd
-        from OCP.BRep import BRep_Builder
-        from OCP.TopoDS import TopoDS_Compound
+        from nanocct.BRep import BRep_Builder
+        from nanocct.TopoDS import TopoDS_Compound
 
         def compound(*solids):
             made, builder = TopoDS_Compound(), BRep_Builder()

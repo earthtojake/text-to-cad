@@ -26,6 +26,8 @@ import time
 import build123d as bd
 
 from lib import kin, spec as S
+from nanocct.NCollection import NCollection_List
+from nanocct.TopoDS import TopoDS_Shape
 
 TOL_MM3 = 0.05
 DIST_SKIP = 0.05      # mm; pairs farther apart than this are not booleaned
@@ -33,8 +35,8 @@ DIST_SKIP = 0.05      # mm; pairs farther apart than this are not booleaned
 
 def _bbox(shape):
     """World AABB without tessellating (bounding_box() meshes and mutates)."""
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
     BRepBndLib.Add_s(shape.wrapped, box, False)
@@ -48,7 +50,7 @@ def _bbox_overlap(a, b, eps=0.2):
 
 
 def _distance(a, b):
-    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from nanocct.BRepExtrema import BRepExtrema_DistShapeShape
 
     d = BRepExtrema_DistShapeShape(a.wrapped, b.wrapped)
     d.Perform()
@@ -70,10 +72,11 @@ def _common_volume(a, b):
         pass
     try:
         from lib import geo
-        from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
-        from OCP.collections import List_TopoDS_Shape
-        args = List_TopoDS_Shape(); args.Append(a.wrapped)
-        tools = List_TopoDS_Shape(); tools.Append(b.wrapped)
+        from nanocct.BRepAlgoAPI import BRepAlgoAPI_Common
+        from nanocct.NCollection import NCollection_List
+        from nanocct.TopoDS import TopoDS_Shape
+        args = NCollection_List[TopoDS_Shape](); args.Append(a.wrapped)
+        tools = NCollection_List[TopoDS_Shape](); tools.Append(b.wrapped)
         op = BRepAlgoAPI_Common(); op.SetArguments(args); op.SetTools(tools)
         op.SetFuzzyValue(1e-3); op.Build()
         if op.IsDone():

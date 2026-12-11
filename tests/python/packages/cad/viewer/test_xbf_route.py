@@ -353,9 +353,9 @@ finally:
     def test_a_document_its_file_names_none_of_is_named_by_its_files_stem(self) -> None:
         # Two free shapes, neither named (a writer of plain STEP, no XCAF): the engine names the document by the
         # file's stem and each root by it with its place, as the page's reader names them from the read's name.
-        from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
-        from OCP.IFSelect import IFSelect_RetDone
-        from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
+        from nanocct.BRepPrimAPI import BRepPrimAPI_MakeBox
+        from nanocct.IFSelect import IFSelect_RetDone
+        from nanocct.STEPControl import STEPControl_AsIs, STEPControl_Writer
 
         loose = self.base / "two loose.parts.step"
         writer = STEPControl_Writer()

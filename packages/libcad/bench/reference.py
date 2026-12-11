@@ -24,6 +24,8 @@ Parts are numbered by document.Loaded.prototypes; parts sharing a key hold the s
 """
 import hashlib, json, os, sys, time
 from pathlib import Path
+from nanocct.NCollection import NCollection_Sequence
+from nanocct.TDF import TDF_Label
 
 
 
@@ -55,8 +57,9 @@ def foreign(path: Path, digest: str) -> dict:
     it: its structure (document.Loaded.structure(), each part keyed
     step-<the file's digest>-<its label's entry>; named by the file's stem where the file has several free shapes, or
     none) and each part's shape bytes by key."""
-    from OCP.collections import Sequence_TDF_Label
-    from OCP.XCAFDoc import XCAFDoc_DocumentTool
+    from nanocct.NCollection import NCollection_Sequence
+    from nanocct.TDF import TDF_Label
+    from nanocct.XCAFDoc import XCAFDoc_DocumentTool
 
     from cad._engine.document import Loaded
     from cad._engine.mesh import shape_bytes
@@ -68,7 +71,7 @@ def foreign(path: Path, digest: str) -> dict:
     shapes = {}
     for p in loaded.prototypes:
         shapes[keys[p.key]] = shape_bytes(p.shape)
-    free = Sequence_TDF_Label()
+    free = NCollection_Sequence[TDF_Label]()
     XCAFDoc_DocumentTool.ShapeTool_s(loaded.doc.Main()).GetFreeShapes(free)
     if free.Length() != 1:  # several free shapes: the document is named by its file
         structure["name"] = path.stem

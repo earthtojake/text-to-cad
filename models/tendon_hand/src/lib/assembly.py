@@ -30,7 +30,7 @@ class Body:
 
 
 def matrix_location(matrix):
-    from OCP.gp import gp_Trsf
+    from nanocct.gp import gp_Trsf
     t=gp_Trsf()
     t.SetValues(*[float(matrix[i,j]) for i in range(3) for j in range(4)])
     return bd.Location(t)

@@ -139,12 +139,18 @@ from typing import Any, Callable
 
 # A name's pieces, read without the kernel: what a reader of a document's record spells a name with too.
 from cad._engine.provenance import features_of as _features, folded_atoms
-from OCP.BRepTools import BRepTools
-from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
-from OCP.TopExp import TopExp, TopExp_Explorer
-from OCP.TopLoc import TopLoc_Location
-from OCP.TopoDS import TopoDS
-from OCP.collections import IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher, IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+from nanocct.BRepTools import BRepTools
+from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
+from nanocct.TopExp import TopExp, TopExp_Explorer
+from nanocct.TopLoc import TopLoc_Location
+import nanocct.TopoDS as TopoDS
+from nanocct.NCollection import (
+    NCollection_IndexedDataMap,
+    NCollection_IndexedMap,
+    NCollection_List,
+)
+from nanocct.TopTools import TopTools_ShapeMapHasher
+from nanocct.TopoDS import TopoDS_Shape
 
 from cad._engine.kernel.history import _map, _object_key, listed
 from cad._engine.kernel.imported import ELEMENT_NAMES
@@ -915,7 +921,7 @@ class Trace:
     def _inner(self, index: int) -> int | None:
         """The feature whose shape feature ``index`` returned as its own (``unwrapped``'s
         one step), or None."""
-        from OCP.TopoDS import TopoDS_Iterator
+        from nanocct.TopoDS import TopoDS_Iterator
 
         feature = self.features[index]
         result = feature.results[0] if len(feature.results) == 1 else None
@@ -1551,7 +1557,7 @@ class Trace:
             group = feature.groups[position] if feature.groups is not None else 0
             made = made_by_group.get(group)
             if made is None:
-                made = made_by_group[group] = [IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher() for _kind in _TOPABS]
+                made = made_by_group[group] = [NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]() for _kind in _TOPABS]
             leaves = _MISSING
             for kind in range(3):
                 held, find, add = table[kind], maps[kind].FindKey, made[kind].Add
@@ -2086,7 +2092,7 @@ def _passes(result: Any, maps: list[Any], table: list[list[tuple | None]]) -> No
         children = [ordinal for ordinal, rule in enumerate(table[child_kind], 1) if rule is None]
         if not children:
             continue
-        ancestors = IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher()
+        ancestors = NCollection_IndexedDataMap[TopoDS_Shape, NCollection_List[TopoDS_Shape], TopTools_ShapeMapHasher]()
         TopExp.MapShapesAndAncestors_s(result, _TOPABS[child_kind], _TOPABS[parent_kind], ancestors)
         # Per parent, each of its unnamed children's number among them, in its own order.
         numbers: dict[int, dict[int, int]] = {}
@@ -2213,7 +2219,7 @@ def _library_roots() -> tuple[Path, ...]:
 def shape_entities(shape: Any) -> tuple:
     """A body's solids, else its shells, else the body: the shapes of it a feature may
     have made one by one."""
-    from OCP.TopAbs import TopAbs_SHELL, TopAbs_SOLID
+    from nanocct.TopAbs import TopAbs_SHELL, TopAbs_SOLID
 
     for kind in (TopAbs_SOLID, TopAbs_SHELL):
         found = []
@@ -2248,7 +2254,7 @@ def _input_index(given: list[tuple[int, list[Any]]], kind: int) -> tuple[Any, An
     if len(given) <= _SCANNED_INPUTS:
         owners = _FirstOwners([(j, held[kind]) for j, held in given])
         return owners, owners
-    elements = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    elements = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     union: list[tuple[int, int]] = []
     for j, held in given:
         source = held[kind]
@@ -2332,9 +2338,9 @@ _PLACES_HELD = 1 << 16
 
 
 def _own_place(shape: Any) -> tuple:
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
+    from nanocct.BRep import BRep_Tool
+    from nanocct.BRepGProp import BRepGProp
+    from nanocct.GProp import GProp_GProps
 
     props = GProp_GProps()
     if TopExp_Explorer(shape, TopAbs_FACE).More():
@@ -2355,8 +2361,8 @@ def _leaves(shape: Any) -> tuple | None:
     """The shapes a compound holds, through the compounds it holds, as a tree -- a leaf, or
     ``(compound, children)`` --; None for a shape that holds fewer than two. Ordered by
     where they are only as far as a kind's made elements ask (``_in_place_order``)."""
-    from OCP.TopAbs import TopAbs_COMPOUND
-    from OCP.TopoDS import TopoDS_Iterator
+    from nanocct.TopAbs import TopAbs_COMPOUND
+    from nanocct.TopoDS import TopoDS_Iterator
 
     count = 0
 

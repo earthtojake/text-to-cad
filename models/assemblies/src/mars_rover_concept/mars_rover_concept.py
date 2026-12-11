@@ -181,8 +181,8 @@ def v_norm(a: Vector3) -> Vector3:
 
 
 def _apply_rover_scale(shape: bd.Shape) -> bd.Shape:
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
-    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from nanocct.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf
     if abs(rover_scale - 1.0) < 1e-9:
         return shape
     trsf = gp_Trsf()
@@ -205,8 +205,8 @@ def group(label: str, children: Sequence[bd.Shape], color_name: str | None = Non
 
 
 def transformed(shape: bd.Shape, center: Vector3, axis_x: Vector3, axis_y: Vector3, axis_z: Vector3) -> bd.Shape:
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
-    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from nanocct.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf
     x_dir = v_norm(axis_x)
     y_dir = v_norm(axis_y)
     z_dir = v_norm(axis_z)

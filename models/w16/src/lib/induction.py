@@ -734,8 +734,8 @@ def _crown_z(y: float, off: float = 0.0) -> float:
 
 def _bx(shape):
     """World AABB without tessellating (`bounding_box()` meshes AND mutates)."""
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
     BRepBndLib.Add_s(shape.wrapped, box, False)

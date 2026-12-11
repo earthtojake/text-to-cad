@@ -84,8 +84,8 @@ def group(label: str, children: Sequence[bd.Shape], color_name: str | None = Non
 
 
 def transformed(shape: bd.Shape, center: Vector3, axis_x: Vector3, axis_y: Vector3, axis_z: Vector3) -> bd.Shape:
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
-    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from nanocct.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf
     x_dir = v_norm(axis_x)
     y_dir = v_norm(axis_y)
     z_dir = v_norm(axis_z)

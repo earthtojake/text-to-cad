@@ -10,6 +10,13 @@ import unittest
 from unittest import mock
 
 from cad._engine.kernel import memo
+from nanocct.NCollection import (
+    NCollection_IndexedDataMap,
+    NCollection_IndexedMap,
+    NCollection_List,
+)
+from nanocct.TopTools import TopTools_ShapeMapHasher
+from nanocct.TopoDS import TopoDS_Shape
 
 
 def _delta(before: dict, after: dict) -> dict:
@@ -25,7 +32,7 @@ def _run(function, *args, program=None, model=None):
 
 
 def _bytes(shape) -> bytes:
-    from OCP.BinTools import BinTools
+    from nanocct.BinTools import BinTools
 
     stream = io.BytesIO()
     BinTools.Write_s(shape, stream)
@@ -227,17 +234,23 @@ class FoldTest(MemoCase):
 class BooleanTest(MemoCase):
     def test_a_boolean_leaves_its_inputs_and_writes_its_own_pcurves(self) -> None:
         from build123d import Location, Polygon, Rectangle, extrude
-        from OCP.BRep import BRep_Tool
-        from OCP.Geom import Geom_Plane
-        from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
-        from OCP.TopExp import TopExp
-        from OCP.TopoDS import TopoDS
-        from OCP.collections import IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher, IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+        from nanocct.BRep import BRep_Tool
+        from nanocct.Geom import Geom_Plane
+        from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE
+        from nanocct.TopExp import TopExp
+        import nanocct.TopoDS as TopoDS
+        from nanocct.NCollection import (
+            NCollection_IndexedDataMap,
+            NCollection_IndexedMap,
+            NCollection_List,
+        )
+        from nanocct.TopTools import TopTools_ShapeMapHasher
+        from nanocct.TopoDS import TopoDS_Shape
 
         from cad._engine.kernel.history import listed
 
         def edges(shape):
-            found = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+            found = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
             TopExp.MapShapes_s(shape.wrapped, TopAbs_EDGE, found)
             return [found.FindKey(ordinal) for ordinal in range(1, found.Extent() + 1)]
 
@@ -253,7 +266,7 @@ class BooleanTest(MemoCase):
                          "the boolean writes into no edge it was given")
         made = [edge for edge in edges(result) if edge.TShape() not in given]
         self.assertTrue(made)
-        ancestors = IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher()
+        ancestors = NCollection_IndexedDataMap[TopoDS_Shape, NCollection_List[TopoDS_Shape], TopTools_ShapeMapHasher]()
         TopExp.MapShapesAndAncestors_s(result.wrapped, TopAbs_EDGE, TopAbs_FACE, ancestors)
         for edge in made:
             faces = {face.TShape(): face for face in listed(ancestors.FindFromKey(edge))}
@@ -484,7 +497,7 @@ class QueryTest(MemoCase):
         return Solid.make_box(10, 10, 10) - Solid.make_cylinder(radius, 20)
 
     def test_a_bop_check_of_a_shape_the_memo_handed_back_is_not_run_again(self) -> None:
-        from OCP import BRepAlgoAPI
+        from nanocct import BRepAlgoAPI
 
         own = BRepAlgoAPI.BRepAlgoAPI_Check.__kernel_memo_class__
 
@@ -514,7 +527,7 @@ class QueryTest(MemoCase):
         self.assertEqual(warm, own(part.wrapped).IsValid(), "the kept verdict is a fresh check's")
 
     def test_a_check_of_a_shape_made_past_the_memo_runs_every_time(self) -> None:
-        from OCP import BRepAlgoAPI
+        from nanocct import BRepAlgoAPI
 
         own = BRepAlgoAPI.BRepAlgoAPI_Check.__kernel_memo_class__
         part = self._part(3.0)  # outside a run: no operation of the memo made it
@@ -527,7 +540,7 @@ class QueryTest(MemoCase):
         self.assertTrue(verdict)
 
     def test_an_answered_check_asked_for_more_runs_as_it_was_given(self) -> None:
-        from OCP import BRepAlgoAPI
+        from nanocct import BRepAlgoAPI
 
         own = BRepAlgoAPI.BRepAlgoAPI_Check.__kernel_memo_class__
 
@@ -563,7 +576,7 @@ class QueryTest(MemoCase):
         self.assertEqual((valid, manifold), (part.is_valid, part.is_manifold), "outside a run: a fresh answer")
 
     def test_an_analyzer_s_run_is_keyed_by_its_settings(self) -> None:
-        from OCP import BRepCheck
+        from nanocct import BRepCheck
 
         own = BRepCheck.BRepCheck_Analyzer.__kernel_memo_class__
 
@@ -589,7 +602,7 @@ class QueryTest(MemoCase):
     def test_the_volume_of_an_interference_is_answered_once_its_common_is_a_hit(self) -> None:
         from build123d import Pos, Solid
         from build123d.topology import Shape
-        from OCP.TopAbs import TopAbs_SOLID
+        from nanocct.TopAbs import TopAbs_SOLID
 
         def model(gap):
             a = Solid.make_box(10, 10, 10)
@@ -642,7 +655,7 @@ class QueryTest(MemoCase):
 
     def test_a_clearance_of_shapes_the_memo_handed_back_is_answered(self) -> None:
         from build123d import Pos, Solid
-        from OCP import BRepExtrema
+        from nanocct import BRepExtrema
 
         own = BRepExtrema.BRepExtrema_DistShapeShape.__kernel_memo_class__
 
@@ -671,7 +684,7 @@ class QueryTest(MemoCase):
 
     def test_an_answered_distance_asked_for_its_points_runs_as_it_was_given(self) -> None:
         from build123d import Pos, Solid
-        from OCP import BRepExtrema
+        from nanocct import BRepExtrema
 
         own = BRepExtrema.BRepExtrema_DistShapeShape.__kernel_memo_class__
 
@@ -805,7 +818,7 @@ class OwnFieldTest(MemoCase):
 class MakerTest(MemoCase):
     def test_a_maker_s_run_is_counted_as_the_model_s_call(self) -> None:
         from build123d import Solid
-        from OCP.ShapeFix import ShapeFix_Shape
+        from nanocct.ShapeFix import ShapeFix_Shape
 
         def model(asking=False):
             box = Solid.make_box(1, 2, 3)

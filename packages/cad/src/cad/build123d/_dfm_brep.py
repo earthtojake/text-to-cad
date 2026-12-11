@@ -87,9 +87,12 @@ class Part:
     def _maps(self) -> None:
         if self._face_map is not None:
             return
-        from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
-        from OCP.TopExp import TopExp
-        from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher as TopTools_IndexedMapOfShape
+        from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE
+        from nanocct.TopExp import TopExp
+        from nanocct.NCollection import NCollection_IndexedMap
+        from nanocct.TopTools import TopTools_ShapeMapHasher
+        from nanocct.TopoDS import TopoDS_Shape
+        TopTools_IndexedMapOfShape = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]
 
         faces, edges = TopTools_IndexedMapOfShape(), TopTools_IndexedMapOfShape()
         TopExp.MapShapes_s(self.shape.wrapped, TopAbs_FACE, faces)
@@ -100,7 +103,7 @@ class Part:
         """Its faces as build123d ``Face``s, ``faces()[n - 1]`` the face ``face n`` names."""
         if self._faces is None:
             import build123d as bd
-            from OCP.TopoDS import TopoDS
+            import nanocct.TopoDS as TopoDS
 
             self._maps()
             self._faces = [bd.Face(TopoDS.Face(self._face_map.FindKey(index)))
@@ -111,7 +114,7 @@ class Part:
         """Its edges as build123d ``Edge``s, ``edges()[n - 1]`` the edge ``edge n`` names."""
         if self._edges is None:
             import build123d as bd
-            from OCP.TopoDS import TopoDS
+            import nanocct.TopoDS as TopoDS
 
             self._maps()
             self._edges = [bd.Edge(TopoDS.Edge(self._edge_map.FindKey(index)))
@@ -174,8 +177,8 @@ class Document:
 
 def _trsf(matrix: list[float]) -> Any:
     """A column-major 4x4 matrix (``Instance.matrix``) as a ``TopLoc_Location``."""
-    from OCP.gp import gp_Trsf
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.gp import gp_Trsf
+    from nanocct.TopLoc import TopLoc_Location
 
     m = [[matrix[column * 4 + row] for column in range(4)] for row in range(4)]
     trsf = gp_Trsf()
@@ -187,7 +190,7 @@ def _trsf(matrix: list[float]) -> Any:
 def _copied(shape: Any) -> Any:
     """A read part's shape to measure: its geometry and the mesh it was read with, sharing nothing with
     the document the engine holds (the module's **Never the held shapes themselves**)."""
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_Copy
 
     return BRepBuilderAPI_Copy(shape, True, True).Shape()
 
@@ -339,8 +342,8 @@ def every_occurrence(document: Document) -> Document:
     import dataclasses
 
     import build123d as bd
-    from OCP.gp import gp_Trsf, gp_Vec
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.gp import gp_Trsf, gp_Vec
+    from nanocct.TopLoc import TopLoc_Location
 
     parts: list[Part] = []
     for part in document.parts:
@@ -383,9 +386,9 @@ class Copy:
 
 def _signature(part: Part) -> tuple[Any, ...]:
     """What a part's copies share, read cheaply: its counts, and each face's kind and edge count in order."""
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.TopAbs import TopAbs_EDGE
-    from OCP.TopExp import TopExp_Explorer
+    from nanocct.BRepAdaptor import BRepAdaptor_Surface
+    from nanocct.TopAbs import TopAbs_EDGE
+    from nanocct.TopExp import TopExp_Explorer
 
     kinds = []
     for face in part.faces():
@@ -405,12 +408,15 @@ PROBE_AT = (0.25, 0.5, 0.75)
 def _probes(part: Part) -> np.ndarray:
     """Points a part's moved copy has moved alike, ordinal for ordinal: every vertex, each edge at its middle and
     quarters, and each face's surface at the middle and quarters of its parameters (both ways)."""
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
-    from OCP.TopAbs import TopAbs_VERTEX
-    from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher as TopTools_IndexedMapOfShape
+    from nanocct.BRep import BRep_Tool
+    from nanocct.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+    from nanocct.TopAbs import TopAbs_VERTEX
+    from nanocct.TopExp import TopExp
+    import nanocct.TopoDS as TopoDS
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
+    TopTools_IndexedMapOfShape = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]
 
     vertices = TopTools_IndexedMapOfShape()
     TopExp.MapShapes_s(part.shape.wrapped, TopAbs_VERTEX, vertices)
@@ -554,7 +560,7 @@ def _xyz(value: Any) -> tuple[float, float, float]:
 
 
 def _kinds() -> dict[Any, str]:
-    from OCP.GeomAbs import (GeomAbs_BezierSurface, GeomAbs_BSplineSurface, GeomAbs_Cone, GeomAbs_Cylinder,
+    from nanocct.GeomAbs import (GeomAbs_BezierSurface, GeomAbs_BSplineSurface, GeomAbs_Cone, GeomAbs_Cylinder,
                              GeomAbs_OffsetSurface, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_SurfaceOfExtrusion,
                              GeomAbs_SurfaceOfRevolution, GeomAbs_Torus)
 
@@ -565,7 +571,7 @@ def _kinds() -> dict[Any, str]:
 
 
 def _mid_uv(face: Any) -> tuple[float, float]:
-    from OCP.BRepTools import BRepTools
+    from nanocct.BRepTools import BRepTools
 
     umin, umax, vmin, vmax = BRepTools.UVBounds_s(face.wrapped)
     return (umin + umax) / 2.0, (vmin + vmax) / 2.0
@@ -574,8 +580,8 @@ def _mid_uv(face: Any) -> tuple[float, float]:
 def point_normal(face: Any, u: float, v: float, props: Any = None) -> tuple[np.ndarray, np.ndarray]:
     """The point at ``(u, v)`` of ``face`` and its outward unit normal (the face's orientation applied).
     ``props``: the face's ``BRepGProp_Face``, made once by a caller that asks many points of one face."""
-    from OCP.BRepGProp import BRepGProp_Face
-    from OCP.gp import gp_Pnt, gp_Vec
+    from nanocct.BRepGProp import BRepGProp_Face
+    from nanocct.gp import gp_Pnt, gp_Vec
 
     props = props if props is not None else BRepGProp_Face(face.wrapped)
     point, normal = gp_Pnt(), gp_Vec()
@@ -589,7 +595,7 @@ def surface(face: Any) -> Surface:
     """The surface of a face (see ``Surface``). A B-spline or Bezier face that IS a plane, cylinder, cone,
     sphere or torus within a tight tolerance (``_canonical``) is read as that surface: ``extrude(taper=)``,
     a loft, a fillet between such faces and many STEP exporters write analytic geometry as splines."""
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from nanocct.BRepAdaptor import BRepAdaptor_Surface
 
     adaptor = BRepAdaptor_Surface(face.wrapped, True)
     kind = _kinds().get(adaptor.GetType(), "other")
@@ -648,8 +654,8 @@ def _canonical(face: Any) -> tuple[str, Any] | None:
     """The analytic surface a spline face lies on, if it lies on one within the tolerance: OCCT's canonical
     recognition (``ShapeAnalysis_CanonicalRecognition``) for a plane, cylinder, cone or sphere, a fit of its
     points for a torus. None for a free-form face."""
-    from OCP.gp import gp_Cone, gp_Cylinder, gp_Pln, gp_Sphere
-    from OCP.ShapeAnalysis import ShapeAnalysis_CanonicalRecognition
+    from nanocct.gp import gp_Cone, gp_Cylinder, gp_Pln, gp_Sphere
+    from nanocct.ShapeAnalysis import ShapeAnalysis_CanonicalRecognition
 
     box = face.bounding_box()
     tolerance = min(_CANONICAL_MM, max(1e-7, _CANONICAL_SHARE * float(box.diagonal)))
@@ -670,11 +676,11 @@ def _torus(face: Any, tolerance: float) -> Any:
     """The torus a spline face lies on (a ``gp_Torus``), or None: its minor radius from the face's principal
     curvature, the centres of its points' tubes on one circle (the spine), every point checked against the
     torus they make."""
-    from OCP.BRepGProp import BRepGProp_Face
-    from OCP.BRepLProp import BRepLProp_SLProps
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.BRepTools import BRepTools
-    from OCP.gp import gp_Ax3, gp_Dir, gp_Pnt, gp_Torus
+    from nanocct.BRepGProp import BRepGProp_Face
+    from nanocct.BRepLProp import BRepLProp_SLProps
+    from nanocct.BRepAdaptor import BRepAdaptor_Surface
+    from nanocct.BRepTools import BRepTools
+    from nanocct.gp import gp_Ax3, gp_Dir, gp_Pnt, gp_Torus
 
     umin, umax, vmin, vmax = BRepTools.UVBounds_s(face.wrapped)
     props = BRepGProp_Face(face.wrapped)
@@ -738,8 +744,8 @@ class Edge:
 
 def _orientations(face: Any) -> list[tuple[Any, Any]]:
     """The edges of a face as it bounds them, each with its orientation in the face."""
-    from OCP.TopAbs import TopAbs_EDGE
-    from OCP.TopExp import TopExp_Explorer
+    from nanocct.TopAbs import TopAbs_EDGE
+    from nanocct.TopExp import TopExp_Explorer
 
     found = []
     explorer = TopExp_Explorer(face.wrapped, TopAbs_EDGE)
@@ -759,8 +765,8 @@ def _in_face_orientation(face: Any, edge: Any, walked: list[tuple[Any, Any]] | N
 
 
 def _edge_point(edge: Any) -> tuple[float, np.ndarray, np.ndarray]:
-    from OCP.BRepAdaptor import BRepAdaptor_Curve
-    from OCP.gp import gp_Pnt, gp_Vec
+    from nanocct.BRepAdaptor import BRepAdaptor_Curve
+    from nanocct.gp import gp_Pnt, gp_Vec
 
     curve = BRepAdaptor_Curve(edge.wrapped)
     t = (curve.FirstParameter() + curve.LastParameter()) / 2.0
@@ -771,7 +777,7 @@ def _edge_point(edge: Any) -> tuple[float, np.ndarray, np.ndarray]:
 
 
 def _normal_on(face: Any, edge: Any, t: float) -> np.ndarray:
-    from OCP.BRepAdaptor import BRepAdaptor_Curve2d
+    from nanocct.BRepAdaptor import BRepAdaptor_Curve2d
 
     uv = BRepAdaptor_Curve2d(edge.wrapped, face.wrapped).Value(t)
     return point_normal(face, uv.X(), uv.Y())[1]
@@ -779,10 +785,15 @@ def _normal_on(face: Any, edge: Any, t: float) -> np.ndarray:
 
 def edges(part: Part) -> list[Edge]:
     """Every edge of ``part`` that two of its faces share (a seam, which one face meets twice, is none)."""
-    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED
-    from OCP.TopExp import TopExp
-    from OCP.collections import (
-        IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher as TopTools_IndexedDataMapOfShapeListOfShape)
+    from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import (
+        NCollection_IndexedDataMap,
+        NCollection_List,
+    )
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
+    TopTools_IndexedDataMapOfShapeListOfShape = NCollection_IndexedDataMap[TopoDS_Shape, NCollection_List[TopoDS_Shape], TopTools_ShapeMapHasher]
 
     import build123d as bd
 
@@ -830,15 +841,15 @@ def edge_angles(part: Part, edge: Edge, fractions: np.ndarray) -> tuple[np.ndarr
     ``fractions`` of its length: the points, and the angle there (NaN where a face has no normal: a cone's
     apex). An edge between two planes keeps one angle along its length; one of a curved face turns (an edge
     where a cone meets a sphere runs from 63 to 42 degrees)."""
-    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d, BRepAdaptor_Surface
-    from OCP.GeomAbs import GeomAbs_Plane
-    from OCP.GCPnts import GCPnts_AbscissaPoint
-    from OCP.TopAbs import TopAbs_REVERSED
-    from OCP.gp import gp_Pnt, gp_Vec
+    from nanocct.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d, BRepAdaptor_Surface
+    from nanocct.GeomAbs import GeomAbs_Plane
+    from nanocct.GCPnts import GCPnts_AbscissaPoint
+    from nanocct.TopAbs import TopAbs_REVERSED
+    from nanocct.gp import gp_Pnt, gp_Vec
 
     context = part._edge_context.get(edge.ordinal)
     if context is None:
-        from OCP.BRepGProp import BRepGProp_Face
+        from nanocct.BRepGProp import BRepGProp_Face
 
         shape = part.edges()[edge.ordinal - 1]
         a, b = (part.faces()[ordinal - 1] for ordinal in edge.faces)
@@ -905,8 +916,8 @@ _SCREEN_BLOCK = 1 << 18
 
 def freeform(face: Any) -> bool:
     """Whether a face (a ``TopoDS_Face``) is free-form: its surface no plane, cylinder, cone, sphere or torus."""
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_Torus
+    from nanocct.BRepAdaptor import BRepAdaptor_Surface
+    from nanocct.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_Torus
 
     return BRepAdaptor_Surface(face, False).GetType() not in (GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone,
                                                                GeomAbs_Sphere, GeomAbs_Torus)
@@ -929,10 +940,10 @@ def heavy(face: Any) -> bool:
     panels: 0.4 ms a ray)."""
     if not freeform(face):
         return False
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.GeomAbs import GeomAbs_BSplineSurface
-    from OCP.TopAbs import TopAbs_EDGE
-    from OCP.TopExp import TopExp_Explorer
+    from nanocct.BRepAdaptor import BRepAdaptor_Surface
+    from nanocct.GeomAbs import GeomAbs_BSplineSurface
+    from nanocct.TopAbs import TopAbs_EDGE
+    from nanocct.TopExp import TopExp_Explorer
 
     surface = BRepAdaptor_Surface(face, False)
     if surface.GetType() == GeomAbs_BSplineSurface:
@@ -976,13 +987,13 @@ class Screen:
         self.hi = np.zeros((0, 3))
 
     def _chunks(self, face: Any) -> tuple[np.ndarray, np.ndarray, Any] | None:
-        from OCP.BRep import BRep_Tool
-        from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
-        from OCP.GCPnts import GCPnts_TangentialDeflection
-        from OCP.TopAbs import TopAbs_EDGE
-        from OCP.TopExp import TopExp, TopExp_Explorer
-        from OCP.TopLoc import TopLoc_Location
-        from OCP.TopoDS import TopoDS
+        from nanocct.BRep import BRep_Tool
+        from nanocct.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+        from nanocct.GCPnts import GCPnts_TangentialDeflection
+        from nanocct.TopAbs import TopAbs_EDGE
+        from nanocct.TopExp import TopExp, TopExp_Explorer
+        from nanocct.TopLoc import TopLoc_Location
+        import nanocct.TopoDS as TopoDS
 
         location = TopLoc_Location()
         triangulation = BRep_Tool.Triangulation_s(face, location)
@@ -990,8 +1001,8 @@ class Screen:
         if triangulation is None or not triangulation.Deflection() <= fine:
             # Its own mesh is missing or coarser than the screen's: a copy of the face meshed finely (nothing
             # is written into the face itself, whose mesh its samples are laid on).
-            from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
-            from OCP.BRepMesh import BRepMesh_IncrementalMesh
+            from nanocct.BRepBuilderAPI import BRepBuilderAPI_Copy
+            from nanocct.BRepMesh import BRepMesh_IncrementalMesh
 
             face = TopoDS.Face(BRepBuilderAPI_Copy(face, True, False).Shape())
             BRepMesh_IncrementalMesh(face, fine, False, 0.5, False)
@@ -1171,8 +1182,8 @@ class Intersector:
     and the normal there -- is the boundary's to say, not this face's)."""
 
     def __init__(self, face: Any, tolerance: float, screen: "Screen | None" = None, index: int = -1) -> None:
-        from OCP.IntCurvesFace import IntCurvesFace_Intersector
-        from OCP.TopAbs import TopAbs_ON
+        from nanocct.IntCurvesFace import IntCurvesFace_Intersector
+        from nanocct.TopAbs import TopAbs_ON
 
         self.face = face
         self.tolerance = tolerance
@@ -1185,7 +1196,7 @@ class Intersector:
         self._full: Any = None if free else IntCurvesFace_Intersector(face, tolerance)
         self._points: list[tuple[float, float, float, bool]] = []
         self._done = False
-        from OCP.Standard import Standard_Failure
+        from nanocct.Standard import Standard_Failure
 
         self._failure = Standard_Failure  # read once: a ray's import of it cost a fifth of a cast
         self._on = TopAbs_ON
@@ -1297,7 +1308,7 @@ class Intersector:
         if not stretches:
             return
         if self._full is None:
-            from OCP.IntCurvesFace import IntCurvesFace_Intersector
+            from nanocct.IntCurvesFace import IntCurvesFace_Intersector
 
             self._full = IntCurvesFace_Intersector(self.face, self.tolerance)
         have = len(self._points)  # the fast one's crossings: the full one's same crossings are not taken again
@@ -1411,12 +1422,15 @@ class Rays:
     ``TopoDS_Face`` crossed; ``ordinal`` is that face's in the shape (``TopExp.MapShapes``' order)."""
 
     def __init__(self, shape: Any, tolerance: float = 1e-7) -> None:
-        from OCP.Bnd import Bnd_Box
-        from OCP.BRepBndLib import BRepBndLib
-        from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher as FaceMap
-        from OCP.TopAbs import TopAbs_FACE
-        from OCP.TopExp import TopExp
-        from OCP.TopoDS import TopoDS
+        from nanocct.Bnd import Bnd_Box
+        from nanocct.BRepBndLib import BRepBndLib
+        from nanocct.NCollection import NCollection_IndexedMap
+        from nanocct.TopTools import TopTools_ShapeMapHasher
+        from nanocct.TopoDS import TopoDS_Shape
+        FaceMap = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]
+        from nanocct.TopAbs import TopAbs_FACE
+        from nanocct.TopExp import TopExp
+        import nanocct.TopoDS as TopoDS
 
         self.shape = shape
         self._tolerance = tolerance
@@ -1469,7 +1483,7 @@ class Rays:
         """Every crossing between ``start`` and ``end`` (``nearest``: the first alone), nearest first: its
         distance and its face's index. ``senses``, a list given empty, is filled with which way the line
         passes each (``_sense``), in the same order."""
-        from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
+        from nanocct.gp import gp_Dir, gp_Lin, gp_Pnt
 
 
         o = np.asarray(list(origin), dtype=float)
@@ -1508,9 +1522,9 @@ class Rays:
         (against the face's outward normal), -1 out of it, 0 along it -- a tangent touch, within
         ``TANGENT`` of the surface's own plane there. A point where the surface has no normal (a cone's
         apex, a sphere's pole) is read a millionth of the face's parameters toward its middle."""
-        from OCP.BRepGProp import BRepGProp_Face
-        from OCP.BRepTools import BRepTools
-        from OCP.gp import gp_Pnt, gp_Vec
+        from nanocct.BRepGProp import BRepGProp_Face
+        from nanocct.BRepTools import BRepTools
+        from nanocct.gp import gp_Pnt, gp_Vec
 
         props = self._props.get(index)
         if props is None:
@@ -1636,9 +1650,9 @@ def least_edge_angle(part: Part, edge: Edge, fractions: np.ndarray, angles: np.n
 
 def inside(solid: Any, points: Iterable[Iterable[float]], tolerance: float = 1e-6) -> list[bool]:
     """Whether each point lies inside ``solid`` (on its boundary is not inside)."""
-    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
-    from OCP.gp import gp_Pnt
-    from OCP.TopAbs import TopAbs_IN
+    from nanocct.BRepClass3d import BRepClass3d_SolidClassifier
+    from nanocct.gp import gp_Pnt
+    from nanocct.TopAbs import TopAbs_IN
 
     classifier = BRepClass3d_SolidClassifier(solid.wrapped)
     found = []
@@ -1658,7 +1672,7 @@ class Sample:
 
 
 def _triangulated(shape: Any, deflection: float, angular: float = 0.5) -> None:
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from nanocct.BRepMesh import BRepMesh_IncrementalMesh
 
     BRepMesh_IncrementalMesh(shape.wrapped, deflection, False, angular, True)
 
@@ -1668,8 +1682,8 @@ def face_size(face: Any) -> float:
     turns with the face, so a mesh tolerance taken from it -- and every sample laid on that mesh -- is the same
     however the part is turned (a world box's longest side grows by up to 1.7 times as a face turns off the
     axes). The world box's where the oriented box cannot be made."""
-    from OCP.Bnd import Bnd_OBB
-    from OCP.BRepBndLib import BRepBndLib
+    from nanocct.Bnd import Bnd_OBB
+    from nanocct.BRepBndLib import BRepBndLib
 
     try:
         box = Bnd_OBB()
@@ -1695,8 +1709,8 @@ def samples(face: Any, count: int = 64, deflection: float | None = None) -> list
     the same however the part is turned) cut into triangles
     of about equal area, each sample the surface at one's middle, with its outward normal and its share
     of the face's area."""
-    from OCP.BRep import BRep_Tool
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.BRep import BRep_Tool
+    from nanocct.TopLoc import TopLoc_Location
 
     if deflection is None:
         deflection = deflection_for(face)
@@ -1716,7 +1730,7 @@ def samples(face: Any, count: int = 64, deflection: float | None = None) -> list
     if total <= 0.0:
         return []
     target = total / max(1, count)
-    from OCP.BRepGProp import BRepGProp_Face
+    from nanocct.BRepGProp import BRepGProp_Face
 
     props = BRepGProp_Face(face.wrapped)
     found: list[Sample] = []
@@ -1747,12 +1761,15 @@ def triangles(shape: Any, deflection: float, angular: float = 0.5) -> tuple[np.n
     """The shape triangulated: vertices (n, 3), triangles (m, 3) as vertex indices, and the ordinal of the
     face each triangle lies on (``TopExp.MapShapes``' order, 1-based) -- a mesh whose every triangle names its
     face, for the measures a mesh answers best (a projection, a voxel field)."""
-    from OCP.BRep import BRep_Tool
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
-    from OCP.TopExp import TopExp
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.TopoDS import TopoDS
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher as TopTools_IndexedMapOfShape
+    from nanocct.BRep import BRep_Tool
+    from nanocct.TopAbs import TopAbs_FACE, TopAbs_REVERSED
+    from nanocct.TopExp import TopExp
+    from nanocct.TopLoc import TopLoc_Location
+    import nanocct.TopoDS as TopoDS
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
+    TopTools_IndexedMapOfShape = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]
 
     _triangulated(shape, deflection, angular)
     faces = TopTools_IndexedMapOfShape()
@@ -1790,15 +1807,15 @@ def least_segments(face: Any, across: Any, whole_across: bool = False) -> list[t
     (a web around many holes) costs with its edges, and a least found where it is trimmed away (in a hole)
     fails the caller's checks. Each wall and gap check keeps the solutions that pass its own (the segment's
     way, the faces' turn, a ray along it), and refines its sampled figure with the first."""
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
-    from OCP.Extrema import Extrema_ExtFlag_MIN
-    from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
+    from nanocct.BRep import BRep_Tool
+    from nanocct.BRepExtrema import BRepExtrema_DistShapeShape
+    from nanocct.Extrema import Extrema_ExtFlag_MIN
+    from nanocct.GeomAPI import GeomAPI_ProjectPointOnSurf
 
     target = across.wrapped
     if whole_across:
-        from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
-        from OCP.BRepTools import BRepTools
+        from nanocct.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+        from nanocct.BRepTools import BRepTools
 
         umin, umax, vmin, vmax = BRepTools.UVBounds_s(target)
         made = BRepBuilderAPI_MakeFace(BRep_Tool.Surface_s(target), umin, umax, vmin, vmax, 1e-7)

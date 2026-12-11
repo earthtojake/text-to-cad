@@ -11,10 +11,11 @@ from __future__ import annotations
 import io
 import math
 from typing import Any
+from nanocct.NCollection import NCollection_Sequence
 
 
 def _styles(ws: Any) -> Any:
-    from OCP.STEPConstruct import STEPConstruct_Styles
+    from nanocct.STEPConstruct import STEPConstruct_Styles
     styles = STEPConstruct_Styles(ws)
     styles.LoadStyles()
     return styles
@@ -46,8 +47,8 @@ def _fill_colour(side: Any) -> Any:
 
 def _template(looks: list[tuple]) -> list[Any]:
     """Parse one small standards-compliant in-memory set of unsupported records."""
-    from OCP.IFSelect import IFSelect_RetDone
-    from OCP.STEPCAFControl import STEPCAFControl_Reader
+    from nanocct.IFSelect import IFSelect_RetDone
+    from nanocct.STEPCAFControl import STEPCAFControl_Reader
     records = []
     for i, (ambient, diffuse, specular, exponent, rgb) in enumerate(looks):
         a, b = 2 * i + 1, 2 * i + 2
@@ -66,11 +67,11 @@ def _template(looks: list[tuple]) -> list[Any]:
 
 def write_visual_styles(writer: Any, doc: Any) -> bool:
     """Attach standard reflectance to styled products and material-painted faces."""
-    from OCP.collections import Sequence_TDF_Label
-    from OCP.STEPConstruct import STEPConstruct
-    from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_COMPSOLID, TopAbs_FACE, TopAbs_SOLID
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool, XCAFDoc_VisMaterialTool
+    from nanocct.NCollection import NCollection_Sequence
+    from nanocct.STEPConstruct import STEPConstruct
+    from nanocct.TopAbs import TopAbs_COMPOUND, TopAbs_COMPSOLID, TopAbs_FACE, TopAbs_SOLID
+    from nanocct.TopExp import TopExp_Explorer
+    from nanocct.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool, XCAFDoc_VisMaterialTool
 
     ws = writer.ChangeWriter().WS()
     styles = _styles(ws)
@@ -80,7 +81,7 @@ def write_visual_styles(writer: Any, doc: Any) -> bool:
         if style.Item():
             by_item.setdefault(style.Item(), []).append(style)
     tool = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
-    labels = Sequence_TDF_Label()
+    labels = NCollection_Sequence[TDF_Label]()
     tool.GetShapes(labels)
     finder = ws.TransferWriter().FinderProcess()
     targets = {}
@@ -88,7 +89,7 @@ def write_visual_styles(writer: Any, doc: Any) -> bool:
         part = labels.Value(i)
         if XCAFDoc_ShapeTool.IsAssembly_s(part):
             continue
-        subs = Sequence_TDF_Label()
+        subs = NCollection_Sequence[TDF_Label]()
         XCAFDoc_ShapeTool.GetSubShapes_s(part, subs)
         for label in [part] + [subs.Value(j) for j in range(1, subs.Length() + 1)]:
             visual = XCAFDoc_VisMaterialTool.GetShapeMaterial_s(label)
@@ -124,15 +125,12 @@ def write_visual_styles(writer: Any, doc: Any) -> bool:
         return False
 
     from cad._engine.colors import linear_to_srgb
-    from OCP.STEPConstruct import STEPConstruct_RenderingProperties, STEPConstruct_Styles
-    from OCP.StepVisual import (StepVisual_PresentationStyleAssignment, StepVisual_PresentationStyleSelect,
+    from nanocct.STEPConstruct import STEPConstruct_RenderingProperties, STEPConstruct_Styles
+    from nanocct.StepVisual import (StepVisual_PresentationStyleAssignment, StepVisual_PresentationStyleSelect,
                                 StepVisual_RenderingPropertiesSelect, StepVisual_SurfaceSideStyle,
                                 StepVisual_SurfaceStyleElementSelect, StepVisual_SurfaceStyleUsage)
-    from OCP.collections import (HArray1_StepVisual_PresentationStyleAssignment,
-                                 HArray1_StepVisual_PresentationStyleSelect,
-                                 HArray1_StepVisual_SurfaceStyleElementSelect)
 
-    from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
+    from nanocct.Quantity import Quantity_Color, Quantity_TOC_RGB
 
     looks = {}
     details = []
@@ -192,12 +190,12 @@ def write_visual_styles(writer: Any, doc: Any) -> bool:
 
 def read_visual_styles(reader: Any, doc: Any) -> None:
     """Restore native STEP reflectance as an approximate PBR look on its shape label."""
-    from OCP.STEPConstruct import STEPConstruct, STEPConstruct_Styles
-    from OCP.Quantity import Quantity_Color
-    from OCP.Standard import Standard_Failure
-    from OCP.TDF import TDF_Label
-    from OCP.TCollection import TCollection_AsciiString
-    from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_VisMaterial
+    from nanocct.STEPConstruct import STEPConstruct, STEPConstruct_Styles
+    from nanocct.Quantity import Quantity_Color
+    from nanocct.Standard import Standard_Failure
+    from nanocct.TDF import TDF_Label
+    from nanocct.TCollection import TCollection_AsciiString
+    from nanocct.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_VisMaterial
     from cad._engine.document import _quantity
 
     ws = reader.Reader().WS()

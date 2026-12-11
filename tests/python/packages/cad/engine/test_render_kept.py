@@ -38,10 +38,10 @@ def two():
 def claimed(source: Path, target: Path, claim: str) -> Path:
     """``source``'s document saved as ``target`` with every part's key record naming ``claim``: geometries claiming
     one key, which a reader keys alike by the claim and their own keys."""
-    from OCP.Standard import Standard_GUID
-    from OCP.TCollection import TCollection_AsciiString
-    from OCP.TDataStd import TDataStd_AsciiString
-    from OCP.TDF import TDF_ChildIterator
+    from nanocct.Standard import Standard_GUID
+    from nanocct.TCollection import TCollection_AsciiString
+    from nanocct.TDataStd import TDataStd_AsciiString
+    from nanocct.TDF import TDF_ChildIterator
 
     from cad._engine import document
 

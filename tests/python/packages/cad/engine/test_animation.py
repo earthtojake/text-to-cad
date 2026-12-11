@@ -427,7 +427,7 @@ class HarvestTest(_Folder):
                 animation(assembly, "slide", duration=1).translation("arm", by=(30, 0, 0)).hide("base", at=1)
             return assembly
 
-        from OCP.Standard import Standard_GUID
+        from nanocct.Standard import Standard_GUID
 
         written, loaded, trees = [], [], []
         for animated in (False, True):

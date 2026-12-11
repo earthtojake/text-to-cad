@@ -139,7 +139,7 @@ class NestedTest(unittest.TestCase):
     def test_the_kernel_s_reader_moves_a_placement_of_the_model(self) -> None:
         """The model holds the case: a placement the kernel reads from the file is not the one it reads again from
         its own numbers, so a writer of the kernel's read and libcad's (its placements canonical) part in last bits."""
-        from OCP.gp import gp_Trsf
+        from nanocct.gp import gp_Trsf
 
         from cad._engine import document
 

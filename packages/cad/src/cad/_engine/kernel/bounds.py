@@ -21,14 +21,14 @@ def optimal_box(shape):
     extrema directly, including trimmed faces. Nothing meshes or changes the
     input shape. Analytic surfaces and edges retain the native fast path.
     """
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.BRepBndLib import BRepBndLib
-    from OCP.GeomAbs import (GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane,
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRepAdaptor import BRepAdaptor_Surface
+    from nanocct.BRepBndLib import BRepBndLib
+    from nanocct.GeomAbs import (GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane,
                              GeomAbs_Sphere, GeomAbs_Torus)
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
+    from nanocct.TopAbs import TopAbs_FACE
+    from nanocct.TopExp import TopExp_Explorer
+    import nanocct.TopoDS as TopoDS
 
     analytic = (GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_Sphere, GeomAbs_Torus)
     faces = TopExp_Explorer(shape, TopAbs_FACE)
@@ -42,16 +42,16 @@ def optimal_box(shape):
 
 
 def _support_box(shape):
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRep import BRep_Builder
-    from OCP.BRepBndLib import BRepBndLib
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy, BRepBuilderAPI_MakeFace
-    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
-    from OCP.Precision import Precision
-    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SHAPE, TopAbs_VERTEX
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS_Compound
-    from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRep import BRep_Builder
+    from nanocct.BRepBndLib import BRepBndLib
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_Copy, BRepBuilderAPI_MakeFace
+    from nanocct.BRepExtrema import BRepExtrema_DistShapeShape
+    from nanocct.Precision import Precision
+    from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SHAPE, TopAbs_VERTEX
+    from nanocct.TopExp import TopExp_Explorer
+    from nanocct.TopoDS import TopoDS_Compound
+    from nanocct.gp import gp_Dir, gp_Pln, gp_Pnt
 
     box = Bnd_Box()
     BRepBndLib.Add_s(shape, box, False)

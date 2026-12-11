@@ -27,9 +27,9 @@ _ZERO_VOLUME = 1e-9
 def _closed_solids(part: _dfm_brep.Part) -> tuple[list[Any], list[Any], int]:
     """The part's solids whose every shell is closed and whose volume is not zero, its other solids, and the
     faces it holds outside any solid (a free face or shell beside them)."""
-    from OCP.BRep import BRep_Tool
-    from OCP.TopAbs import TopAbs_SHELL
-    from OCP.TopExp import TopExp_Explorer
+    from nanocct.BRep import BRep_Tool
+    from nanocct.TopAbs import TopAbs_SHELL
+    from nanocct.TopExp import TopExp_Explorer
 
     closed, opened = [], []
     in_solids = 0

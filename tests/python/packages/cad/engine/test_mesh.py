@@ -40,8 +40,8 @@ def classes(part: mesh.Mesh) -> dict[str, int]:
 def bowtie_part():
     """A box and, beside it, a planar face whose one wire crosses itself."""
     import build123d as bd
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
-    from OCP.gp import gp_Pnt
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+    from nanocct.gp import gp_Pnt
 
     polygon = BRepBuilderAPI_MakePolygon()
     for x, y in ((0, 0), (1, 1), (1, 0), (0, 1)):
@@ -80,8 +80,8 @@ class MeshContractTest(unittest.TestCase):
 
     def test_export_tolerance_holds_on_faces_with_loose_edges(self) -> None:
         import build123d as bd
-        from OCP.ShapeFix import ShapeFix_ShapeTolerance
-        from OCP.TopAbs import TopAbs_EDGE
+        from nanocct.ShapeFix import ShapeFix_ShapeTolerance
+        from nanocct.TopAbs import TopAbs_EDGE
 
         band = bd.Sphere(40) & bd.Box(100, 100, 50)
         ShapeFix_ShapeTolerance().SetTolerance(band.wrapped, 0.1, TopAbs_EDGE)
@@ -99,8 +99,8 @@ class MeshContractTest(unittest.TestCase):
 
     def test_a_part_is_meshed_from_its_bytes_and_left_as_it_was(self) -> None:
         import build123d as bd
-        from OCP.BRep import BRep_Tool
-        from OCP.TopLoc import TopLoc_Location
+        from nanocct.BRep import BRep_Tool
+        from nanocct.TopLoc import TopLoc_Location
 
         rounded = bd.fillet(bd.Box(4, 4, 4).edges(), 0.5)
         live = mesh.mesh_shape(rounded.wrapped).to_bytes()
@@ -316,8 +316,8 @@ class SurfaceFactsTest(unittest.TestCase):
 
     def test_bounds_measure_a_reversed_shell_and_loose_geometry_without_classifying_its_interior(self) -> None:
         import build123d as bd
-        from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid
-        from OCP.TopoDS import TopoDS
+        from nanocct.BRepBuilderAPI import BRepBuilderAPI_MakeSolid
+        import nanocct.TopoDS as TopoDS
 
         ellipsoid = bd.Sphere(1).transform_geometry(bd.Matrix([
             [20, 0, 0, 0], [0, 10, 0, 0], [0, 0, 5, 0], [0, 0, 0, 1],

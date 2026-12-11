@@ -49,7 +49,7 @@ def _on_axis(s: brep.Surface, origin: np.ndarray, axis: np.ndarray) -> bool:
 
 def _round(model: Model, ordinal: int, origin: np.ndarray, axis: np.ndarray) -> bool:
     """Whether every edge of a plane square to the axis is a circle about it (a lathe faces it)."""
-    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from nanocct.BRepAdaptor import BRepAdaptor_Curve
 
     for edge in model.face(ordinal).edges():
         curve = BRepAdaptor_Curve(edge.wrapped)

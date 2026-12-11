@@ -604,9 +604,11 @@ def paint(shape: Any, faces: Any, color: Any) -> Any:
     operation, so an edit of one is no kernel call (the memo keys them with the shape,
     and a compound does not hold its children's materials in its key)."""
     import build123d as bd
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.TopAbs import TopAbs_FACE
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
 
     from cad._engine.colors import linear
     from cad._engine.kernel.memo import FACE_COLORS, FACE_MATERIALS
@@ -614,7 +616,7 @@ def paint(shape: Any, faces: Any, color: Any) -> Any:
 
     material = color if isinstance(color, FinishedMaterial) else None
     rgba = None if material is not None else tuple(linear(color, "paint's color"))
-    mapped = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    mapped = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(shape.wrapped, TopAbs_FACE, mapped)
     painted = dict(shape.__dict__.get(FACE_COLORS) or {})
     given = dict(shape.__dict__.get(FACE_MATERIALS) or {})
@@ -1186,6 +1188,9 @@ def check_result(model: Model, result: Any) -> None:
 # after an explicit import of cad._engine.model (as with engine.materials).
 import sys as _sys
 from types import ModuleType as _ModuleType
+from nanocct.NCollection import NCollection_IndexedMap
+from nanocct.TopTools import TopTools_ShapeMapHasher
+from nanocct.TopoDS import TopoDS_Shape
 
 
 class _ModelModule(_ModuleType):

@@ -386,7 +386,7 @@ def _proxy_cheeks():
 
 
 def _dist(a, b):
-    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from nanocct.BRepExtrema import BRepExtrema_DistShapeShape
     d = BRepExtrema_DistShapeShape(a.wrapped, b.wrapped)
     d.Perform()
     return d.Value() if d.IsDone() else float("nan")

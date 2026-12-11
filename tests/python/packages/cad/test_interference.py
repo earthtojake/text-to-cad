@@ -44,7 +44,7 @@ class OverlapVolumeTests(unittest.TestCase):
             overlap_volume(self.a.faces()[0], self.a)
 
     def test_negative_orientation_is_not_reported_as_zero(self):
-        from OCP.TopoDS import TopoDS
+        import nanocct.TopoDS as TopoDS
         reversed_solid = Solid(TopoDS.Solid(self.a.wrapped.Reversed()))
         with self.assertRaisesRegex(ValueError, "positively oriented"):
             overlap_volume(reversed_solid, self.a)
@@ -57,7 +57,7 @@ class OverlapVolumeTests(unittest.TestCase):
                 overlap_volume(self.a, self.a)
 
     def test_boolean_inputs_have_independent_native_topology(self):
-        from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+        from nanocct.BRepAlgoAPI import BRepAlgoAPI_Common
         seen = []
         def common(left, right):
             seen.extend((left, right))

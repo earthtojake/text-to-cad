@@ -7,6 +7,13 @@ made (``trace._read_structure``)."""
 from __future__ import annotations
 
 from typing import Any
+from nanocct.NCollection import (
+    NCollection_IndexedMap,
+    NCollection_Sequence,
+)
+from nanocct.TDF import TDF_Label
+from nanocct.TopTools import TopTools_ShapeMapHasher
+from nanocct.TopoDS import TopoDS_Shape
 
 __all__ = ["ELEMENT_NAMES", "names"]
 
@@ -19,14 +26,17 @@ def names(label: Any, shape: Any, held: dict[Any, dict]) -> dict[int, dict[int, 
     """The names product ``label``'s sub-shape labels give the elements of ``shape`` (its
     shape), by kind and ordinal: none where it has none. ``held`` keeps each product's,
     read once however often it is placed."""
-    from OCP.TCollection import TCollection_AsciiString
-    from OCP.TDataStd import TDataStd_Name
-    from OCP.collections import Sequence_TDF_Label
-    from OCP.TDF import TDF_Tool
-    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
-    from OCP.XCAFDoc import XCAFDoc_ShapeTool
+    from nanocct.TCollection import TCollection_AsciiString
+    from nanocct.TDataStd import TDataStd_Name
+    from nanocct.NCollection import NCollection_Sequence
+    from nanocct.TDF import TDF_Label
+    from nanocct.TDF import TDF_Tool
+    from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
+    from nanocct.XCAFDoc import XCAFDoc_ShapeTool
 
     entry = TCollection_AsciiString()
     TDF_Tool.Entry_s(label, entry)
@@ -35,7 +45,7 @@ def names(label: Any, shape: Any, held: dict[Any, dict]) -> dict[int, dict[int, 
     if found is not None:
         return found
     found = held[key] = {}
-    subs = Sequence_TDF_Label()
+    subs = NCollection_Sequence[TDF_Label]()
     XCAFDoc_ShapeTool.GetSubShapes_s(label, subs)
     if not subs.Length():
         return found
@@ -56,7 +66,7 @@ def names(label: Any, shape: Any, held: dict[Any, dict]) -> dict[int, dict[int, 
             continue
         elements = maps.get(kind)
         if elements is None:
-            elements = maps[kind] = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+            elements = maps[kind] = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
             TopExp.MapShapes_s(shape, element.ShapeType(), elements)
         ordinal = elements.FindIndex(element)
         if ordinal:

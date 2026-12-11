@@ -28,6 +28,12 @@ from cad._engine import api, document, export, mesh
 from bd_materials import metals
 from cad._engine import build as engine_build
 from cad._engine.export import ExportRefused, Source, translate
+from nanocct.NCollection import (
+    NCollection_IndexedMap,
+    NCollection_Sequence,
+)
+from nanocct.TopTools import TopTools_ShapeMapHasher
+from nanocct.TopoDS import TopoDS_Shape
 
 BOARD = """
 import build123d as bd
@@ -184,14 +190,16 @@ def _glb_json(path: Path) -> dict:
 def _facts(loaded: document.Loaded, prototype: document.Prototype) -> dict[str, dict]:
     """Each named element of a part by where it is (a face's centroid, an edge's midpoint, a
     vertex's point, rounded): names compared by geometry, not by the reader's ordinals."""
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepAdaptor import BRepAdaptor_Curve
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
-    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
-    from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.BRep import BRep_Tool
+    from nanocct.BRepAdaptor import BRepAdaptor_Curve
+    from nanocct.BRepGProp import BRepGProp
+    from nanocct.GProp import GProp_GProps
+    from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
+    from nanocct.TopExp import TopExp
+    import nanocct.TopoDS as TopoDS
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
 
     def where(kind: int, shape) -> tuple:
         if kind == TopAbs_FACE:
@@ -209,7 +217,7 @@ def _facts(loaded: document.Loaded, prototype: document.Prototype) -> dict[str, 
     for kind, names, label in ((TopAbs_FACE, prototype.face_names, "faces"),
                                (TopAbs_EDGE, prototype.edge_names, "edges"),
                                (TopAbs_VERTEX, prototype.vertex_names, "vertices")):
-        mapped = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        mapped = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
         TopExp.MapShapes_s(prototype.shape, kind, mapped)
         found[label] = {where(kind, mapped.FindKey(ordinal)): name for ordinal, name in names.items()}
     return found
@@ -955,9 +963,9 @@ class StepTest(unittest.TestCase):
         from dataclasses import replace
         import build123d as bd
         from bd_materials import FinishedMaterial
-        from OCP.Quantity import Quantity_Color, Quantity_ColorRGBA, Quantity_TOC_RGB
-        from OCP.TCollection import TCollection_AsciiString, TCollection_HAsciiString
-        from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_VisMaterial
+        from nanocct.Quantity import Quantity_Color, Quantity_ColorRGBA, Quantity_TOC_RGB
+        from nanocct.TCollection import TCollection_AsciiString, TCollection_HAsciiString
+        from nanocct.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_VisMaterial
         from cad._engine.export.step import write_document
 
         physical = replace(metals.aluminum().material, name="compound metal")
@@ -998,15 +1006,17 @@ class StepTest(unittest.TestCase):
     def test_solid_appearance_promotion_keeps_product_physics(self) -> None:
         import build123d as bd
         from bd_materials import FinishedMaterial
-        from OCP.TopAbs import TopAbs_FACE
-        from OCP.TopExp import TopExp
-        from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+        from nanocct.TopAbs import TopAbs_FACE
+        from nanocct.TopExp import TopExp
+        from nanocct.NCollection import NCollection_IndexedMap
+        from nanocct.TopTools import TopTools_ShapeMapHasher
+        from nanocct.TopoDS import TopoDS_Shape
 
         source = metals.aluminum()
         appearance = FinishedMaterial(source.material, pbr=source.pbr.override(roughness=.7))
         first, second = bd.Box(2, 2, 2), bd.Pos(5, 0, 0) * bd.Box(2, 2, 2)
         compound = bd.Compound(children=[first, second])
-        faces = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        faces = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
         TopExp.MapShapes_s(compound.wrapped, TopAbs_FACE, faces)
         face_materials = {}
         held = [(first.wrapped, appearance), (second.wrapped, appearance)]
@@ -1172,25 +1182,27 @@ def _usages(doc) -> dict[tuple, dict]:
     usage's, else its product's), its product's name, its usage's own colour, a part's colour
     (its label's, else the one colour its solids are given: what the XCAF reader makes of a STEP
     styling each solid) and a part's placement."""
-    from OCP.TDF import TDF_Label
-    from OCP.collections import Sequence_TDF_Label
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
-    from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
+    from nanocct.TDF import TDF_Label
+    from nanocct.NCollection import NCollection_Sequence
+    from nanocct.TopAbs import TopAbs_FACE
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
+    from nanocct.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
 
     def part_color(label) -> tuple | None:
         own = document._label_color(label)
         if own is not None:
             return own
-        faces = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        faces = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
         TopExp.MapShapes_s(XCAFDoc_ShapeTool.GetShape_s(label), TopAbs_FACE, faces)
-        given, subs = {}, Sequence_TDF_Label()
+        given, subs = {}, NCollection_Sequence[TDF_Label]()
         XCAFDoc_ShapeTool.GetSubShapes_s(label, subs)
         for at in range(1, subs.Length() + 1):
             held, rgba = XCAFDoc_ShapeTool.GetShape_s(subs.Value(at)), document._label_color(subs.Value(at))
             if rgba is not None and held.ShapeType() != TopAbs_FACE:
-                inner = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+                inner = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
                 TopExp.MapShapes_s(held, TopAbs_FACE, inner)
                 given.update((faces.FindIndex(inner.FindKey(k)), rgba) for k in range(1, inner.Extent() + 1))
         return given[1] if len(given) == faces.Extent() and len(set(given.values())) == 1 else None
@@ -1202,7 +1214,7 @@ def _usages(doc) -> dict[tuple, dict]:
         own = document._label_color(usage) if usage is not None else None
         if XCAFDoc_ShapeTool.IsAssembly_s(label):
             found[path] = {"name": name, "product": document._label_name(label), "own": own}
-            components = Sequence_TDF_Label()
+            components = NCollection_Sequence[TDF_Label]()
             XCAFDoc_ShapeTool.GetComponents_s(label, components, False)
             for at in range(1, components.Length() + 1):
                 component, referred = components.Value(at), TDF_Label()
@@ -1214,7 +1226,7 @@ def _usages(doc) -> dict[tuple, dict]:
         found[path] = {"name": name, "product": document._label_name(label), "own": own,
                        "color": part_color(label), "matrix": document._matrix(location.Multiplied(shape.Location()))}
 
-    free = Sequence_TDF_Label()
+    free = NCollection_Sequence[TDF_Label]()
     XCAFDoc_DocumentTool.ShapeTool_s(doc.Main()).GetFreeShapes(free)
     visit(free.Value(1), None, document._identity(), ())
     return found
@@ -1240,8 +1252,8 @@ class StepUsagesTest(unittest.TestCase):
         shutil.rmtree(cls.folder, ignore_errors=True)
 
     def third_party(self) -> dict[tuple, dict]:
-        from OCP.IFSelect import IFSelect_RetDone
-        from OCP.STEPCAFControl import STEPCAFControl_Reader
+        from nanocct.IFSelect import IFSelect_RetDone
+        from nanocct.STEPCAFControl import STEPCAFControl_Reader
 
         doc = document._new_document()
         reader = STEPCAFControl_Reader()
@@ -1301,13 +1313,13 @@ class StepUsagesTest(unittest.TestCase):
     @classmethod
     def components(cls) -> list:
         """Each component of the held document with its placement, the datum it holds."""
-        from OCP.collections import Sequence_TDF_Label
-        from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
+        from nanocct.NCollection import NCollection_Sequence
+        from nanocct.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
 
-        labels, found = Sequence_TDF_Label(), []
+        labels, found = NCollection_Sequence[TDF_Label](), []
         XCAFDoc_DocumentTool.ShapeTool_s(cls.held.doc.Main()).GetShapes(labels)
         for at in range(1, labels.Length() + 1):
-            components = Sequence_TDF_Label()
+            components = NCollection_Sequence[TDF_Label]()
             XCAFDoc_ShapeTool.GetComponents_s(labels.Value(at), components, False)
             found += [(document._entry(component), XCAFDoc_ShapeTool.GetLocation_s(component))
                       for component in (components.Value(place) for place in range(1, components.Length() + 1))]

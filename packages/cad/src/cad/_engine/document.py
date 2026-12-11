@@ -67,6 +67,12 @@ from typing import Any, Callable, Iterable, Iterator
 
 from cad._engine.atomic_replace import put
 from cad._engine.said import plain
+from nanocct.NCollection import (
+    NCollection_IndexedMap,
+    NCollection_Sequence,
+)
+from nanocct.TopTools import TopTools_ShapeMapHasher
+from nanocct.TopoDS import TopoDS_Shape
 
 __all__ = ["Assembly", "Component", "Loaded", "Part", "Tree", "collect", "describe", "load", "merge", "mesh_faces",
            "part_key", "read_step_shape", "read_xbf_shape", "save", "saved_bytes"]
@@ -191,7 +197,7 @@ class Harvest:
 
 
 def _identity() -> Any:
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.TopLoc import TopLoc_Location
 
     return TopLoc_Location()
 
@@ -235,7 +241,7 @@ def material_color(material: Any) -> tuple:
 
 
 def _children(topods: Any) -> list[Any]:
-    from OCP.TopoDS import TopoDS_Iterator
+    from nanocct.TopoDS import TopoDS_Iterator
 
     found = []
     iterator = TopoDS_Iterator(topods, False, False)
@@ -266,13 +272,15 @@ def mesh_faces(shape: Any) -> tuple[int, ...]:
     if found is not None:
         _MESH_FACES.move_to_end(key)
         return found
-    from OCP.BRep import BRep_Tool
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.BRep import BRep_Tool
+    from nanocct.TopAbs import TopAbs_FACE
+    from nanocct.TopExp import TopExp
+    import nanocct.TopoDS as TopoDS
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
 
-    faces = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    faces = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
     found = _MESH_FACES[key] = tuple(ordinal for ordinal in range(1, faces.Extent() + 1)
                                      if not BRep_Tool.IsGeometric_s(TopoDS.Face(faces.FindKey(ordinal))))
@@ -298,7 +306,7 @@ def collect(result: Any, name: str, harvested: Callable[[tuple], "Harvest | None
     (its structure: every prototype's TShape, label, colour and placement), answers the harvest
     made of this very result before, or None, and the joints, sequences and animations are
     harvested again (``build``: kept beside the model body's run)."""
-    from OCP.TopAbs import TopAbs_COMPOUND
+    from nanocct.TopAbs import TopAbs_COMPOUND
 
     from cad._engine.kernel.memo import FACE_COLORS, FACE_MATERIALS
 
@@ -451,7 +459,7 @@ def direct(shape: Any) -> Any:
     kernel's modifier rebuilds the shape in the order it walks it. The modifier
     clears the ``Checked`` flag of the faces it visits; the model's shape keeps its
     own (``mesh._settled``)."""
-    from OCP.ShapeCustom import ShapeCustom
+    from nanocct.ShapeCustom import ShapeCustom
 
     from cad._engine.mesh import _settled
 
@@ -612,8 +620,8 @@ def _checked_keys(prototypes: list, claims: dict[int, str]) -> None:
 
 
 def _application() -> Any:
-    from OCP.BinXCAFDrivers import BinXCAFDrivers
-    from OCP.XCAFApp import XCAFApp_Application
+    from nanocct.BinXCAFDrivers import BinXCAFDrivers
+    from nanocct.XCAFApp import XCAFApp_Application
 
     app = XCAFApp_Application.GetApplication_s()
     if not getattr(_application, "defined", False):
@@ -623,8 +631,8 @@ def _application() -> Any:
 
 
 def _new_document() -> Any:
-    from OCP.TCollection import TCollection_ExtendedString
-    from OCP.TDocStd import TDocStd_Document
+    from nanocct.TCollection import TCollection_ExtendedString
+    from nanocct.TDocStd import TDocStd_Document
 
     # The document is made here and never handed to the application: OCP cannot hand back
     # the document ``NewDocument`` makes (it assigns a handle the binding copied), so that
@@ -635,7 +643,7 @@ def _new_document() -> Any:
 
 
 def _quantity(rgba: tuple) -> Any:
-    from OCP.Quantity import Quantity_Color, Quantity_ColorRGBA, Quantity_TOC_RGB
+    from nanocct.Quantity import Quantity_Color, Quantity_ColorRGBA, Quantity_TOC_RGB
 
     # Linear RGB, as build123d's Color holds it.
     return Quantity_ColorRGBA(Quantity_Color(rgba[0], rgba[1], rgba[2], Quantity_TOC_RGB), float(rgba[3]))
@@ -646,8 +654,8 @@ def _quantity(rgba: tuple) -> Any:
 def _read_extra(label: Any) -> Any:
     """The whole native material a label's ``XCAFDoc_Material`` carries beside the standard subset XCAF has places
     for (its ``bd_materials`` record: every physical field and its PBR, textures embedded), or None."""
-    from OCP.TCollection import TCollection_ExtendedString
-    from OCP.TDataStd import TDataStd_NamedData
+    from nanocct.TCollection import TCollection_ExtendedString
+    from nanocct.TDataStd import TDataStd_NamedData
 
     data = TDataStd_NamedData()
     key = TCollection_ExtendedString("bd_materials")
@@ -838,8 +846,8 @@ def save(doc: Any, path: Path, *, compare: bool) -> tuple[bool, int]:
 def _saved_as(doc: Any, temporary: Path, path: Path) -> None:
     """``doc`` saved at ``temporary`` (an ``.xbf``'s name), the file it will be moved over being ``path``, under the
     creation date ``WRITTEN_DATE`` (``save``)."""
-    from OCP.PCDM import PCDM_StoreStatus
-    from OCP.TCollection import TCollection_ExtendedString
+    from nanocct.PCDM import PCDM_StoreStatus
+    from nanocct.TCollection import TCollection_ExtendedString
 
     with _XCAF_LOCK:
         status = _application().SaveAs(doc, TCollection_ExtendedString(str(temporary), True))
@@ -1042,10 +1050,10 @@ class Loaded:
             self.mechanism = mechanism.read(self.doc, self.occurrences)
 
     def _walk(self) -> None:
-        from OCP.TDF import TDF_Label, TDF_Tool
-        from OCP.collections import Sequence_TDF_Label
-        from OCP.TCollection import TCollection_AsciiString
-        from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
+        from nanocct.TDF import TDF_Label, TDF_Tool
+        from nanocct.NCollection import NCollection_Sequence
+        from nanocct.TCollection import TCollection_AsciiString
+        from nanocct.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
 
         shapes = XCAFDoc_DocumentTool.ShapeTool_s(self.doc.Main())
         by_entry: dict[str, int] = {}
@@ -1079,7 +1087,7 @@ class Loaded:
                     raise ValueError(f"cannot read {plain(self.path.name)}: an assembly contains itself")
                 inner = ancestors | {own}
                 node: dict[str, Any] = {"name": name, "children": []}
-                components = Sequence_TDF_Label()
+                components = NCollection_Sequence[TDF_Label]()
                 XCAFDoc_ShapeTool.GetComponents_s(label, components, False)
                 for at in range(1, components.Length() + 1):
                     component = components.Value(at)
@@ -1111,7 +1119,7 @@ class Loaded:
             self.instance_paths.append(occurrence)
             return {"name": name, "prototype": index, "instance": len(self.instances) - 1}
 
-        free = Sequence_TDF_Label()
+        free = NCollection_Sequence[TDF_Label]()
         shapes.GetFreeShapes(free)
         roots = []
         for at in range(1, free.Length() + 1):
@@ -1203,9 +1211,11 @@ def tree_structure(tree: Tree, path: Path) -> dict[str, Any]:
     own colour wins over the one its placement passes down, an assembly label has none, a
     colour reads back as the kernel stores it, and a name falls back to the referred
     prototype's, then to its parent's with the component's place."""
-    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
 
     # A document no file holds yet (code built with no --xbf) has the version "0-0".
     path = Path(path).resolve() if path is not None else None
@@ -1233,20 +1243,20 @@ def tree_structure(tree: Tree, path: Path) -> dict[str, Any]:
         return found
 
     def entry(part: Part, index: int) -> dict[str, Any]:
-        faces = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        faces = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
         TopExp.MapShapes_s(part.shape, TopAbs_FACE, faces)
         names = part.names or {}
         face_names = {ordinal: text for ordinal, text in enumerate(names.get("faces") or [], 1)
                       if text and ordinal <= faces.Extent()}
         edge_names: dict[int, str] = {}
         if any(names.get("edges") or []):
-            edges = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+            edges = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
             TopExp.MapShapes_s(part.shape, TopAbs_EDGE, edges)
             edge_names = {ordinal: text for ordinal, text in enumerate(names.get("edges") or [], 1)
                           if text and ordinal <= edges.Extent()}
         vertex_names: dict[int, str] = {}
         if any(names.get("vertices") or []):
-            vertices = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+            vertices = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
             TopExp.MapShapes_s(part.shape, TopAbs_VERTEX, vertices)
             vertex_names = {ordinal: text for ordinal, text in enumerate(names.get("vertices") or [], 1)
                             if text and ordinal <= vertices.Extent()}
@@ -1416,9 +1426,9 @@ def _upgrade(doc: Any, name: str, writer: str) -> Any:
     (``DocumentCompatibilityError``), saying why."""
     import json
 
-    from OCP.Standard import Standard_GUID
-    from OCP.TCollection import TCollection_AsciiString
-    from OCP.TDataStd import TDataStd_AsciiString
+    from nanocct.Standard import Standard_GUID
+    from nanocct.TCollection import TCollection_AsciiString
+    from nanocct.TDataStd import TDataStd_AsciiString
 
     from cad._engine.previous import EARLIER, FORMAT
 
@@ -1459,9 +1469,9 @@ def _described(loaded: Loaded) -> Tree:
     it claims a key; each assembly its components in their order, each placed as its label places it, named and
     coloured as its label is; the prototypes in their labels' order; and its mechanism, animations, parameters and
     build closure."""
-    from OCP.TDF import TDF_Label
-    from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
-    from OCP.collections import Sequence_TDF_Label
+    from nanocct.TDF import TDF_Label
+    from nanocct.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
+    from nanocct.NCollection import NCollection_Sequence
 
     doc = loaded.doc
     read = {prototype.entry: prototype for prototype in loaded.prototypes}
@@ -1486,7 +1496,7 @@ def _described(loaded: Loaded) -> Tree:
                 declared=part.declared, provenance=_label_text(label, PROVENANCE_GUID))
             return found
         found = made[entry] = Assembly(_label_name(label))
-        components = Sequence_TDF_Label()
+        components = NCollection_Sequence[TDF_Label]()
         XCAFDoc_ShapeTool.GetComponents_s(label, components, False)
         for at in range(1, components.Length() + 1):
             component = components.Value(at)
@@ -1499,7 +1509,7 @@ def _described(loaded: Loaded) -> Tree:
             found.components.append(Component(held, location, _label_name(component), _label_color(component)))
         return found
 
-    free = Sequence_TDF_Label()
+    free = NCollection_Sequence[TDF_Label]()
     XCAFDoc_DocumentTool.ShapeTool_s(doc.Main()).GetFreeShapes(free)
     if free.Length() != 1:
         from cad._engine.previous import FORMAT
@@ -1516,9 +1526,9 @@ def _described(loaded: Loaded) -> Tree:
 
 
 def _read(path: Path) -> Any:
-    from OCP.BinXCAFDrivers import BinXCAFDrivers_DocumentRetrievalDriver
-    from OCP.Message import Message_ProgressRange
-    from OCP.TCollection import TCollection_ExtendedString
+    from nanocct.BinXCAFDrivers import BinXCAFDrivers_DocumentRetrievalDriver
+    from nanocct.Message import Message_ProgressRange
+    from nanocct.TCollection import TCollection_ExtendedString
 
     suffix = path.suffix.lower()
     with _XCAF_LOCK:
@@ -1528,7 +1538,7 @@ def _read(path: Path) -> Any:
             # the retrieval driver reads into the one handed to it. It ends the process on some input
             # that is no document (no header, a file cut short), so that is refused first (``_whole``);
             # a body it still cannot read it says so of, or raises: either is the same refusal.
-            from OCP.PCDM import PCDM_ReaderStatus
+            from nanocct.PCDM import PCDM_ReaderStatus
 
             refuse_unwhole(path)
             driver = BinXCAFDrivers_DocumentRetrievalDriver()
@@ -1543,9 +1553,9 @@ def _read(path: Path) -> Any:
             if status != PCDM_ReaderStatus.PCDM_RS_OK:
                 raise NoXbf(f"{plain(path)} is no .xbf cad wrote: it is cut short or damaged ({status.name})")
         elif suffix in (".step", ".stp"):
-            from OCP.IFSelect import IFSelect_RetDone
-            from OCP.Interface import Interface_Static
-            from OCP.STEPCAFControl import STEPCAFControl_Reader
+            from nanocct.IFSelect import IFSelect_RetDone
+            from nanocct.Interface import Interface_Static
+            from nanocct.STEPCAFControl import STEPCAFControl_Reader
 
             reader = STEPCAFControl_Reader()
             reader.SetNameMode(True)
@@ -1583,9 +1593,9 @@ def correct_step_densities(doc: Any, path: Any) -> int:
     The file's text is scanned once, for its density measures and the units they name alone."""
     import re
 
-    from OCP.TCollection import TCollection_HAsciiString
-    from OCP.TDF import TDF_ChildIterator
-    from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_Material
+    from nanocct.TCollection import TCollection_HAsciiString
+    from nanocct.TDF import TDF_ChildIterator
+    from nanocct.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_Material
 
     text = Path(path).read_bytes().decode("latin-1")
     measures = re.findall(r"MEASURE_REPRESENTATION_ITEM\s*\(\s*'density[^']*'\s*,\s*(?:[A-Z_]+\s*\(\s*)?"
@@ -1657,9 +1667,9 @@ def forget_step_attributes(doc: Any, path: Any) -> int:
     designation) is left as it is."""
     import re
 
-    from OCP.TCollection import TCollection_HAsciiString
-    from OCP.TDF import TDF_ChildIterator
-    from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_Material
+    from nanocct.TCollection import TCollection_HAsciiString
+    from nanocct.TDF import TDF_ChildIterator
+    from nanocct.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_Material
 
     data = Path(path).read_bytes()
     if b"user defined attribute" not in data:
@@ -1693,7 +1703,7 @@ def refuse_external_files(reader: Any, path: Any) -> None:
     an error here, wherever the read is made (``_read``, ``reader._parse``). The model's entities
     are counted by kind in the kernel (``NbTyped``): fetched into Python one by one, each costs
     about 0.25 ms, four minutes for a 63 MB STEP of a million entities."""
-    from OCP.StepBasic import StepBasic_DocumentFile
+    from nanocct.StepBasic import StepBasic_DocumentFile
 
     model = reader.ChangeReader().Model()
     if model.Entities().NbTyped(StepBasic_DocumentFile.get_type_descriptor_s()):
@@ -1708,7 +1718,7 @@ def read_bytes(data: bytes, named: str | None = None) -> Any:
     are refused first, as a file's are (``_whole``), ``named`` as the refusal says them (an ``.xbf``'s path)."""
     import io
 
-    from OCP.PCDM import PCDM_ReaderFilter, PCDM_ReaderStatus
+    from nanocct.PCDM import PCDM_ReaderFilter, PCDM_ReaderStatus
 
     named = named or "the document read"
     _whole(named, len(data), lambda at, count: data[at:at + count])
@@ -1783,8 +1793,8 @@ def unsupported(name: str, writer: str | None) -> str:
 
 
 def _label_text(label: Any, guid: str) -> str | None:
-    from OCP.Standard import Standard_GUID
-    from OCP.TDataStd import TDataStd_AsciiString
+    from nanocct.Standard import Standard_GUID
+    from nanocct.TDataStd import TDataStd_AsciiString
 
     found = TDataStd_AsciiString()
     return found.Get().ToCString() if _find(label, found, Standard_GUID(guid)) else None
@@ -1796,8 +1806,8 @@ def _find(label: Any, attribute: Any, guid: Any) -> bool:
 
 
 def _entry(label: Any) -> str:
-    from OCP.TCollection import TCollection_AsciiString
-    from OCP.TDF import TDF_Tool
+    from nanocct.TCollection import TCollection_AsciiString
+    from nanocct.TDF import TDF_Tool
 
     text = TCollection_AsciiString()
     TDF_Tool.Entry_s(label, text)
@@ -1805,7 +1815,7 @@ def _entry(label: Any) -> str:
 
 
 def _label_name(label: Any) -> str:
-    from OCP.TDataStd import TDataStd_Name
+    from nanocct.TDataStd import TDataStd_Name
 
     found = TDataStd_Name()
     if _find(label, found, TDataStd_Name.GetID_s()):
@@ -1844,8 +1854,8 @@ def step_name(text: str) -> str:
 
 
 def _label_color(label: Any) -> tuple | None:
-    from OCP.Quantity import Quantity_ColorRGBA
-    from OCP.XCAFDoc import XCAFDoc_ColorGen, XCAFDoc_ColorSurf, XCAFDoc_ColorTool
+    from nanocct.Quantity import Quantity_ColorRGBA
+    from nanocct.XCAFDoc import XCAFDoc_ColorGen, XCAFDoc_ColorSurf, XCAFDoc_ColorTool
 
     # Linear RGB and alpha, as build123d's Color holds a colour.
     rgba = Quantity_ColorRGBA()
@@ -2109,8 +2119,8 @@ def _label_material(label: Any) -> Any:
     ``XCAFDoc_Material`` (name, description, density, and the rest of the material's record beside
     it, ``_read_extra``) and its ``XCAFDoc_VisMaterial`` (PBR), either alone too -- a STEP the engine did
     not write has no PBR, and is drawn in the label's colour."""
-    from OCP.TDataStd import TDataStd_TreeNode
-    from OCP.XCAFDoc import XCAFDoc, XCAFDoc_Material, XCAFDoc_VisMaterialTool
+    from nanocct.TDataStd import TDataStd_TreeNode
+    from nanocct.XCAFDoc import XCAFDoc, XCAFDoc_Material, XCAFDoc_VisMaterialTool
 
     from cad._engine.colors import Linear
     from bd_materials import FinishedMaterial
@@ -2158,11 +2168,13 @@ def _label_material(label: Any) -> Any:
 
 
 def _prototype(index: int, label: Any, shape: Any, entry: str, loaded: Loaded) -> Prototype:
-    from OCP.collections import Sequence_TDF_Label
-    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
-    from OCP.XCAFDoc import XCAFDoc_ShapeTool
+    from nanocct.NCollection import NCollection_Sequence
+    from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
+    from nanocct.XCAFDoc import XCAFDoc_ShapeTool
 
     local = shape.Located(_identity())
     # The file's key is checked against it (``_checked_keys``).
@@ -2175,12 +2187,12 @@ def _prototype(index: int, label: Any, shape: Any, entry: str, loaded: Loaded) -
     face_materials: dict[int, Any] = {}
     part_color = _label_color(label)
     part_material = _label_material(label)
-    subs = Sequence_TDF_Label()
+    subs = NCollection_Sequence[TDF_Label]()
     XCAFDoc_ShapeTool.GetSubShapes_s(label, subs)
     if subs.Length():
-        faces = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        faces = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
         TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
-        edges = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        edges = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
         TopExp.MapShapes_s(shape, TopAbs_EDGE, edges)
         holding: list[tuple[Any, tuple]] = []  # coloured sub-shapes that hold faces: solids, shells
         held_materials: list[tuple[Any, Any]] = []
@@ -2216,7 +2228,7 @@ def _prototype(index: int, label: Any, shape: Any, entry: str, loaded: Loaded) -
                     edge_names[ordinal] = name
             elif kind == TopAbs_VERTEX:
                 if vertices is None:
-                    vertices = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+                    vertices = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
                     TopExp.MapShapes_s(shape, TopAbs_VERTEX, vertices)
                 ordinal = vertices.FindIndex(held)
                 name = _label_name(sub) if ordinal else ""
@@ -2237,13 +2249,15 @@ def _prototype(index: int, label: Any, shape: Any, entry: str, loaded: Loaded) -
 def _held_materials(faces: Any, holding: list[tuple[Any, Any]], material: Any,
                     face_materials: dict[int, Any]) -> Any:
     """Apply solid/shell material styles to faces; explicit face styles take precedence."""
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.TopAbs import TopAbs_FACE
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
 
     held = []
     for shape, given in holding:
-        inner = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        inner = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
         TopExp.MapShapes_s(shape, TopAbs_FACE, inner)
         held.append((inner, int(shape.ShapeType()), given))
     by_face: dict[int, Any] = {}
@@ -2272,13 +2286,15 @@ def _held_colors(faces: Any, holding: list[tuple[Any, tuple]], color: tuple | No
     sub-shape labels of the part and none on the part. Each face takes the colour of the innermost
     coloured shape holding it, under its own. One colour over every face is the part's colour;
     else each face so coloured, and not the part's colour, is a painted face."""
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.TopAbs import TopAbs_FACE
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
 
     held = []
     for shape, rgba in holding:
-        inner = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        inner = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
         TopExp.MapShapes_s(shape, TopAbs_FACE, inner)
         held.append((inner, int(shape.ShapeType()), rgba))
     given: dict[int, tuple] = {}
