@@ -267,7 +267,7 @@ const ShellViewport = forwardRef(function ShellViewport({
   const surfaceLook = useMemo(() => (surfaceLookRef.current = shareSettingsValue(surfaceLookRef.current, resolveSceneSurfaceLook({
     themeSettings: normalizedThemeSettings, displaySettings: normalizedDisplaySettings, renderMode, renderConfiguration, appearance
   }))), [normalizedThemeSettings, normalizedDisplaySettings, renderMode, renderConfiguration, appearance]);
-  // Scribble: the frame redrawn as a sketch on paper (`lib/viewer/scribble.js`), never in Render.
+  // Scribble: the model in the frame redrawn as an ink sketch (`lib/viewer/scribble.js`), never in Render.
   const scribble = !renderMode && normalizedDisplaySettings.surfaces?.scribble === true;
   useEffect(() => {
     const runtime = runtimeRef.current;

@@ -74,5 +74,5 @@ export const DISPLAY_MODE_OPTIONS = Object.freeze([
   Object.freeze({ value: "xray", key: "mode.xray", label: "X-ray", title: "Transparent surfaces with visible and hidden CAD edges", Icon: XRayModeIcon }),
   Object.freeze({ value: "hidden-line", key: "mode.hidden-line", label: "Hidden line", title: "Visible contours with obscured edges removed", Icon: HiddenLineModeIcon }),
   Object.freeze({ value: "wireframe", key: "mode.wireframe", label: "Wireframe", title: "All CAD edges through the model", Icon: WireframeModeIcon }),
-  Object.freeze({ value: "scribble", key: "mode.scribble", label: "Scribble", title: "The model scribbled in ink on paper", Icon: ScribbleModeIcon })
+  Object.freeze({ value: "scribble", key: "mode.scribble", label: "Scribble", title: "The model scribbled in ink", Icon: ScribbleModeIcon })
 ]);

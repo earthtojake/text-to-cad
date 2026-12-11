@@ -1,12 +1,14 @@
-// Scribble: the picture a view has drawn, redrawn as a sketch on paper.
+// Scribble: the model in the picture a view has drawn, redrawn as an ink sketch.
 //
 // The frame is drawn as any shaded frame is, by the caller (`drawScene`), and copied off the
 // canvas. The model's surfaces are then drawn once more into a float target, each fragment its
 // view-space normal and its distance from the eye, and one pass over the canvas draws the sketch
 // from the two: ink wherever the surface turns or steps (a crease, a silhouette, one part in front
-// of another), a wash of the frame's own colours in a few flat tones, hatching on the sides turned
-// from the light, all on paper. Nothing in the scene changes for it, so it draws whatever the view
-// can shade: a STEP's faces, a mesh's triangles, a robot's links.
+// of another), a wash of the frame's own colours in a few flat tones, and hatching on the sides
+// turned from the light. A display mode changes how the model is drawn and nothing else: off the
+// model the frame is left exactly as the view drew it, its backdrop and its grid. Nothing in the
+// scene changes for it, so it draws whatever the view can shade: a STEP's faces, a mesh's
+// triangles, a robot's links.
 //
 // What makes it read as drawn by hand is that nothing is where a ruler would put it. Every line is
 // looked up through a slow two-octave warp of the screen, so a straight edge wanders; its width
@@ -76,8 +78,6 @@ uniform float uScale;
 uniform float uSeed;
 uniform float uBoil;
 uniform float uInk;
-uniform float uDark;
-uniform vec3 uPaper;
 uniform vec3 uInkColor;
 // World units a device pixel spans: at any depth (orthographic), or per unit of depth (perspective).
 uniform float uPixelWorld;
@@ -153,17 +153,18 @@ void main() {
   vec2 css = pixel / uScale;
   float grow = uInk * uInk * (3.0 - 2.0 * uInk);
 
-  // Paper: a tone, its tooth, and a faint mottle.
+  // The grain the ink takes.
   float tooth = noise(css * 1.7) * 0.6 + noise(css * 0.55 + 9.0) * 0.4;
-  float mottle = noise(css / 140.0 + 3.0);
-  vec3 paper = uPaper * (1.0 - (0.045 * (tooth - 0.5) + 0.03 * (mottle - 0.5)) * mix(1.0, -2.2, uDark));
+  // What the view drew here, and whether the model is here.
+  vec4 drawn = frame(pixel);
+  float here = step(1e-6, geometry(pixel).w);
 
   // The wash: the frame's colour looked up off its lines, in a few flat tones whose borders wander.
   vec2 fillAt = pixel + (wander(css / 120.0 + uSeed * 0.37 + 7.0) * 2.6 + vec2(1.4, -1.0)) * uScale * grow;
   vec4 shaded = frame(fillAt);
   vec4 under = geometry(fillAt);
   float inside = step(1e-6, under.w);
-  vec3 colour = shaded.a > 0.0 ? shaded.rgb / shaded.a : uPaper;
+  vec3 colour = shaded.a > 0.0 ? shaded.rgb / shaded.a : shaded.rgb;
   float light = luma(colour);
   // A tone is chosen from the light around a point, so a glint does not make a tone of its own.
   float soft = light * 0.4;
@@ -177,25 +178,15 @@ void main() {
   float tones = 8.0;
   float toned = (floor(sqrt(soft) * tones + (noise(css / 26.0 + uSeed) - 0.5) * 0.05) + 0.5) / tones;
   vec3 flat_ = colour * clamp(toned * toned / max(light, 1e-3), 0.7, 1.3);
-  // Marker on paper: the paper shows through, most where the pen ran dry.
+  // Marker: paler where the pen ran dry.
   float dry = smoothstep(0.55, 0.95, noise(vec2(css.x + css.y, css.x - css.y) / vec2(7.0, 160.0) + uSeed * 0.11)) * 0.12 * smoothstep(0.06, 0.4, light);
-  vec3 wash = mix(flat_ * mix(uPaper / max(luma(uPaper), 1e-3), vec3(1.0), 0.55), paper, dry);
+  vec3 wash = mix(flat_, vec3(1.0), dry);
   wash = mix(colour, wash, grow);
 
-  // Off the model the frame's own lines (a grid) are kept, as pencil on the paper.
-  vec2 ruleAt = pixel + wander(css / 70.0 + 2.0) * 1.2 * uScale;
-  float around = 0.0, clear = 1.0 - step(1e-6, geometry(ruleAt).w);
-  for (int i = 0; i < 4; i++) {
-    vec2 to = (i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(-1.0, 0.0) : i == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0)) * 5.0 * uScale;
-    around += 0.25 * luma(frame(ruleAt + to).rgb);
-    clear *= 1.0 - step(1e-6, geometry(ruleAt + to * 1.6).w);
-  }
-  float rule = clamp(abs(around - luma(frame(ruleAt).rgb)) * 5.0, 0.0, 0.4) * clear;
-  vec3 page = mix(paper, uInkColor, rule * 0.55);
-  vec3 backdrop = shaded.a > 0.0 ? frame(pixel).rgb / max(frame(pixel).a, 1e-3) : uPaper;
-  page = mix(backdrop, page, grow);
-
-  vec3 result = mix(page, wash, inside);
+  // Off the model the frame is as it was drawn. At the model's edge the wash misses its lines:
+  // where it falls short, what is beside the model shows; where it runs over, it covers a little
+  // of the backdrop.
+  vec4 result = inside > 0.5 ? vec4(wash, 1.0) : mix(drawn, shaded, here * grow);
 
   // Hatching on the sides turned from the light (over the viewer's left shoulder), and again,
   // crossed, on the darkest.
@@ -212,23 +203,20 @@ void main() {
   float line2 = smoothstep(0.3, 0.1, abs(fract(two.x / (pitch * 1.2) + noise(hatchAt / 27.0 + 5.0) * 0.6) - 0.5))
     * smoothstep(0.3, 0.55, noise(vec2(floor(two.x / (pitch * 1.2) + noise(hatchAt / 27.0 + 5.0) * 0.6) * 5.1, two.y / 60.0) - uSeed * 0.31));
   float hatch = shade * max(line1 * smoothstep(0.1, 0.55, shade), line2 * smoothstep(0.62, 0.95, shade));
-  result = mix(result, uInkColor, hatch * 0.6 * grow);
+  result.rgb = mix(result.rgb, uInkColor, hatch * 0.6 * grow);
 
   // The ink: one firm stroke and a lighter one that wanders off it.
   float first = stroke(pixel, uSeed, 1.45 * grow, 1.0);
   float second = stroke(pixel + vec2(1.2, 0.9) * uScale, uSeed + 13.7, 0.85 * grow, 2.1) * 0.6;
   float ink = clamp(max(first, second) * (0.82 + 0.18 * tooth), 0.0, 1.0) * step(0.02, grow);
-  result = mix(result, uInkColor, ink * 0.94);
+  result = mix(result, vec4(uInkColor, 1.0), ink * 0.94);
 
-  gl_FragColor = vec4(result, 1.0);
+  gl_FragColor = result;
 }
 `;
 
-/** The paper and ink of each appearance. */
-export const SCRIBBLE_PALETTE = Object.freeze({
-  light: Object.freeze({ paper: "#f6f1e5", ink: "#23262e" }),
-  dark: Object.freeze({ paper: "#22262e", ink: "#ece7da" })
-});
+/** The ink of each appearance: dark on a light backdrop, light on a dark one. */
+export const SCRIBBLE_INK = Object.freeze({ light: "#23262e", dark: "#ece7da" });
 
 /** Whether `object` is a surface the sketch is drawn from: a mesh the frame draws opaque, not a line, a cap or an overlay. */
 function drawsSurface(object) {
@@ -252,7 +240,7 @@ function floatTargetType(THREE, renderer) {
  * - `drawScene()` draws the shaded frame there first, as the view draws any frame;
  * - `surfaces` is the object whose meshes the sketch is made from (the model), everything else in
  *   `scene` staying out of its lines;
- * - `appearance` picks the paper, `seed` the warps, `ink` (0..1) how far the drawing has come in;
+ * - `appearance` picks the ink, `seed` the warps, `ink` (0..1) how far the drawing has come in;
  * - `focus` is the distance the eye looks at, where a perspective's ink is its full width;
  * - `clippingPlanes` cut the sketch as they cut the scene.
  * Returns false, having drawn the shaded frame alone, where the renderer cannot hold the geometry.
@@ -268,8 +256,8 @@ export function createScribbleFrame(THREE) {
   });
   const uniforms = {
     uFrame: { value: null }, uGeometry: { value: null }, uResolution: { value: new THREE.Vector2(1, 1) },
-    uScale: { value: 1 }, uSeed: { value: 0 }, uBoil: { value: 0 }, uInk: { value: 1 }, uDark: { value: 0 },
-    uPaper: { value: new THREE.Color() }, uInkColor: { value: new THREE.Color() },
+    uScale: { value: 1 }, uSeed: { value: 0 }, uBoil: { value: 0 }, uInk: { value: 1 },
+    uInkColor: { value: new THREE.Color() },
     uPixelWorld: { value: 1 }, uPerspective: { value: 0 }, uFocus: { value: 1 }
   };
   const sketchMaterial = new THREE.ShaderMaterial({
@@ -336,7 +324,6 @@ export function createScribbleFrame(THREE) {
       if (disposed || renderer.getRenderTarget() !== null || !ensure(renderer)) return false;
       renderer.copyFramebufferToTexture(copy);
       drawGeometry(renderer, scene, camera, surfaces, clippingPlanes);
-      const palette = SCRIBBLE_PALETTE[appearance === "dark" ? "dark" : "light"];
       uniforms.uFrame.value = copy;
       uniforms.uGeometry.value = target.texture;
       uniforms.uResolution.value.set(target.width, target.height);
@@ -344,9 +331,7 @@ export function createScribbleFrame(THREE) {
       uniforms.uSeed.value = (Number(seed) || 0) % 977;
       uniforms.uBoil.value = (Number(boil) || 0) % 977;
       uniforms.uInk.value = Math.min(Math.max(Number(ink), 0), 1);
-      uniforms.uDark.value = appearance === "dark" ? 1 : 0;
-      uniforms.uPaper.value.set(palette.paper).convertLinearToSRGB();
-      uniforms.uInkColor.value.set(palette.ink).convertLinearToSRGB();
+      uniforms.uInkColor.value.set(SCRIBBLE_INK[appearance === "dark" ? "dark" : "light"]).convertLinearToSRGB();
       if (camera.isOrthographicCamera) {
         uniforms.uPerspective.value = 0;
         uniforms.uPixelWorld.value = (camera.top - camera.bottom) / Math.max(camera.zoom, 1e-9) / target.height;

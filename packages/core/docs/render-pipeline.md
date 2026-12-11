@@ -103,8 +103,8 @@ the model's visible CAD edges where the view offers them (`edges`); Shaded is th
 surfaces without; Parts is Solid with the by-part palette. X-ray uses 0.22 surface
 opacity and all edges; Hidden line uses depth-only surfaces and visible edges; Wireframe
 has no fill and all edges, both lighter on a dark backdrop. Scribble is Shaded's surfaces
-with `surfaces.scribble` set: the viewport draws the shaded frame, then redraws it as an ink
-sketch on paper (`lib/viewer/scribble.js`: the model's surfaces once more into a float
+with `surfaces.scribble` set: the viewport draws the shaded frame, then redraws the model in it as
+an ink sketch, leaving the backdrop and the grid as drawn (`lib/viewer/scribble.js`: the model's surfaces once more into a float
 target, normal and depth, and one pass that inks where they break, washes the frame's colours
 flat and hatches the unlit sides, every line through a seeded warp so none is ruled; the
 viewport draws the lines in over a third of a second; the drawing holds still as the camera

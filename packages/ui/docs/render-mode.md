@@ -20,7 +20,7 @@ display). Native snapshots remain technical images rendered by OCCT.
 | X-ray | 22% opacity, all edges |
 | Hidden line | Depth-only surfaces, visible edges (light on a dark backdrop) |
 | Wireframe | No fill, all edges (light on a dark backdrop) |
-| Scribble | Shaded, no CAD edges, the frame redrawn as an ink sketch on paper (`@cad/core/lib/viewer/scribble.js`); the viewer's alone, no snapshot draws it |
+| Scribble | Shaded, no CAD edges, the model in the frame redrawn as an ink sketch, the backdrop and grid left as drawn (`@cad/core/lib/viewer/scribble.js`); the viewer's alone, no snapshot draws it |
 | Render (Preview's, asked for on its own) | Shaded, no edges, no grid, photographic studio |
 
 A file without CAD edges (STL, 3MF, GLB, a robot) offers Solid, drawn without edges, and
