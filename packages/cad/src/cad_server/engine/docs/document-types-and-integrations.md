@@ -9,9 +9,9 @@ The words are the library README's (**Definitions**, laws 22 to 27); this is how
 `Operation` with the integration it needs -- `decorator`, `reader` and `wire`) and `INTEGRATIONS` (each
 an `Integration`: `name`, `extra`, `process`, the `commands` its extra installs, for an external program
 its `Probe` -- the program, the minimum version, the install hint and the variable that names it outright
--- and, only for its tool's own files that are no document type, its `operations` and the `files` those on
-one file take (`FILE_OPERATIONS`): `mujoco`'s `check` on `.xml` and `.mjcf`; `orcaslicer`'s `thumbnails` on
-`.gcode`, beside its deprecated `presets` and `complete`, which take presets found by name and no file; an
+-- and, only for files that are no document type (its tool's own, or ones no tool owns that its tool reads), its `operations` and the `files` those on
+one file take (`FILE_OPERATIONS`): `mujoco`'s `check` on `.xml` and `.mjcf`; `pdfminer`'s `read` on `.pdf`;
+`orcaslicer`'s `thumbnails` on `.gcode`, beside its deprecated `presets` and `complete`, which take presets found by name and no file; an
 `Operation` set `deprecated` still runs, unlisted, and an integration all of whose operations are is left out of
 `cad --help`). `by_extension` and
 `type_of` map a file to its type. Every layer reads it: the viewer's file kinds, the content types its
@@ -313,6 +313,72 @@ stand at `qpos0` (`mj_geomDistance`). It runs in the command's own process where
 in the environment of `cad[mujoco]` at the installation's release, made once by the engine (`mujoco-core`
 and `mujoco-studio`, about 20 MB: the compiler and the bindings, and Studio's web viewer, no GL). A
 MuJoCo function's `save` says the same of the file it wrote.
+
+**A drawing's PDF, read back.** An engineering drawing arrives as a PDF, from any CAD program or from
+`@eng_drawing`, and a PDF is no document type: cad writes one and shows none. `cad pdfminer read SHEET.pdf
+[--page N] [--region X0,Y0,X1,Y1]` (`cad.pdfminer.read`) answers what one page says, as data, and guesses nothing.
+pdfminer.six parses the file and interprets the page (`cad.pdfminer._page`): our device is told of every painted
+path, with the matrix it is painted under, and of every character, with its own matrix, whatever forms they are
+nested in. Its interpreter is pdfminer's with a stroke's width kept as the PDF states it, the width a page starts
+at (1), the state a form is invoked in, and a graphics state dictionary's width and dashes, none of which
+pdfminer keeps. What those say is our own code, the standard library alone (`_geometry`):
+
+- A PDF has no circle: one is four cubic Beziers, an arc one to four. The normals at a cubic's two ends meet at
+  the centre of the circle it is an arc of; it is an arc only where its own sampled points lie on that circle
+  within 0.01 mm + 0.05% of the radius (four cubics miss a circle by 0.027%), and the farthest one's distance is
+  the `residual` said beside it. Consecutive arcs of a subpath on one circle are joined, and a whole turn is a
+  circle. A cubic no circle fits is a `curve`, its four control points as they are.
+- A program may flatten every curve before the PDF exists, as NX does: a circle is its chords, and a straight
+  edge has corners along it. Straight segments drawn one after the other in a subpath are read together: three
+  or more whose corners lie on one circle within 0.01 mm, the middle of each chord within that and 1% of the
+  radius (so a polygon is none), turning 5° or more, are an arc, a whole turn a circle, and the `residual` is
+  the corners'. Where an arc goes on from a line, the fragment at the joint is the line's if it lies nearer the
+  line than the circle: on a page that rounds its numbers, an arc's end is good to a fragment. An ellipse or a
+  spline leaves a circle little by little, at no joint: it is followed to 0.02 mm, and what lies farther from
+  its circle than an arc's corners may is a piece of one and stays its fragments, each a line; so do two that go
+  on from one another with no corner, bending one way (an arc that goes on into a tighter or a wider one is not
+  told from them). Fragments on one line (none farther from it than 0.01 mm, nor
+  they to one side of it by more than 0.002 mm on average, as a curve's chords are) are that line, once, and so
+  are ones of paths of their own that touch end to end with nothing else ending there: `lines` counts edges,
+  not corners.
+- Every line, circle, arc and curve says its stroke `width` and whether it is `dashed`: a drawing's line weight
+  is what tells a visible edge from a hidden or a thin line, and `weights` counts each in use.
+- A program may draw a dashed line as its dashes, each a path of its own (a dash, several end to end) with no
+  dash pattern left in the PDF: `@eng_drawing`'s hidden lines are. Three or more dashes of one width, drawn one
+  after the other along one line, each gap at most 3 mm and twice the longer dash beside it, neither dash beside
+  it longer than nine gaps (an edge that goes on from a dashed line is none of its dashes), with nothing else
+  ending where a gap begins or ends, are one line again, `dashed` and saying the `dashes` it was joined from; so
+  `lines` and `weights` count lines, not dashes. Dashed lines lying over each other stay each its own, and
+  dashes that do not pass stay as they are: a dashed curve drawn as a polyline is not joined.
+- Characters are joined into a text while each starts where the one before ended, on one baseline, at one
+  height, at any angle; a gap wider than a fifth of the height is a space.
+- A text that reads as a value (`349.3 ±1.5`, `Ø40 H7`, `4x M8`, `45°`) is a `dim`; two numbers about an x (a
+  chamfer's `2x45°`, a size's `10 x 20`) and a date are none. It names the two points it
+  measures `between`, and their `measured` distance on the page, only where two arrowheads on
+  one line, pointing opposite ways, bracket the text's middle and no other such line is as near: the shortest
+  such span, so a chain's values each get their own. Its `value` over `measured` is the scale, which the reader
+  works out. A number with no arrowheads about it is still listed, `between` null: a number alone is no proof
+  of a dimension. An arrowhead is a filled triangle, or its two sides as strokes of one width from one point
+  with a tip of 5° or more (NX fills its arrowheads with strokes, and no fill is in the PDF): two long sides of
+  one length, 0.5 to 12 mm, at a tip no wider than 45°. The smaller filled triangle that marks a point is none.
+- Two arrowheads that point apart, with no other between them and one stroked line running from one to the
+  other, are a dimension by the vectors alone. Where no value names them they are a `dim` with `between` and
+  `measured` said and `text`, `value`, `kind` and `at` null: on a page with no text layer every dimension drawn so is
+  still listed with what it measures on the page, and only its value is left to OCR. Arrowheads that point at
+  each other from outside, or whose line is broken for the value, are not: without a value they prove nothing.
+- `warnings` say what the page does not hold: no text layer (its filled paths may be its text as outlines, as
+  `@eng_drawing`'s own are, and its values need OCR, which cad does not do; it says how many dimensions `dims`
+  still holds, or that no two arrowheads measure one), pictures and no vectors (a scan, of which a text layer is still read), a page that draws nothing,
+  characters whose font names no Unicode for them, or text set top to bottom, which is not read.
+
+Lengths are millimetres on the page, origin at its bottom left corner as it is shown, y up. `--region` keeps
+what lies wholly inside it: a text by where it starts, an arc by its whole circle, a dimension with no value by
+both its points; `fills` and `images` count the whole page. No view is found, no
+part rebuilt and nothing recognised from outlines or pixels. It runs in the command's own process where that
+holds pdfminer.six, else in the environment of `cad[pdfminer]` at the installation's release, made once
+(`pdfminer.six`, with `cryptography` and `charset-normalizer`, about 13 MB), and the answer of that run is made
+`cad.pdfminer.Read` again (`cli/integrations.py`): so an operation's result holds plain data, a path, or tuples
+of them.
 
 **A G-code's thumbnails.** OrcaSlicer's app draws the pictures a printer's screen shows in its file list from
 its 3D view; its command line has none, so a G-code it writes names them (`; thumbnails = 96x96/PNG,
