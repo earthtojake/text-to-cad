@@ -1,6 +1,6 @@
 ---
 name: cad
-description: Designs and edits 3D CAD - parametric parts, assemblies, mechanisms and 2D cut profiles, written as build123d Python and shown live in the text-to-cad viewer. Use for any request to model, change, measure, inspect, animate, export or convert a part or a CAD file (STEP, STL, 3MF, GLB, DXF, xbf), for references and Quick Edit prompts copied from the viewer, and to check whether a part can be machined, cut and bent, molded or printed. Not for robot descriptions, which the robot-simulation skill writes.
+description: Designs and edits 3D CAD - parametric parts, assemblies, mechanisms and 2D cut profiles, written as build123d Python and shown live in the text-to-cad viewer. Use for any request to model, change, measure, inspect, animate, export or convert a part or a CAD file (STEP, STL, 3MF, GLB, DXF, xbf), for references and Quick Edit prompts copied from the viewer, and to check whether a part can be machined, cut and bent, molded or printed. A lattice, gyroid infill or organic, blended shape is the implicits skill's, but on Windows, which has no implicits, it is made here, and so is any part the person needs as a STEP file or an exact solid. Not for robot descriptions, which the robot-simulation skill writes.
 license: MIT
 metadata:
   repository: earthtojake/text-to-cad
@@ -32,6 +32,21 @@ Files are exports, written when asked.
 | Open an existing CAD file | Show it | [Show the model](#show-the-model) |
 
 Whether a part holds under load is the fea skill's; a robot description, the robot-simulation skill's.
+
+On Windows, whether the platform or the person says so, there is no implicit model: make every part in
+build123d, a lattice or an organic shape too, and say an implicit model needs macOS or Linux. A gyroid or other
+curved lattice has no exact solid there: never mesh a field and sew its triangles into one, which runs for many
+minutes and often fails. Model the skin and walls and leave gyroid infill to the slicer, or build a lattice of
+straight struts from a few simple solids, in the part's own model script: never a separate script that writes a
+mesh, which nothing rebuilds and the model's page cannot show. A part the person needs as a STEP file or an
+exact solid (for a supplier, a machinist or another CAD tool) is build123d everywhere, lattice and curves
+included: make its lattice from slots, holes or straight struts and its curves from lofts, sweeps and fillets,
+because an implicit model's STEP is only a faceted mesh. Elsewhere, make a lattice, gyroid infill or organic,
+blended shape as an implicit model (a `.gsl`, the implicits skill's: load it), and keep precise mechanical
+features, mating faces, toleranced dimensions, drawings, assemblies, a texture on a face and a pattern of holes
+or cut-outs through a plate or sheet in build123d. One design may mix them, the exact part in build123d and its
+lattice or organic region a `.gsl` of its own, but an implicit is a mesh (no STEP, no drawing, no place in an
+assembly), so a large assembly stays build123d.
 
 ## Setup
 

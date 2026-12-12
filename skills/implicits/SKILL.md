@@ -1,6 +1,6 @@
 ---
 name: implicits
-description: Designs implicit models - shapes defined by a signed-distance field - and shows them live in the text-to-cad viewer, with sliders for their parameters. Use only when the person explicitly asks for an implicit, signed-distance or SDF model, or to change one they already have. Lattices, gyroids, organic shapes and every other part are the cad skill's unless the person asks for them as implicit models.
+description: Designs implicit models - shapes defined by a signed-distance field - and shows them live in the text-to-cad viewer, with sliders for their parameters. Use when the person asks for an implicit, signed-distance or SDF model, or to change one they already have, and for a lattice, gyroid infill or organic, blended shape. Precise mechanical features, mating faces, dimensions, drawings, assemblies, a texture on a face, holes or cut-outs through a plate and any part the person needs as a STEP file or an exact solid are the cad skill's, and on Windows, which has no implicits, every part is.
 license: MIT
 metadata:
   repository: earthtojake/text-to-cad
@@ -13,9 +13,12 @@ negative inside the part. Here it is one `.gsl` file, which the `gsl` tool reads
 field straight from the file, with a slider for each number the file ranges. The checks mesh it, and a
 mesh is all it exports: no exact faces, no STEP.
 
-Use an implicit model only when the person asked for one (an implicit, signed-distance or SDF model), or
-is changing one they already have. Every other request, a lattice, a gyroid or an organic shape
-included, is the cad skill's build123d work.
+## When to use implicits vs B-rep
+
+- Use **implicits** (`.gsl`) for lattices, gyroids, organic shapes and thickness-driven infill.
+- Use **B-rep** (the cad skill’s build123d solids, exported as STEP) for exact dimensions,
+  tolerances, holes, and flat, mating or machined faces.
+- For a mixed part, keep the body in B-rep and use implicits only for the infill.
 
 ## Start with the task
 
@@ -108,7 +111,9 @@ itself, with no mesh; `cad run gsl eval --help` lists every op and its fields. `
   or a lattice. It is no fault in the model: report it.
 - **A lattice can take minutes to mesh.** `non_manifold` or `open_edges` on one: overlap it with its
   skin and join the two with a round blend (`unionRound`), not a sharp union; then mesh finer
-  (`--depth 10`).
+  (`--depth 10`). Wait for `validate` to finish before you end your turn, and when it fails, tell the
+  person what it found. Stop only a check you started, by its own task or process id, never by name
+  (`pkill`), which stops checks that are not yours.
 
 ## Export a mesh
 
