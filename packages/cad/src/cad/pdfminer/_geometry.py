@@ -365,7 +365,10 @@ def _pieces(points: list[Point]) -> list[tuple[int, int, tuple[Point, float, flo
             place += 1
 
     for one, other in zip(arcs, arcs[1:]):  # where two meet, a fragment the first reached is the nearer circle's
-        while one[1] == other[0] and one[1] - one[0] > ARC_CHORDS and fits(other[0] - 1, other[1]):
+        # Both must still lie along a circle once it has changed hands: a shorter run of an arc's corners is not
+        # always one (too few of them left to turn one way, say).
+        while (one[1] == other[0] and one[1] - one[0] > ARC_CHORDS and fits(one[0], one[1] - 1)
+               and fits(other[0] - 1, other[1])):
             inner = points[one[1] - 1]
             (own, radius), (next_centre, next_radius) = on(one)[:2], on(other)[:2]  # type: ignore[index]
             if abs(math.dist(inner, next_centre) - next_radius) > abs(math.dist(inner, own) - radius):
@@ -655,7 +658,8 @@ def _arrow(path: Path) -> _Arrow | None:
 def _stroked_arrows(lines: list[dict[str, Any]], filled: list[_Arrow]) -> list[_Arrow]:
     """The arrowheads drawn as their two sides and not filled (a program may fill one with strokes): two stroked
     lines of one width and one length from one point, ``ARROW_NARROW`` to ``ARROW_ANGLE`` apart. One that a
-    filled arrowhead already is (a triangle filled and stroked) is not said twice."""
+    filled arrowhead already is (a triangle filled and stroked) is not said twice, nor is one whose sides are
+    drawn more than once."""
     sides: list[tuple[Point, Point, float]] = []  # a tip, the side's other end, its width
     cells: dict[tuple[int, int], list[int]] = {}
     for line in lines:
@@ -674,7 +678,8 @@ def _stroked_arrows(lines: list[dict[str, Any]], filled: list[_Arrow]) -> list[_
             arrow = _head(tip, far, sides[other][1], ARROW_NARROW)
             if arrow is not None and not any(
                     math.dist(arrow.tip, known.tip) <= ON_LINE
-                    and arrow.axis[0] * known.axis[0] + arrow.axis[1] * known.axis[1] > 0.995 for known in filled):
+                    and arrow.axis[0] * known.axis[0] + arrow.axis[1] * known.axis[1] > 0.995
+                    for known in (*filled, *arrows)):
                 arrows.append(arrow)
     return arrows
 
@@ -789,7 +794,9 @@ def _spans(arrows: list[_Arrow], lines: list[dict[str, Any]]) -> list[tuple[Poin
                     continue
                 low, high = sorted((along(start), along(end)))
                 if low <= one.length + ON_LINE and high >= length - other.length - ON_LINE:
-                    spans.append((one.tip, other.tip, length))
+                    if not any(math.dist(one.tip, start) <= ON_LINE and math.dist(other.tip, end) <= ON_LINE
+                               for start, end, _length in spans):  # two heads at one point are one end
+                        spans.append((one.tip, other.tip, length))
                     break
     return spans
 

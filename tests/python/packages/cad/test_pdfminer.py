@@ -360,6 +360,24 @@ class Geometry(ReadTest):
         self.assertIsNone(_geometry.fit_circle([(0.0, 0.0), (1.0, 1.0), (2.0, 2.0), (3.0, 3.0)]))
 
 
+    def test_two_arcs_whose_shared_end_changes_hands_are_read(self) -> None:
+        # Cut from an NX export: once the second arc takes a fragment from the first, what is left of the first
+        # lies along no circle.
+        points = [
+            (497.116806, 689.419500), (497.116806, 689.437139), (497.120333, 689.465361), (497.130917, 689.490056),
+            (497.141500, 689.514750), (497.159139, 689.539444), (497.169722, 689.553556), (497.180306, 689.567667),
+            (497.190889, 689.578250), (497.205000, 689.592361), (497.233222, 689.617056), (497.264972, 689.638222),
+            (497.300250, 689.662917), (497.339056, 689.684083), (497.349639, 689.691139), (497.360222, 689.698194),
+            (497.370806, 689.701722), (497.381389, 689.708778), (497.406083, 689.719361), (497.430778, 689.729944),
+            (497.480167, 689.747583), (497.533083, 689.768750), (497.589528, 689.786389), (497.645972, 689.804028),
+            (497.677722, 689.811083), (497.709472, 689.821667), (497.723583, 689.825194), (497.741222, 689.828722),
+            (497.755333, 689.832250), (497.772972, 689.835778), (497.840000, 689.849889), (497.907028, 689.860472)]
+        pieces = _geometry._pieces(points)
+        self.assertEqual(0, pieces[0][0])
+        self.assertEqual(len(points) - 1, pieces[-1][1])
+        self.assertEqual([piece[1] for piece in pieces[:-1]], [piece[0] for piece in pieces[1:]])
+
+
 class Texts(ReadTest):
     def test_a_string_says_where_it_is_set_its_height_and_its_angle(self) -> None:
         read = self.read(f"{text(50, 60, 'PLATE')} {text(120, 60, '56.57', angle=45)}")
@@ -514,6 +532,12 @@ class StrokedArrowheads(ReadTest):
     def test_an_arrowhead_filled_and_stroked_is_one(self) -> None:
         heads = f"{arrow((20, 50), (-1, 0))} {arrow((80, 50), (1, 0))}".replace("h f", "b")
         read = self.read(f"0.13 w 20 50 m 80 50 l S {heads}")
+        self.assertEqual([([[20.0, 50.0], [80.0, 50.0]], 60.0)],
+                         [(dim["between"], dim["measured"]) for dim in read.dims])
+
+    def test_an_arrowhead_whose_sides_are_drawn_more_than_once_is_one(self) -> None:
+        heads = f"{open_arrow((20, 50), (-1, 0))} {open_arrow((80, 50), (1, 0))}"
+        read = self.read(f"0.13 w 20 50 m 80 50 l S 20 50 m 80 50 l S {heads} {heads} {heads}")
         self.assertEqual([([[20.0, 50.0], [80.0, 50.0]], 60.0)],
                          [(dim["between"], dim["measured"]) for dim in read.dims])
 
