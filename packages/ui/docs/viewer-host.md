@@ -461,7 +461,7 @@ its row names (`picture`, the file as it now is), else its format's tile, so the
 opened.
 `readState().display` and `setDisplaySettings(patch)` use the same sparse display
 schema as snapshots: `mode` selects `solid`, `shaded`, `parts`, `xray`, `hidden-line`,
-or `wireframe` (each a look at its own defaults), `grid` switches the measuring grid,
+`wireframe` or the viewer's own `scribble` (each a look at its own defaults), `grid` switches the measuring grid,
 and appearance, camera, clip and exploded are shared. Patches merge supplied fields;
 a mode has no settings of its own, and a patch naming any is refused. There is no
 Custom state or legacy shape migration. Render is no mode: it is Preview's, which no

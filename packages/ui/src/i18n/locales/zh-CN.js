@@ -657,6 +657,7 @@ export default {
   "mode.xray": "X 光",
   "mode.hidden-line": "消隐线",
   "mode.wireframe": "线框",
+  "mode.scribble": "涂鸦",
 
   "projection.label": "投影",
   "projection.orthographic": "正交",

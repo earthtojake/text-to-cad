@@ -646,8 +646,8 @@ there on a phone too, and not in Preview, while the file loads, after it failed 
 | Drawing (DXF), schematic | no column |
 
 - **Style** opens a menu to its left, the current mode checked, its button the mode's glyph. A 3D file's: Solid (the
-  default: shaded, with CAD edges), Shaded, Parts, X-ray, Hidden line, Wireframe, each where the file can draw it. A
-  STEP assembly has all six, a STEP part all but Parts, and a file without CAD edges (STL, 3MF, GLB, robot) Solid, plus
+  default: shaded, with CAD edges), Shaded, Parts, X-ray, Hidden line, Wireframe, Scribble (the model as an ink
+  sketch), each where the file can draw it. A STEP assembly has all seven, a STEP part all but Parts, and a file without CAD edges (STL, 3MF, GLB, robot) Solid, plus
   Parts where it has several. Render is Preview's, never a Style.
 - **Projection** switches between Orthographic (the default) and Perspective with one press, or the **5** key.
 - **Clip and Explode** open a popover to the left of their button. A second press, Escape, or a press outside closes

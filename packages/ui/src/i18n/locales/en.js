@@ -591,6 +591,7 @@ export default {
   "mode.xray": "X-ray",
   "mode.hidden-line": "Hidden line",
   "mode.wireframe": "Wireframe",
+  "mode.scribble": "Scribble",
 
   // Projection, the display column's toggle.
   "projection.label": "Projection",

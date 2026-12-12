@@ -584,6 +584,7 @@ export default {
   "mode.xray": "X-ışını",
   "mode.hidden-line": "Gizli çizgi",
   "mode.wireframe": "Tel kafes",
+  "mode.scribble": "Karalama",
 
   // Projection, the display column's toggle.
   "projection.label": "İzdüşüm",

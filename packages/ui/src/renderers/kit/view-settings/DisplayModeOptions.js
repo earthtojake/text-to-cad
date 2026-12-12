@@ -1,6 +1,7 @@
 // The display modes' icons, one family: the same sphere, drawn as each mode draws a model — shaded
 // with its edge (Solid), shaded alone (Shaded), in parts of their own colour (Parts), see-through
-// with its hidden lines (X-ray), its visible lines alone (Hidden line), every line (Wireframe). The
+// with its hidden lines (X-ray), its visible lines alone (Hidden line), every line (Wireframe),
+// sketched in ink (Scribble). The
 // Grid switch's icon is the floor grid the Grid draws, a tile of it in perspective.
 const SPHERE = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.7", strokeLinecap: "round", strokeLinejoin: "round" };
 // Solid's shading, a hard-edged unlit side: the outline's right half, back up a terminator that
@@ -49,6 +50,15 @@ export function WireframeModeIcon(props) {
   </svg>;
 }
 
+// The sphere as a pen draws it: an outline that overshoots where it closes, and a few strokes of
+// hatching on its unlit side.
+export function ScribbleModeIcon(props) {
+  return <svg {...SPHERE} {...props}>
+    <path d="M13.6 3.2C8.2 2.3 3.3 6.3 3.1 11.7c-.2 5.2 3.8 9.3 8.8 9.4 5.1.1 9.2-3.9 9.1-9-.1-4.6-3.3-8.4-8.4-9.1-1-.1-2 0-2.9.3" />
+    <path d="M15.4 8.6l-4.3 8.6M18.2 10.4l-3.9 7.9M19.4 14l-1.9 3.6" strokeWidth="1.3" strokeOpacity="0.7" />
+  </svg>;
+}
+
 // A tile of floor grid in perspective: the Grid switch.
 export function GridIcon(props) {
   return <svg {...SPHERE} {...props}>
@@ -63,5 +73,6 @@ export const DISPLAY_MODE_OPTIONS = Object.freeze([
   Object.freeze({ value: "parts", key: "mode.parts", label: "Parts", title: "Each part its own colour, with visible CAD edges", Icon: PartsModeIcon }),
   Object.freeze({ value: "xray", key: "mode.xray", label: "X-ray", title: "Transparent surfaces with visible and hidden CAD edges", Icon: XRayModeIcon }),
   Object.freeze({ value: "hidden-line", key: "mode.hidden-line", label: "Hidden line", title: "Visible contours with obscured edges removed", Icon: HiddenLineModeIcon }),
-  Object.freeze({ value: "wireframe", key: "mode.wireframe", label: "Wireframe", title: "All CAD edges through the model", Icon: WireframeModeIcon })
+  Object.freeze({ value: "wireframe", key: "mode.wireframe", label: "Wireframe", title: "All CAD edges through the model", Icon: WireframeModeIcon }),
+  Object.freeze({ value: "scribble", key: "mode.scribble", label: "Scribble", title: "The model scribbled in ink", Icon: ScribbleModeIcon })
 ]);
