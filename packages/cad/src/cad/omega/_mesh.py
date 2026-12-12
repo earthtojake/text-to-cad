@@ -294,7 +294,7 @@ def _part_box(session, target: Path, defs: str) -> tuple[list[float], list[float
 
 def _field(session, target: Path, defs: str, points: list[list[float]]) -> list[tuple[float, list[float]] | None]:
     """The union of ``target``'s returns at each point: its value and unit gradient, or None where either is not
-    finite."""
+    finite (gsl can answer a gradient whose every component is None)."""
     asked: dict[str, Any] = {"op": "eval", "source": str(target), "points": points}
     if defs:
         asked["defs"] = defs
@@ -302,7 +302,8 @@ def _field(session, target: Path, defs: str, points: list[list[float]]) -> list[
     out: list[tuple[float, list[float]] | None] = []
     for i in range(len(points)):
         found = [(group["values"][0][i], group["gradients"][0][i]) for group in groups
-                 if group["values"][0][i] is not None and group["gradients"][0][i] is not None]
+                 if group["values"][0][i] is not None and group["gradients"][0][i] is not None
+                 and None not in group["gradients"][0][i]]
         if not found:
             out.append(None)
             continue
