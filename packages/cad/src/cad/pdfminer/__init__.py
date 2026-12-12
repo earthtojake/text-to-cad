@@ -5,10 +5,11 @@ and interprets a page: it hands over every painted path and every character. Wha
 this integration adds, is what those say as a drawing:
 
 - ``read(path, page=...)`` reads one page: ``cad pdfminer read``. Its **lines**, its **circles** and **arcs**,
-  fitted back from the Beziers a PDF draws them as, each with the fit's residual; the **curves** no circle fits,
+  fitted back from the Beziers a PDF draws them as, or from the chords a program that flattens its curves
+  draws, each with the fit's residual; the **curves** no circle fits,
   as their control points; each with its stroke width, since a drawing's line weight says what a line is
   (visible, hidden, thin), and the **weights** in use counted; a dashed line drawn as its dashes, each a path
-  of its own, is one line again. Its **texts**, from the text layer, each where it
+  of its own, is one line again, and so is an edge drawn in pieces. Its **texts**, from the text layer, each where it
   is set, at any angle. Its **dims**: the texts that read as a value, each with the two points it measures
   between where two arrowheads bracket it, and the dimension lines no value names, each with what it measures
   and its value null. And **warnings** naming what the page does not hold: no text layer
@@ -37,9 +38,10 @@ class Read:
 
     - ``lines``: ``start``, ``end``, ``width`` (the stroke's), ``dashed``: the PDF strokes it with a dash
       pattern, or it was joined from the ``dashes`` it says, three or more of one width drawn one after the
-      other along one line, with short gaps and nothing else ending at them.
-    - ``circles``: ``center``, ``diameter``, ``residual`` (the farthest a point of its Beziers lies from the
-      fitted circle), ``width``, ``dashed``.
+      other along one line, with short gaps and nothing else ending at them. Fragments that touch end to end
+      on one line are one line; the chords of a curve no circle fits are each a line.
+    - ``circles``: ``center``, ``diameter``, ``residual`` (the farthest a point of its Beziers, or a corner of
+      the polyline it is drawn as, lies from the fitted circle), ``width``, ``dashed``.
     - ``arcs``: ``center``, ``radius``, ``start_angle`` and ``end_angle`` (counter-clockwise from start to end),
       ``residual``, ``width``, ``dashed``.
     - ``curves``: ``points``, a cubic Bezier's four control points no circle fits, ``width``, ``dashed``.
@@ -53,7 +55,8 @@ class Read:
     - ``weights``: each stroke ``width`` in use and the ``count`` of what is drawn in it, most first.
     - ``fills``: how many closed shapes are filled; ``images``: how many pictures the page places. Both count
       the whole page, whatever the region.
-    - ``warnings``: what the page does not hold, in words.
+    - ``warnings``: what the page does not hold, in words: on a page with no text layer, how many dimensions
+      two arrowheads measure, or that none is.
     """
 
     path: Path
@@ -103,7 +106,8 @@ def _region(region: str) -> tuple[float, float, float, float] | None:
 def read(path: Path, *, page: int = 1, region: str = "") -> Read:
     """Read one page of a drawing's PDF: its geometry from the vectors, its values from the text layer.
 
-    A circle is fitted back from the Beziers the PDF draws it as, and says the fit's residual. Each line, circle
+    A circle is fitted back from the Beziers or the chords the PDF draws it as, and says the fit's residual. An
+    edge drawn in pieces is one line. Each line, circle
     and arc says its stroke width, which tells a visible edge from a hidden or a thin line. A text that reads as
     a value is a dimension, with the two points it measures between where two arrowheads bracket it; a dimension
     line no value names is one with its value null. A line drawn as its dashes is one dashed line. Lengths are
@@ -132,7 +136,8 @@ def read(path: Path, *, page: int = 1, region: str = "") -> Read:
                     if said["fills"] else "")
         measured = len(said["dims"])
         spans = (f"; dims holds the {measured} that two arrowheads measure, {'each ' if measured > 1 else ''}with "
-                 "no value" if measured else "")
+                 "no value" if measured else
+                 "; no dimension is measured: no two arrowheads point apart at the ends of one stroked line")
         warnings.append(f"this page has no text layer{outlines}{spans}")
     if not held.paths and held.images:
         read = "only its text layer is read" if held.chars else "nothing of it is read"

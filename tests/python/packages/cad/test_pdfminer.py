@@ -91,6 +91,27 @@ def dashes(start: tuple[float, float], towards: tuple[float, float], count: int,
     return " ".join(drawn)
 
 
+def around(x: float, y: float, r: float, start: float, end: float, chords: int) -> list[tuple[float, float]]:
+    """The corners of an arc drawn as ``chords`` straight segments, from ``start`` to ``end`` degrees."""
+    return [(x + r * math.cos(math.radians(start + (end - start) * step / chords)),
+             y + r * math.sin(math.radians(start + (end - start) * step / chords))) for step in range(chords + 1)]
+
+
+def polyline(points: list[tuple[float, float]], *, close: bool = False) -> str:
+    """One stroked subpath through ``points``, as a program that flattens its curves draws them."""
+    drawn = " ".join(f"{x:.5f} {y:.5f} {'l' if index else 'm'}" for index, (x, y) in enumerate(points))
+    return f"{drawn} {'s' if close else 'S'}"
+
+
+def open_arrow(tip: tuple[float, float], towards: tuple[float, float], *, side: float = 3.55,
+               angle: float = 20.0) -> str:
+    """An arrowhead as its two sides, each a stroke of its own from the tip, and no fill."""
+    back = math.atan2(-towards[1], -towards[0])
+    return " ".join(f"{tip[0]} {tip[1]} m {tip[0] + side * math.cos(back + turn):.5f} "
+                    f"{tip[1] + side * math.sin(back + turn):.5f} l S"
+                    for turn in (math.radians(angle / 2), -math.radians(angle / 2)))
+
+
 def dimension(start: tuple[float, float], end: tuple[float, float]) -> str:
     """A dimension line from ``start`` to ``end`` with an arrowhead at each end, pointing outward."""
     length = math.dist(start, end)
@@ -180,9 +201,11 @@ class Geometry(ReadTest):
     def test_an_edge_that_goes_on_from_a_dashed_line_is_none_of_its_dashes(self) -> None:
         # A hidden edge of eight dashes that runs into a visible edge of its width, on its line: touching its
         # last dash, and a gap away.
-        for said, edge_from, dashed_to, count in (("touching", 16.1, 15.3, 7), ("a gap away", 16.4, 16.1, 8)):
+        # The dash it touches is the edge's own start: touching fragments on one line are one line.
+        for said, edge_from, dashed_to, count in (("touching", 15.6, 15.3, 7), ("a gap away", 16.4, 16.1, 8)):
             with self.subTest(said=said):
-                lines = self.read(f"0.25 w {dashes((10, 10), (1, 0), 8)} {edge_from} 10 m 40 10 l S").lines
+                edge = 16.1 if said == "touching" else edge_from
+                lines = self.read(f"0.25 w {dashes((10, 10), (1, 0), 8)} {edge} 10 m 40 10 l S").lines
                 self.assertEqual(([10.0, 10.0], [dashed_to, 10.0], True, count),
                                  (lines[0]["start"], lines[0]["end"], lines[0]["dashed"], lines[0]["dashes"]))
                 self.assertEqual(([edge_from, 10.0], [40.0, 10.0], False),
@@ -196,7 +219,6 @@ class Geometry(ReadTest):
     def test_fragments_on_one_line_that_are_no_dashes_stay_as_they_are(self) -> None:
         for said, content, count in (
                 ("two fragments are no run", dashes((20, 20), (1, 0), 2), 2),
-                ("an edge drawn in pieces, end to end", dashes((20, 20), (1, 0), 1, pieces=5), 5),
                 ("dashes not drawn one after the other",
                  " ".join(dashes((20 + 0.8 * place, 20), (1, 0), 1) for place in (0, 2, 1, 3)), 4),
                 ("a gap far longer than its dashes", dashes((20, 20), (1, 0), 4, dash=0.5, gap=2.0), 4),
@@ -210,6 +232,78 @@ class Geometry(ReadTest):
             with self.subTest(said=said):
                 lines = self.read(content).lines
                 self.assertEqual((count, []), (len(lines), [line for line in lines if line["dashed"]]))
+
+    def test_an_edge_drawn_in_pieces_is_one_line(self) -> None:
+        many = [(10 + 0.127 * step, 10 + 0.05 * step) for step in range(803)]
+        for said, content, start, end in (
+                ("a path of 802 fragments", polyline(many), [10.0, 10.0], [111.854, 50.1]),
+                ("five paths end to end", dashes((20, 20), (1, 0), 1, pieces=5), [20.0, 20.0], [20.5, 20.0]),
+                ("a closed path that starts in the middle of a side", polyline([(30, 10), (50, 10), (50, 30), (10, 30),
+                                                                              (10, 10)], close=True), None, None)):
+            with self.subTest(said=said):
+                lines = self.read(f"0.25 w {content}").lines
+                if start is None:
+                    self.assertEqual([([50.0, 10.0], [50.0, 30.0]), ([50.0, 30.0], [10.0, 30.0]),
+                                      ([10.0, 30.0], [10.0, 10.0]), ([10.0, 10.0], [50.0, 10.0])],
+                                     [(line["start"], line["end"]) for line in lines])
+                else:
+                    [line] = lines
+                    self.assertEqual((start, end, 0.25, False),
+                                     (line["start"], line["end"], line["width"], line["dashed"]))
+        # A wall that ends on an edge's corner keeps the two edges apart: what the comb's teeth say, drawn as
+        # paths of their own.
+        lines = self.read("20 20 m 30 20 l S 30 20 m 40 20 l S 30 20 m 30 30 l S").lines
+        self.assertEqual(3, len(lines))
+
+    def test_a_circle_drawn_as_a_polyline_is_a_circle_again(self) -> None:
+        read = self.read(f"0.25 w {polyline(around(100, 150, 3.3, 0, 360, 48)[:-1], close=True)}")
+        self.assertEqual(((), ()), (read.lines, read.arcs))
+        [found] = read.circles
+        self.assertEqual(([100.0, 150.0], 6.6, 0.25), (found["center"], found["diameter"], found["width"]))
+        self.assertLess(found["residual"], 0.001)
+        # A hexagon's corners lie on a circle too, and its sides are no chords of one.
+        read = self.read(polyline(around(100, 150, 5, 0, 360, 6)[:-1], close=True))
+        self.assertEqual((6, ()), (len(read.lines), read.circles))
+
+    def test_a_slot_drawn_as_a_polyline_is_two_lines_and_two_arcs(self) -> None:
+        # Drawn as NX draws it: straight runs with corners of their own, arcs as chords, one closed path that
+        # starts in the middle of a side.
+        def run(start: tuple[float, float], end: tuple[float, float], pieces: int) -> list[tuple[float, float]]:
+            return [(start[0] + (end[0] - start[0]) * step / pieces, start[1] + (end[1] - start[1]) * step / pieces)
+                    for step in range(pieces)]
+
+        for chords in (32, 124):
+            with self.subTest(chords=chords):
+                corners = (run((30, 15), (40, 15), 40) + around(40, 20, 5, -90, 90, chords)[:-1]
+                           + run((40, 25), (20, 25), 80) + around(20, 20, 5, 90, 270, chords)[:-1]
+                           + run((20, 15), (30, 15), 40))
+                read = self.read(polyline(corners, close=True))
+                self.assertEqual([([40.0, 25.0], [20.0, 25.0]), ([20.0, 15.0], [40.0, 15.0])],
+                                 [(line["start"], line["end"]) for line in read.lines])
+                self.assertEqual([([40.0, 20.0], 5.0, 270.0, 90.0), ([20.0, 20.0], 5.0, 90.0, 270.0)],
+                                 [(arc["center"], arc["radius"], arc["start_angle"], arc["end_angle"])
+                                  for arc in read.arcs])
+                self.assertEqual((), read.circles)
+
+    def test_a_curve_drawn_as_a_polyline_that_no_one_circle_fits_stays_its_fragments(self) -> None:
+        ellipse = [(100 + 10 * math.cos(math.radians(step)), 150 + 5.77 * math.sin(math.radians(step)))
+                   for step in range(360)]
+        # A quarter of one, as an isometric view's hole is drawn: a circle fits its flat end, and it goes on.
+        quarter = ellipse[:91]
+        # An arc that goes on into a tighter one is not told from an ellipse's pieces.
+        tighter = around(50, 50, 10, 180, 90, 40) + around(50, 55, 5, 90, 0, 20)[1:]
+        # Two that bend opposite ways, and two that meet at a corner, are each an arc.
+        ogee = around(50, 50, 10, 180, 90, 40) + around(50, 70, 10, 270, 360, 40)[1:]
+        lens = around(50, 50, 10, 60, 120, 40) + around(50, 50 + 10 * math.sqrt(3), 10, 240, 300, 40)[1:]
+        for said, content, lines, radii in (("an ellipse", polyline(ellipse, close=True), 360, []),
+                                            ("a quarter of one", polyline(quarter), 90, []),
+                                            ("an arc into a tighter one", polyline(tighter), 60, []),
+                                            ("an ogee", polyline(ogee), 0, [10.0, 10.0]),
+                                            ("a lens", polyline(lens), 0, [10.0, 10.0])):
+            with self.subTest(said=said):
+                read = self.read(content)
+                self.assertEqual((lines, radii, ()),
+                                 (len(read.lines), [arc["radius"] for arc in read.arcs], read.circles))
 
     def test_a_bezier_along_its_chord_is_a_line(self) -> None:
         [line] = self.read("10 10 m 20 10 30 10 40 10 c S").lines
@@ -285,7 +379,8 @@ class Texts(ReadTest):
         read = self.read("20 20 m 30 20 l 25 30 l h f 40 40 m 80 40 l S")
         self.assertEqual(((), (), 1), (read.texts, read.dims, read.fills))
         self.assertEqual(("this page has no text layer: its 1 filled paths may be its text as outlines, and its "
-                          "dimensions need OCR",), read.warnings)
+                          "dimensions need OCR; no dimension is measured: no two arrowheads point apart at the ends "
+                          "of one stroked line",), read.warnings)
         self.assertEqual(["warning: " + read.warnings[0]], read.warning_lines())
 
     def test_a_scan_says_it_is_one(self) -> None:
@@ -384,6 +479,43 @@ class Dimensions(ReadTest):
         blunt = "50 40 m 53 42 l 53 38 l h f 150 40 m 147 42 l 147 38 l h f"
         [dim] = self.read(f"{blunt} {text(95, 41.5, '100')}").dims
         self.assertIsNone(dim["between"])
+
+
+class StrokedArrowheads(ReadTest):
+    def test_arrowheads_drawn_as_their_two_sides_measure_a_dimension(self) -> None:
+        # NX fills no arrowhead: its two sides are strokes, and so is what fills it.
+        fill = " ".join(f"{20 + 0.5 * step} 50 m {20 + 0.5 * step} {50 + 0.08 * step} l S" for step in range(1, 6))
+        content = (f"0.13 w 20 50 m 80 50 l S {open_arrow((20, 50), (-1, 0))} {open_arrow((80, 50), (1, 0))} {fill} "
+                   "0.25 w 10 10 m 200 10 l S")
+        read = self.read(content)
+        self.assertEqual([{"text": None, "value": None, "kind": None, "at": None,
+                           "between": [[20.0, 50.0], [80.0, 50.0]], "measured": 60.0}], list(read.dims))
+        self.assertEqual(("this page has no text layer; dims holds the 1 that two arrowheads measure, with no "
+                          "value",), read.warnings)
+        # With a text layer, the value between them names them.
+        [dim] = self.read(f"{content} {text(46, 51, '120')}").dims
+        self.assertEqual((120.0, [[20.0, 50.0], [80.0, 50.0]], 60.0), (dim["value"], dim["between"], dim["measured"]))
+
+    def test_two_strokes_from_one_point_that_are_no_arrowhead_measure_nothing(self) -> None:
+        line = "0.13 w 20 50 m 80 50 l S"
+        for said, one, other in (
+                ("a corner wider than an arrowhead's tip", open_arrow((20, 50), (-1, 0), angle=60),
+                 open_arrow((80, 50), (1, 0), angle=60)),
+                ("sides shorter than an arrowhead's", open_arrow((20, 50), (-1, 0), side=0.3),
+                 open_arrow((80, 50), (1, 0), side=0.3)),
+                ("sides of two lengths", "20 50 m 23.5 50.6 l S 20 50 m 22 49.65 l S", open_arrow((80, 50), (1, 0))),
+                ("heads that point at each other", open_arrow((20, 50), (1, 0)), open_arrow((80, 50), (-1, 0)))):
+            with self.subTest(said=said):
+                read = self.read(f"{line} {one} {other}")
+                self.assertEqual((), read.dims)
+                self.assertEqual(("this page has no text layer; no dimension is measured: no two arrowheads point "
+                                  "apart at the ends of one stroked line",), read.warnings)
+
+    def test_an_arrowhead_filled_and_stroked_is_one(self) -> None:
+        heads = f"{arrow((20, 50), (-1, 0))} {arrow((80, 50), (1, 0))}".replace("h f", "b")
+        read = self.read(f"0.13 w 20 50 m 80 50 l S {heads}")
+        self.assertEqual([([[20.0, 50.0], [80.0, 50.0]], 60.0)],
+                         [(dim["between"], dim["measured"]) for dim in read.dims])
 
 
 class Refusals(ReadTest):

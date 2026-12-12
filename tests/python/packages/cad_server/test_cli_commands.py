@@ -410,7 +410,8 @@ class PdfminerRead(unittest.TestCase):
     def test_the_command_reads_a_page_and_its_json_is_the_whole_reading(self) -> None:
         self.assertEqual(("pdfminer read", ["sheet.pdf"]), cli.resolve(["pdfminer", "read", "sheet.pdf"]))
         code, said, err = _run(["pdfminer", "read", str(self.sheet)])
-        self.assertEqual((0, "warning: this page has no text layer\n"), (code, err))
+        self.assertEqual((0, "warning: this page has no text layer; no dimension is measured: no two arrowheads point "
+                         "apart at the ends of one stroked line\n"), (code, err))
         self.assertEqual([f"{self.sheet.resolve()}: page 1 of 1, 35.2778 x 35.2778 mm",
                           "  lines 1 · circles 0 · arcs 0 · curves 0 · fills 0 · images 0",
                           "  texts 0 · dims 0 (0 between two arrowheads)", "  weights 0.3528 mm x1",
@@ -422,7 +423,8 @@ class PdfminerRead(unittest.TestCase):
                           "dims", "weights", "fills", "images", "warnings"], list(answer))
         self.assertEqual([{"start": [3.5278, 17.6389], "end": [31.75, 17.6389], "width": 0.3528, "dashed": False}],
                          answer["lines"])
-        self.assertEqual(["this page has no text layer"], answer["warnings"])
+        self.assertEqual(["this page has no text layer; no dimension is measured: no two arrowheads point apart at "
+                          "the ends of one stroked line"], answer["warnings"])
 
     def test_its_refusals_are_the_command_lines_mistake(self) -> None:
         for argv, said in (
@@ -456,7 +458,8 @@ class PdfminerRead(unittest.TestCase):
         self.assertEqual((0, here), (code, elsewhere))
         self.assertEqual([("/env/pdfminer/python", "pdfminer", "read", [str(self.sheet.resolve())], {"page": 1})], calls[:1])
         self.assertIn("  lines 1 · circles 0 · arcs 0 · curves 0 · fills 0 · images 0\n", human)
-        self.assertEqual("warning: this page has no text layer\n", warned)
+        self.assertEqual("warning: this page has no text layer; no dimension is measured: no two arrowheads point "
+                         "apart at the ends of one stroked line\n", warned)
 
 
 # What `cad orcaslicer ...` runs, in a process of its own: the preset folders are the test's alone (the app's own
