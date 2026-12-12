@@ -469,7 +469,8 @@ src/cad/
                          #   the manufacturing checks of exact geometry (_dfm_brep, the core; _dfm_cnc,
                          #   _dfm_sheet with unfold, _dfm_molding, _dfm_printing; _dfm_dxf, a cut file;
                          #   _dfm_check, the entry), the interference check's measuring
-                         #   (_interference), named material looks (materials: solder mask, ENIG,
+                         #   (_interference), the surface continuity check's (continuity:
+                         #   _continuity), named material looks (materials: solder mask, ENIG,
                          #   anodized, ..., each a native bd_materials FinishedMaterial), and the
                          #   producers it registers (_producers)
   engine/                # the engine's library half: models and the worker every build runs
@@ -493,8 +494,9 @@ src/cad/
   eng_drawing.py         # @eng_drawing: Sheets and Views over a part, one PDF (open: a future
                          #   pdf document type)
   _internal/             # DocumentType (document_type), a B-rep type's interference check: its
-                         #   options and its result (interference), a 3D type's manufacturing check: its
-                         #   signature and options, its integration's measuring imported when it
+                         #   options and its result (interference), the surface continuity check's
+                         #   options, findings and result (continuity), a 3D type's manufacturing
+                         #   check: its signature and options, its integration's measuring imported when it
                          #   runs (manufacturing), each process's options, rules and findings
                          #   (dfm/, its README the mechanism), the numpy geometry the checks measure
                          #   with (meshops_printing, a mesh's, shared by both integrations;
@@ -645,6 +647,65 @@ goes on from what it measured -- and `ok` only with every pair answered and none
 sharing. A shared volume of `min_volume` or less (0.001 mm3 by default) is none. `measurements` holds the poses, the pairs counted and how each was answered (`pairs`: `apart`,
 `kept`, `measured`), every row of `overlaps`, `fits` and `unmeasured` (each `between` its two parts, with every pose it holds at), and the measurements that took
 longest (`slowest`).
+
+## Surface continuity
+
+`cad.build123d.continuity(shape)` says how smoothly each pair of faces meets along the edge they share: **G0**
+(they touch, at a kink), **G1** (one tangent plane: no kink, but a jump in curvature, as a fillet meets a flat)
+or **G2** (curvature continuous too, as a class-A blend is). It is no manufacturing process, and is called as a
+live shape's `dfm` is: the same `CheckResult`, the same three states, findings at refs (`plate/edge 17`, its two
+faces after it in `refs`) and a report of plain data in `measurements`.
+
+```python
+from cad.build123d import continuity
+
+found = continuity(shell, require="G2")        # every blend must be curvature continuous
+for finding in found.findings:                 # `continuity.below_required`: the kink (deg) or jump (ratio) in .value
+    print(finding.human_line())
+edges = found.measurements["edges"]            # items, the most suspect first; count; by_class {"G0": 12, ...}
+```
+
+**How it measures.** Each edge two faces share is sampled at `samples` points (16) along its length, never at
+its ends; at each, each face's surface is read where the edge's curve on it lies (`BRepLProp_SLProps`, to the
+second derivatives): the gap between the two faces' points (`gap_mm`, G0 within `position_tolerance`, 0.01 mm),
+the angle between their outward normals (`kink_deg`, G1 within `angle_tolerance`, 0.5 deg), and each face's
+normal curvature across the edge, signed against its outward normal (`curvature_per_mm`; G2 where they differ
+by `curvature_tolerance`, 0.05, of the larger or less -- and of no less than one over the part's size, so two
+nearly flat faces are not judged by a ratio of noise: `curvature_jump_ratio`). The edge is the class of its
+worst sample, with its worst kink, gap and jump, and where (`xyz`). The continuity the kernel keeps on the edge
+(`BRep_Tool.Continuity`) is said beside it, `declared`, never instead: a Bezier eased into a line measures G2
+where the kernel keeps G1. A seam (one face met twice) and a free edge (an open shell's border) are counted,
+`seams` and `free`, and not judged; a surface with no solid is checked as well as a solid.
+
+**What it judges.** Not every edge should be smooth: a box's are creases on purpose. An edge whose faces meet at
+a kink of `smooth_below` degrees or less (10, cad's own) looks smooth in a shaded view (`smooth_looking`), and
+only those are judged:
+
+| code | severity | when |
+| --- | --- | --- |
+| `continuity.hidden_kink` | warning | a smooth-looking edge kinks over `angle_tolerance`: a blend that is G0 alone, where a highlight breaks (a ruled loft's sections, a profile's corner off tangent) |
+| `continuity.below_required` | error | with `require` (`"G1"` or `"G2"`), a smooth-looking edge below it: a circular fillet where blends must be G2. It takes `hidden_kink`'s place |
+| `continuity.open` | error | the faces drift apart along their edge by over `position_tolerance`: not even G0 |
+| `continuity_unmeasured` | error | edges the kernel gave no normal at, at any sample: the check is `not_checked` (its `reason`), never a pass |
+
+Each is a verdict as data (`value`, `limit`, `unit`, `op` `max`, `source` `cad`); at most eight of one code are
+findings, and one more counts the rest. `strict=True` fails on a warning. The result is `ok` (every shared edge
+measured, no error), `failed` or `not_checked`, and its line leads with the state: `OK plate: 1 warning(s);
+continuity of 3 edge(s) shared by two faces: 3 G0; 1 look smooth, worst hidden kink 5.725 deg`.
+
+**The report** is `measurements`: `edges` (`items`, the most suspect first and capped at 300, each with
+`location`, `faces`, `class`, `declared`, `smooth_looking`, `kink_deg`, `gap_mm`, `curvature_per_mm`,
+`curvature_jump_per_mm`, `curvature_jump_ratio` -- the last three `not_applicable` on an edge that already kinks
+-- `length_mm`, `samples` and `xyz`; `count`, `by_class`, `smooth_looking`, `worst_hidden_kink_deg`,
+`worst_curvature_jump_ratio`, `seams`, `free`), `unmeasured`, `document`, `bodies` and `tolerances`, what it
+judged by. `along=True` lists every edge, each with `along`, a row a sample (`xyz`, both outward `normals`,
+`kink_deg`, both `curvature_per_mm`, `gap_mm`, `class`): what a viewer would draw edges by class, a curvature
+comb or where zebra stripes break from. Nothing draws it yet.
+
+**What it does not do.** It reads a live build123d shape, in the caller's process: no `cad <type> continuity`
+command and no engine check of a STEP or a model's document yet (read one with `cad.step.read` and pass its
+shape). It samples an edge, so a kink narrower than its samples' spacing can be missed (raise `samples`); it
+judges edges, never a face's own inside (a wavy B-spline is one face); and G3 and beyond are not measured.
 
 ## Manufacturing checks
 
