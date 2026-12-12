@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from cad import model
-from cad.ap242 import configuration_sequence, gear_pair, mechanism_state
-from cad.gltf import animation
+from cad import xbf
+from cad.build123d import configuration_sequence, gear_pair, mechanism_state
+from cad.build123d import animation
 
 import math
 from collections.abc import Sequence
@@ -1110,9 +1110,9 @@ def _mate(fixed: bd.Shape, moving: bd.Shape, label: str, origin: Vector3, direct
         bd.RevoluteJoint(label, fixed, axis=axis, angular_range=limits)
     bd.RigidJoint(label, moving, fixed.location * fixed.joints[label].relative_axis.location)
     if linear:
-        fixed.joints[label].connect_to(moving.joints[label], position=0.0)
+        fixed.joints[label].attach(moving.joints[label], position=0.0)
     else:
-        fixed.joints[label].connect_to(moving.joints[label], angle=0.0)
+        fixed.joints[label].attach(moving.joints[label], angle=0.0)
 
 
 def _connect(groups: dict[str, bd.Shape]) -> None:
@@ -1370,7 +1370,7 @@ _POSES = {
 }
 
 
-@model
+@xbf
 def mars_rover_concept():
     # Top-level children, in order (the joints address them by label):
     #  1 terrain            2 chassis_frame     3 body_core        4 body_shell

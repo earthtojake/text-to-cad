@@ -22,7 +22,7 @@ the as-built configuration of the document's mechanism.
 """
 
 from __future__ import annotations
-from cad import model
+from cad import xbf
 
 from dataclasses import dataclass
 from math import cos, pi, sin, sqrt
@@ -1523,7 +1523,7 @@ def _palm_module(side: str, sign: float, wrist: Point) -> tuple[bd.Compound, Poi
     ), palm_center
 
 
-@model
+@xbf
 def sculpted_humanoid():
     """Return the complete labeled humanoid assembly in its athletic pose."""
 
@@ -2419,7 +2419,7 @@ def sculpted_humanoid():
             tuple(fixed_joint_location.orientation),
         )
         bd.RigidJoint(spec.name, moving_part, follower_location)
-        fixed_part.joints[spec.name].connect_to(moving_part.joints[spec.name], angle=0.0)
+        fixed_part.joints[spec.name].attach(moving_part.joints[spec.name], angle=0.0)
 
     root = bd.Compound(children=list(parts.values()), label="sculpted_humanoid_28_body_dof_plus_dexterous_hands")
     root.dof_summary = {

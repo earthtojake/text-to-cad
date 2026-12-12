@@ -1,0 +1,4 @@
+<?xml version="1.0"?>
+<!-- A ZERO WIDTH NO-BREAK SPACE (U+FEFF) between two digits: no white space to Python, so one word that is no number,
+     where JavaScript's split() made two. -->
+<robot name="refuse_feff"><link name="a"><visual><origin xyz="1&#xfeff;2 0"/><geometry><sphere radius="1"/></geometry></visual></link></robot>

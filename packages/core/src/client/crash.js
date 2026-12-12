@@ -1,5 +1,5 @@
 /**
- * A page's crash, as cadgen's telemetry takes one (`cad_server/analytics.py`: `signature`, and the server
+ * A page's crash, as cadgen's telemetry takes one (`cad/_telemetry/recorder.py`: `signature`, and the server
  * checks it again): the error's type, whether the page went on, and its innermost frames, oldest first --
  * each a script file of the page's, a function, a line and a column. Never the error's message, a value,
  * or a URL: a frame names its script by the file's own name (`fileOf`), and anything else as `<?>`.
@@ -114,5 +114,22 @@ export function createCrashReporter(send, { fileOf = scriptFileOf, limit = MAX_R
     } catch {
       // A crash report never makes another.
     }
+  };
+}
+
+/**
+ * The page's crashes nothing caught -- an error, a promise refused with none to hear it -- handed to `report` (a
+ * `createCrashReporter`'s) as they happen, on `target` (the page's window). Answers how to stop.
+ * @param {(error: unknown) => void} report
+ * @param {Pick<Window, 'addEventListener' | 'removeEventListener'>} [target]
+ */
+export function listenForCrashes(report, target = globalThis.window) {
+  const onError = (event) => report(event.error);
+  const onRejection = (event) => report(event.reason);
+  target.addEventListener('error', onError);
+  target.addEventListener('unhandledrejection', onRejection);
+  return () => {
+    target.removeEventListener('error', onError);
+    target.removeEventListener('unhandledrejection', onRejection);
   };
 }

@@ -1,0 +1,5 @@
+<robot name="rig"><link name="plate"><visual><geometry><box size="1 1 1"/></geometry></visual></link>
+          <link name="ground"><visual><geometry><mesh filename="ground.dae"/></geometry></visual></link>
+          <link name="wall"><visual><geometry><mesh filename="wall.dae"/></geometry></visual></link>
+          <joint name="j1" type="fixed"><parent link="plate"/><child link="ground"/></joint>
+          <joint name="j2" type="fixed"><parent link="plate"/><child link="wall"/></joint></robot>

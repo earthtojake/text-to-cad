@@ -1,6 +1,6 @@
 """The kernel memo as the engine holds it: a hit is the first run's objects, booleans
 leave their inputs alone and write their own p-curves, a hit's restore costs what
-changed, a container registers at its children's cost, a maker a model runs is a call."""
+changed, a container registers and is forgotten at its children's cost, a maker a model runs is a call."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import os
 import unittest
 from unittest import mock
 
-from cad.engine.kernel import memo
+from cad._engine.kernel import memo
 
 
 def _delta(before: dict, after: dict) -> dict:
@@ -77,6 +77,38 @@ class HitTest(MemoCase):
         self.assertTrue(rounded2.wrapped.TShape() == rounded.wrapped.TShape())
         self.assertEqual(run.tally["misses"], cold["misses"])
 
+    def test_a_kept_result_s_joints_are_as_the_operation_returned_them(self) -> None:
+        import build123d as bd
+
+        arm, hub = bd.Solid.make_box(4, 4, 4), bd.Solid.make_cylinder(1, 6)
+        bd.RigidJoint("ja", arm, bd.Location((2, 2, 4)))
+        bd.RevoluteJoint("jb", hub, bd.Axis.Z, angular_range=(0, 90))
+        kept = memo._snapshot(hub)
+        hub.joints["jb"].attach(arm.joints["ja"], angle=30)  # what the model does after the operation returned
+        joint = hub.joints["jb"]
+        # A new placement copies each joint as the operation returned it, and leaves the model's as it holds them.
+        again = kept.fresh()
+        self.assertIsNot(again.joints["jb"], joint)
+        self.assertEqual((again.joints["jb"].connected_to, again.joints["jb"]._angle), (None, None))
+        self.assertIs(again.joints["jb"].parent, again)
+        self.assertEqual((joint.connected_to, joint._angle), (arm.joints["ja"], 30))
+        # A hit hands back the same objects, each joint in that state again.
+        self.assertIs(kept.restore(), hub)
+        self.assertIs(hub.joints["jb"], joint)
+        self.assertEqual((joint.connected_to, joint._angle), (None, None))
+
+    def test_a_loft_is_a_hit(self) -> None:
+        def model():
+            import build123d as bd
+
+            return bd.loft([bd.Rectangle(4, 4).face(), bd.Pos(0, 0, 5) * bd.Circle(1).face()])
+
+        cold_loft, cold, _ = _run(model)
+        hot_loft, hot, _ = _run(model)
+        self.assertEqual((cold["hits"], hot["misses"]), (0, 0))
+        # build123d's loft() wraps what the hit hands back: the same geometry.
+        self.assertTrue(hot_loft.wrapped.TShape() == cold_loft.wrapped.TShape())
+
     def test_every_miss_makes_its_downstream_miss(self) -> None:
         (_box, cut, rounded), _, _ = _run(self._model)
         (box2, cut2, rounded2), hot, _ = _run(self._model, 1.2)
@@ -95,7 +127,7 @@ class HitTest(MemoCase):
         import build123d as bd
         from bd_materials import metals
 
-        from cad.engine import paint
+        from cad._engine import paint
 
         shape = bd.Box(2, 3, 4)
         shape.material = metals.aluminum()
@@ -115,6 +147,83 @@ class HitTest(MemoCase):
                               shape.__dict__[memo.FACE_MATERIALS].values()], [0.35])
 
 
+class UnfoldTest(MemoCase):
+    @staticmethod
+    def _pattern(k_factor):
+        import build123d as bd
+
+        with bd.BuildSheet(thickness=2, bend_radius=2, k_factor=k_factor) as sheet:
+            with bd.BuildSketch():
+                bd.Rectangle(60, 40)
+            bd.flange(sheet.rims().sort_by(bd.Axis.X)[-1], length=25)
+        flat, face_map = bd.unfold(sheet.sheet, sheet.sheet_parameters, align=bd.Align.MIN)
+        return flat, [face_map[face] for face in flat.faces()]
+
+    def test_an_unfold_s_hit_is_its_pattern_and_a_face_map_that_answers_for_it(self) -> None:
+        (flat, records), cold, _ = _run(self._pattern, 0.42)
+        self.assertEqual((cold["unkeyable"], cold["errors"]), (0, 0))
+        (flat2, records2), hot, _ = _run(self._pattern, 0.42)
+        self.assertEqual(hot["misses"], 0)
+        self.assertIs(flat2, flat)
+        self.assertEqual(records2, records)  # the same faces, sheet faces and bend lines: the map answers
+        (bend,) = [record for record in records2 if record.is_bend]
+        self.assertAlmostEqual(bend.bend_line.start_point().X, 60 + 4.4611 / 2, places=3)
+        # The sheet's parameters are the unfold's: another K-factor is another pattern.
+        (flat3, records3), other, _ = _run(self._pattern, 0.5)
+        self.assertGreater(other["misses"], 0)
+        self.assertGreater(flat3.bounding_box().size.X, flat.bounding_box().size.X)
+
+
+class FoldTest(MemoCase):
+    """What a jog, a bend and a curved face's offset make is kept, and a build that changes one of their inputs
+    makes what a build with nothing kept makes."""
+
+    @staticmethod
+    def _jog(offset=5.0, angle=90.0):
+        import build123d as bd
+
+        with bd.BuildSheet(thickness=1, bend_radius=1, k_factor=0.42) as sheet:
+            with bd.BuildSketch():
+                bd.Rectangle(60, 40)
+            bd.jog(sheet.rims().filter_by(bd.Axis.Y).sort_by(bd.Axis.X)[-1], offset=offset, angle=angle, length=10)
+        return bd.thicken(sheet.sheet, sheet_parameters=sheet.sheet_parameters)
+
+    @staticmethod
+    def _bend(angle=90.0, position="BEND_OUTSIDE"):
+        import build123d as bd
+
+        parameters = bd.SheetMetalParameters(thickness=1, bend_radius=1, k_factor=0.42)
+        halves = bd.Shell([bd.Pos(-15, 0) * bd.Rectangle(30, 40).face(), bd.Pos(15, 0) * bd.Rectangle(30, 40).face()])
+        line = halves.faces().sort_by(bd.Axis.X)[0].fold_lines()[0]
+        bent = bd.bend(line, angle=angle, position=bd.BendPosition[position], sheet_parameters=parameters)
+        return bd.thicken(bent, sheet_parameters=parameters)
+
+    @staticmethod
+    def _offset(amount=-1.0):
+        import build123d as bd
+
+        return bd.Compound(bd.offset(bd.Cylinder(10, 20).faces().filter_by(bd.GeomType.CYLINDER)[0], amount).faces())
+
+    def test_a_fold_and_a_curved_offset_are_kept_and_one_input_changed_is_built_anew(self) -> None:
+        for model, changes in ((self._jog, ({"offset": 7.0}, {"angle": 60.0})),
+                               (self._bend, ({"angle": 60.0}, {"position": "CENTER"})),
+                               (self._offset, ({"amount": -2.0},))):
+            for change in changes:
+                with self.subTest(model=model.__name__, change=change):
+                    memo.clear()
+                    first, cold, _ = _run(model)
+                    self.assertEqual((cold["unkeyable"], cold["errors"]), (0, 0))
+                    again, hot, _ = _run(model)
+                    self.assertEqual(hot["misses"], 0)
+                    # build123d's operation wraps what the hit hands back: the same geometry.
+                    self.assertTrue(again.wrapped.TShape() == first.wrapped.TShape())
+                    warm, _, _ = _run(lambda: model(**change))
+                    memo.clear()
+                    cold_result, _, _ = _run(lambda: model(**change))
+                    self.assertEqual(_bytes(warm.wrapped), _bytes(cold_result.wrapped))
+                    self.assertNotEqual(_bytes(warm.wrapped), _bytes(first.wrapped))
+
+
 class BooleanTest(MemoCase):
     def test_a_boolean_leaves_its_inputs_and_writes_its_own_pcurves(self) -> None:
         from build123d import Location, Polygon, Rectangle, extrude
@@ -125,7 +234,7 @@ class BooleanTest(MemoCase):
         from OCP.TopoDS import TopoDS
         from OCP.collections import IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher, IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
 
-        from cad.engine.kernel.history import listed
+        from cad._engine.kernel.history import listed
 
         def edges(shape):
             found = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
@@ -239,6 +348,35 @@ class RegistrationCostTest(MemoCase):
         self.assertTrue(all(memo._SUBS.get(sub) is memo._REGISTRY[part.wrapped.TShape()]
                             for part in parts for sub in mapped(part.wrapped)[1]))
         self.assertIs(memo._SUBS.get(assembly.wrapped.TShape()), memo._REGISTRY[assembly.wrapped.TShape()])
+
+    def test_a_container_forgotten_while_its_parts_are_kept_walks_its_children_alone(self) -> None:
+        from build123d import Compound, Pos, Solid
+
+        def parts():
+            return [Solid.make_box(1, 2, 3), Pos(5, 0, 0) * Solid.make_cylinder(1, 2)]
+
+        def model(gap):
+            made = parts()
+            return made, Compound(children=[*made, Pos(gap, 9, 0) * Solid.make_box(1, 1, 1)])
+
+        (made, first), _, _ = _run(model, 1.0)
+        held = {sub: memo._SUBS[sub] for part in made for sub in memo._mapped(part.wrapped)[1]}
+        walked: list = []
+        mapped = memo._mapped
+
+        def walking(handle):
+            found = mapped(handle)
+            walked.extend(found[1])
+            return found
+
+        with mock.patch.object(memo, "_mapped", side_effect=walking):
+            for gap in [2.0 + i for i in range(memo.RUNS_KEPT + 1)]:
+                (again, _assembly), _, _ = _run(model, gap)
+        self.assertIs(again[0], made[0], "the parts are kept")
+        self.assertNotIn(first.wrapped.TShape(), memo._SUBS, "the first container is forgotten")
+        below = set(held) - {part.wrapped.TShape() for part in made}
+        self.assertFalse(below & set(walked), "the kept parts' sub-shapes are not walked")
+        self.assertTrue(all(memo._SUBS.get(sub) is root for sub, root in held.items()))
 
 
 class CastTest(MemoCase):
@@ -598,7 +736,7 @@ class ConfigurationTest(MemoCase):
     def test_an_operation_on_a_configured_assembly_is_keyed_by_its_configurations(self) -> None:
         import build123d as bd
 
-        from cad.engine import mechanism
+        from cad._engine import mechanism
 
         self.assertEqual(memo.CONFIGURATIONS, mechanism.CONFIGURATIONS)
 
@@ -651,7 +789,7 @@ class OwnFieldTest(MemoCase):
         import build123d as bd
         from bd_materials import metals
 
-        from cad.engine import mechanism
+        from cad._engine import mechanism
 
         block = bd.Box(1, 2, 3)
         block.label, block.color, block.material = "block", bd.Color("red"), metals.aluminum()
@@ -692,7 +830,7 @@ class FileTest(MemoCase):
 
         import build123d as bd
 
-        from cad.engine.model import read_step
+        from cad._engine.model import read_step
 
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "box.step"

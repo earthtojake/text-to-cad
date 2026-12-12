@@ -1,0 +1,5 @@
+(kicad_sch (version 20250610) (generator "eeschema") (generator_version "9.99") (uuid "c0de0000-0000-4000-8000-00000000000f") (paper "A5")
+  (lib_symbols)
+  (text "on no sheet of the project" (at 20 20 0) (effects (font (size 1.27 1.27))) (uuid "c0de0005-0000-4000-8000-000000000014"))
+  (sheet_instances (path "/" (page "1")))
+)

@@ -14,7 +14,7 @@ from typing import Any
 import build123d as bd
 import numpy as np
 
-from cad.build123d import cnc
+from tests.python.support.shape_checks import cnc
 from tests.python.support.dfm_cnc import A, _check, _codes, _judged, _part, _pocket
 
 

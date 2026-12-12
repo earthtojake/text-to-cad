@@ -11,7 +11,7 @@ metadata:
 A render is a picture for a person: a hero image, a README picture, a turntable, a film of a
 mechanism. The model goes to Blender as a GLB, loaded by `cad.blender.load`; the scene (camera, lights,
 world, engine, output) is an ordinary Python script that imports `bpy`, Blender as a Python module,
-and `cad run` runs it. Geometry is judged with `cad model snapshot`, never a render: lens, light and
+and `cad run` runs it. Geometry is judged with `cad snapshot`, never a render: lens, light and
 depth of field make it a poor measure.
 
 ## Start with the task
@@ -30,9 +30,9 @@ depth of field make it a poor measure.
 
 ## Setup
 
-Written for `cad==0.11.25`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
-than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
-`cad update`.
+Written for `cad==0.11.25`. The `cad_*` tools, where your app offers them, need no install. Before your first
+`cad` command in a chat, run `cad --version`. If it fails, or `cad` is missing or older than 0.11.12,
+run `uv tool install --force cad`. If it is older than the release this skill was written for, run `cad update`.
 
 If cad is a major or minor version newer than this skill, tell the person to update the text-to-cad plugin:
 https://github.com/earthtojake/text-to-cad
@@ -47,10 +47,10 @@ Macs or Linux on ARM, where `cad run` refuses the script by name.
 ## Export the model
 
 ```bash
-cad model export "$ID" scene.glb --tolerance 0.02 --angle 5
+cad export part.xbf scene.glb --tolerance 0.02 --angle 5
 ```
 
-`$ID` is the model's id; a STEP or an xbf exports the same way (`cad step export part.step scene.glb
+`part.xbf` is the model, the file its run saves; a STEP exports the same way (`cad export part.step scene.glb
 --tolerance 0.02 --angle 5`). The GLB is in metres, Z up once imported, with the assembly's tree as
 nested empties, a PBR material per look, and each motion and `animation()` as a clip. `--tolerance`
 (mm) and `--angle` (degrees) mesh it finer than the viewer's, so a close camera shows no facets, at the

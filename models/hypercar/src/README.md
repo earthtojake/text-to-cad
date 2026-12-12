@@ -1,7 +1,7 @@
 # hypercar models
 
 `models/hypercar` on cadgen 0.8: a mid-engine hypercar whose body panels are cut
-from one master surface. `hypercar.py` is the one model (`@model`; a run writes nothing):
+from one master surface. `hypercar.py` is the one model (`@xbf`; a run writes nothing):
 
 | Script | Model | What it is |
 | --- | --- | --- |
@@ -9,16 +9,16 @@ from one master surface. `hypercar.py` is the one model (`@model`; a run writes 
 | `body.py` ... `details.py` (13) | nothing | One system each, a `@memo` stage the car calls in its body |
 
 Build from this folder: `python hypercar.py`. The GLB is exported on demand
-(`cad model export "$ID" GLB/hypercar.glb`, the id the run prints), its three clips baked.
+(`cad export hypercar.xbf GLB/hypercar.glb`, the .xbf the run saves), its three clips baked.
 
 ```
 python hypercar.py
-cad model snapshot "$ID" open.png --pose open
-cad model snapshot "$ID" half.png --pose '{"door_left": [-31, 155], "door_right": [31, 155]}'
+cad snapshot hypercar.xbf open.png --pose open
+cad snapshot hypercar.xbf half.png --pose '{"door_left": [-31, 155], "door_right": [31, 155]}'
 ```
 
 A half-open STEP is a model of its own: one returning `posed(hypercar(), {"door_left": [-31, 155],
-"door_right": [31, 155]})` (`cad.ap242`) and declaring `@step`.
+"door_right": [31, 155]})` (`cad.build123d`) and declaring `@step`.
 
 ## How it is built
 
@@ -58,7 +58,7 @@ cold build's bytes again.
 The dihedral synchro-helix doors. Each door is a build123d `CylindricalJoint` --
 rotation and axial travel about the same tower axis, from `lib/hinge.py`'s
 constants -- and a `RigidJoint` of the same label on the door skin, where it stands
-shut: the parts live in different systems' groups, so `connect_to` cannot place
+shut: the parts live in different systems' groups, so `attach` cannot place
 them, and the label pairs them as built (shut, 0 and 0). The joint is held by the
 chassis. Everything that rides the door (side glass, door cards and pull, the
 mirror's five parts, the hinge's door bracket and lower lug) is fastened to it by a
@@ -85,7 +85,7 @@ apart and back) moved 37 groups of parts and 10 of the engine's,
 each by one fixed vector times a 0..1 factor: radial (away from the car's long axis,
 from the group's pinned rest centre), lateral (out in Y by its side) or fixed. The
 chassis never moved.
-Both are GLB animations now (`cad.gltf`): each group a translation along its
+Both are GLB animations now (`cad.build123d.animation`): each group a translation along its
 vector, that factor times it, sampled every 0.1 s, after the pose; the vectors, centres,
 windows and engine anchor are the old clip's numbers, and the groups name parts by the
 old occurrence ids (`o1.3.49`), the port's tree being the old one, child for child:

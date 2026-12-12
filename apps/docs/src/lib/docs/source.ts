@@ -18,7 +18,7 @@ import remarkParse from "remark-parse";
 import { unified } from "unified";
 import { siteConfig } from "@/lib/site";
 import { docHref, docPages, docSections, findPage, type DocPage } from "./nav";
-import { cli, cliPage } from "./reference/cli";
+import { cliPage } from "./reference/cli";
 import { libraryIds, libraryPage } from "./reference/library";
 
 // The app builds from its own folder (`apps/docs`), in a checkout of the whole repository.
@@ -31,16 +31,14 @@ const parser = unified().use(remarkParse).use(remarkGfm);
 
 export type DocHeading = { depth: number; id: string; text: string };
 
-// A generated page's heading may end with its own id and its kind, `{#cad.step.export kind=function}`:
+// A generated page's heading may end with its own id and its kind, `{#cad.step.read kind=function}`:
 // the id is the heading's, the kind a badge beside it (and, in the page's Markdown, a word after it).
 const HEADING_ATTRIBUTES = /[ \t]+\{#([^\s}]+)(?:[ \t]+kind=([a-z]+))?\}[ \t]*$/;
 
 // The Markdown of a generated page (nav.ts), made from its file as the site builds.
 function generatedMarkdown(page: "cli" | "library") {
   if (page === "cli") return cliPage(libraryIds());
-  const version = fs.readFileSync(inRepo("VERSION"), "utf8").trim();
-  const operations = [...cli.documentTypes, ...cli.integrations].flatMap((group) => group.operations);
-  return libraryPage(version, new Set([...cli.commands, ...operations].map((cmd) => cmd.command)));
+  return libraryPage(fs.readFileSync(inRepo("VERSION"), "utf8").trim());
 }
 
 export type LoadedDoc = {

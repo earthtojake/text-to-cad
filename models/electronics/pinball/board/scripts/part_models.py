@@ -5,8 +5,8 @@
   footprint's front), its tabs through the board.
 
 Each is a model in KiCad's footprint frame (origin at the footprint's, +Z up from the board's top) that declares the
-STEP the project's footprints name (`${KIPRJMOD}/pinball.3dshapes/...`). Run it before opening the board in 3D or
-exporting its STEP or GLB; the folder is gitignored.
+STEP the project's footprints name (`${KIPRJMOD}/pinball.3dshapes/...`). Run it before exporting the board's STEP or
+GLB; the folder is gitignored.
 
     cad run scripts/part_models.py
 """

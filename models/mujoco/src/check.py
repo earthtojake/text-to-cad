@@ -6,7 +6,7 @@
 For ``out/<robot>/<robot>.xml`` (written by ``src/<robot>_mujoco.py``) it prints:
 
 - that MuJoCo compiles it, and what it holds (bodies, joints, actuators, keys, total mass);
-- what ``cad mujoco check`` says of it (``cad.mujoco.check``): every error and warning;
+- what ``cad mujoco check`` says of it: every error and warning;
 - that the folder loads after it is copied elsewhere (the robot's file and its ``scene.xml``);
 - its collision geoms by kind, and, with ``--before FILE``, each one's kind and size against the
   geom of the same name in that file (an older build of the same robot);
@@ -15,14 +15,16 @@ For ``out/<robot>/<robot>.xml`` (written by ``src/<robot>_mujoco.py``) it prints
   ``--threshold`` (radians or metres), with the timestep, the step count and the gains;
 - that the plain exports beside it (``out/<robot>/export/<robot>.xml`` and ``.urdf``) validate.
 
-Exit status 1 when any robot fails a check. Needs mujoco and numpy (the repository's .venv).
+Exit status 1 when any robot fails a check. Needs mujoco and numpy (the repository's .venv) and the ``cad`` command.
 """
 
 from __future__ import annotations
 
 import argparse
 import collections
+import json
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -44,15 +46,13 @@ def colliding(model: mujoco.MjModel) -> dict[str, tuple[str, tuple[float, ...]]]
 
 
 def findings(path: Path) -> tuple[list[str], list[str]]:
-    """The errors and warnings of ``cad mujoco check`` (an ``.xml``) or ``cad urdf validate``."""
-    from cad import mujoco as cad_mujoco
-    from cad import urdf
-
-    result = cad_mujoco.check(path) if path.suffix == ".xml" else urdf.validate(path)
+    """The errors and warnings of ``cad mujoco check`` (an ``.xml``) or ``cad inspect`` (a ``.urdf``)."""
+    command = ["cad", "mujoco", "check"] if path.suffix == ".xml" else ["cad", "inspect"]
+    result = json.loads(subprocess.run([*command, str(path), "--json"], capture_output=True, text=True).stdout)
     said = {"error": [], "warning": []}
-    for finding in result.findings:
-        if finding.severity in said:
-            said[finding.severity].append(f"{finding.code}: {finding.message}")
+    for finding in result["findings"]:
+        if finding["severity"] in said:
+            said[finding["severity"]].append(f"{finding['code']}: {finding['message']}")
     return said["error"], said["warning"]
 
 

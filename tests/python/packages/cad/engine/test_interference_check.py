@@ -25,16 +25,16 @@ add_sources()
 
 from cad._internal import interference as asked
 from cad.build123d import _interference
-from cad.engine import build as engine_build
-from cad.engine import document
+from cad._engine import build as engine_build
+from cad._engine import document
 
 ARM = """
 import build123d as bd
 from cad.build123d import configuration_sequence, mechanism_state
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/arm.xbf")
+@model("XBF/arm.xbf")
 def arm():
     def part(label, shape):
         shape.label = label
@@ -55,7 +55,7 @@ def arm():
     hinge = bd.Axis((0, 0, 44), (0, 1, 0))
     bd.RevoluteJoint("elbow", post, axis=hinge, angular_range=(0, 90))
     bd.RigidJoint("elbow", bar, bd.Plane(origin=hinge.position, z_dir=hinge.direction).location)
-    post.joints["elbow"].connect_to(bar.joints["elbow"], angle=0)
+    post.joints["elbow"].attach(bar.joints["elbow"], angle=0)
     kit = bd.Compound(children=[base, dowel, press, post, bar, stop, skin, through, beside, sheet], label="arm")
     mechanism_state(kit, "down", elbow=30)
     return configuration_sequence(kit, "swing", sweep={"elbow": (0, 30)}, duration=2.0)
@@ -63,10 +63,10 @@ def arm():
 
 CASE = """
 import build123d as bd
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/case.xbf")
+@model("XBF/case.xbf")
 def case():
     def part(label, shape):
         shape.label = label
@@ -94,7 +94,7 @@ def _built(folder: Path, name: str, source: str) -> tuple[dict, list]:
 class MeasureTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         cls.folder = Path(tempfile.mkdtemp(prefix="engine-interference-")).resolve()
         cls.addClassCleanup(shutil.rmtree, cls.folder, ignore_errors=True)
@@ -186,6 +186,14 @@ class MeasureTest(unittest.TestCase):
         guard.process.stdin.close()
         self.assertNotEqual(orphan.wait(timeout=60), 0, "ended by its guard, not by its own end")
         self.assertEqual(guard.process.wait(timeout=60), 0)
+        # One the crew ended and collected itself is forgotten: its id is another process's from then on, which the
+        # guard does not end when the caller goes.
+        other, guard = started(), _interference._Guard()
+        guard.watch(other.pid)
+        guard.forget(other.pid)
+        guard.process.stdin.close()
+        self.assertEqual(guard.process.wait(timeout=60), 0)
+        self.assertIsNone(other.poll(), "an id the crew no longer holds is no process of its")
         # The crew done: the guard ends, and ends nothing.
         kept, guard = started(), _interference._Guard()
         guard.watch(kept.pid)

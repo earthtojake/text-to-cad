@@ -6,3 +6,5 @@ export type { PreparedWorkspaceEntry, WorkspaceClientOption } from './prepare.js
 export { createCadPreferences } from './preferences.js';
 export type { CadPreferences, CadPreferenceSource, ToolStackLayout } from './preferences.js';
 export type { ViewerCommands, ViewerCommandSource } from './commands.js';
+export { useDocument, OPENING } from './useDocument.js';
+export type { DocumentAdoptActions, DocumentLoad, DocumentOptions, DocumentReadContext, DocumentReader } from './document.js';

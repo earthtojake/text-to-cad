@@ -29,6 +29,7 @@ from cad._internal import sheet_plane as plane
 from cad._internal.dfm import sheet as sheet_rules
 from cad.build123d import _dfm_brep as brep
 from cad.build123d import _dfm_sheet as sheet
+from tests.python.support import operations
 
 # --- parts, built here -----------------------------------------------------------------------------------
 
@@ -774,7 +775,7 @@ class EqualNotchesAndHolesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "rounded.step"
             bd.export_step(part, str(path))
-            result = step.dfm(path, process="sheet")
+            result = operations.dfm(path, process="sheet")
         notches = [f.location for f in result.findings if f.code == "sheet.notch_width"]
         self.assertEqual(len(set(notches)), 4, notches)
 
@@ -1064,8 +1065,8 @@ class TypeSideTest(unittest.TestCase):
 
     def test_a_check_through_the_step_reads_refs_that_resolve(self) -> None:
         from cad import step
-        from cad.engine import refs
-        from cad.engine.document import Loaded
+        from cad._engine import refs
+        from cad._engine.document import Loaded
 
         part = bent([("line", 40), ("bend", 90, 0.5), ("line", 30)], 2.0, 50, "bracket")
         part = part - bd.Pos(38, 25, 1) * bd.Cylinder(0.6, 10)
@@ -1073,7 +1074,7 @@ class TypeSideTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "bracket.step"
             bd.export_step(part, str(path))
-            result = step.dfm(path, process="sheet")
+            result = operations.dfm(path, process="sheet")
             codes = {f.code for f in result.findings}
             self.assertTrue({"sheet.bend_radius", "sheet.hole_to_bend", "sheet.hole_diameter"} <= codes, codes)
             structure = Loaded(path).structure()
@@ -1082,7 +1083,7 @@ class TypeSideTest(unittest.TestCase):
                     hits = refs.resolve_structure(structure, finding.location, path)
                     self.assertEqual(len(hits), 1, finding.location)
             # what no rule's verdict says names its faces as data too: a sharp corner's, a chamfered edge's, a
-            # block's -- each ref one `cad step inspect` resolves, the finding's location the first
+            # block's -- each ref one `cad inspect` resolves, the finding's location the first
             sharp = _boxes_bracket()
             chamfered = bd.Pos(100, 0, 0) * bd.chamfer(bd.Box(80, 40, 3).edges(), 0.5)
             chamfered.label = "chamfered"
@@ -1090,7 +1091,7 @@ class TypeSideTest(unittest.TestCase):
             block.label = "block"
             path = Path(folder) / "three.step"
             bd.export_step(bd.Compound(children=[sharp, chamfered, block]), str(path))
-            result = step.dfm(path, process="sheet")
+            result = operations.dfm(path, process="sheet")
             structure = Loaded(path).structure()
             found = {f.code: f for f in result.findings}
             for code, count in (("sheet.sharp_bend", 4), ("sheet.edge_break", 16), ("sheet.not_sheet", 1)):
@@ -1104,10 +1105,10 @@ class TypeSideTest(unittest.TestCase):
 
 
 def checked(shape: bd.Shape, **options):
-    """The whole check of a live shape, as an agent's script runs it."""
-    from cad import build123d as cb
+    """The whole check of a shape, measured as the command measures a file's."""
+    from tests.python.support import shape_checks
 
-    return cb.sheet_metal(shape, **options)
+    return shape_checks.sheet_metal(shape, **options)
 
 
 def verdicts(result) -> list[tuple[str, str]]:

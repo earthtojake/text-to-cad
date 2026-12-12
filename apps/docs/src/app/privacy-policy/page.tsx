@@ -1,24 +1,31 @@
 import type { Metadata } from "next";
 import { IssuesLink, LegalPage, LegalSection } from "@/components/legal-page";
 
+const LINK = "underline underline-offset-4 hover:text-foreground";
+
 export const metadata: Metadata = {
-  title: "Privacy Policy",
+  title: "Privacy notice for the text-to-cad software",
   description:
-    "How Thompson Labs LLC handles personal data for text-to-cad: what is collected, including text-to-cad's telemetry (usage counts and crash reports), its install command's failure report, its hourly version check and its automatic updates, and the feedback you send, why, who receives it, how long it is kept, and your controls.",
+    "How Thompson Labs LLC handles personal data for the text-to-cad software: what is collected, including text-to-cad's telemetry (usage counts and crash reports), its install command's failure report, its hourly version check and its automatic updates, and the feedback you send, why, who receives it, how long it is kept, and your controls.",
   alternates: { canonical: "/privacy-policy" },
 };
 
 export default function PrivacyPolicyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 10, 2026">
+    <LegalPage title="Privacy notice for the text-to-cad software" updated="December 11, 2026">
       <LegalSection>
         <p>
-          This policy describes how Thompson Labs LLC (“we”, “us”) handles personal data for
-          text-to-cad: the text-to-cad plugin and its skills, the text-to-cad software they run (the packages{" "}
-          <code>cad</code>, <code>cad-server</code> and <code>cad-mcp</code>, named cadgen
-          before 0.10), and this website, texttocad.dev. text-to-cad runs on
+          This notice describes how Thompson Labs LLC (“we”, “us”) handles personal data for
+          the text-to-cad software: the text-to-cad plugin and its skills, and the text-to-cad software they run
+          (the packages <code>cad</code>, <code>cad-server</code> and <code>cad-mcp</code>, named cadgen
+          before 0.10). text-to-cad runs on
           your computer. Your prompts, models, drawings and files stay there, and we do not collect
-          them.
+          them, unless you publish them to cad.fun.
+        </p>
+        <p>
+          The cad.fun service and this website are covered by their own{" "}
+          <a className={LINK} href="/terms">Terms of Use</a> and{" "}
+          <a className={LINK} href="/privacy">Privacy Policy</a>, not by this notice.
         </p>
       </LegalSection>
 
@@ -26,16 +33,22 @@ export default function PrivacyPolicyPage() {
         <ul>
           <li>
             <strong>The plugin and its software:</strong> your prompts, models, drawings, file names and
-            paths never leave your computer. There are no accounts. Your agent and the local runtime
-            process your work on your computer and do not send it to us.
+            paths never leave your computer, except for what you publish to cad.fun. None of it needs an
+            account: an account is only for cad.fun. Your agent and the local runtime
+            process your work on your computer and do not send it to us. The pages that show a file -- the
+            viewer and the CAD app -- read it in your browser, and keep what they work
+            out from it (and, in the CAD app, the file itself) in that browser’s own storage, up to 512 MiB, the
+            longest unused going first, so a file opened again is shown without that work; the viewer on your
+            computer also keeps what its pages work out in text-to-cad’s cache folder there, so another browser on
+            that computer shows the file without that work too. None of that is sent anywhere.
           </li>
           <li>
             <strong>Telemetry: usage counts and crash reports, when it is on.</strong> text-to-cad’s
             long-running parts -- the CAD app that shows models in your agent app (the plugin’s{" "}
-            <code>cad-mcp</code> server) and the viewer in your browser (<code>cad viewer</code>), and
+            <code>cad mcp</code> server) and the viewer in your browser (<code>cad viewer</code>), and
             in earlier releases the build daemon that built models for them -- send to api.texttocad.dev,
             with what <code>cad</code> commands and model scripts counted, at most once every five
-            minutes while you use them and once as each stops:
+            minutes while you use them:
             <ul>
               <li>
                 a random install ID created on your computer, a random ID for each time one of them
@@ -79,6 +92,13 @@ export default function PrivacyPolicyPage() {
                 want of memory);
               </li>
               <li>
+                which <code>cad</code> commands were run and how many of those failed, each by the command&rsquo;s
+                name (such as <code>export</code> or <code>kicad drc</code>), with the names of the command&rsquo;s own
+                options each run was given (such as <code>--json</code>), each a name text-to-cad gave that option --
+                never the value given to an option, a file or folder name, a path, or anything else on the command
+                line. A command&rsquo;s help and <code>cad doctor</code> are not counted;
+              </li>
+              <li>
                 when an earlier release of text-to-cad updates your computer to the current one, or text-to-cad
                 updates itself: whether that finished, and if it did not, which step failed and why, each as one
                 of a few fixed words, with how many tries it took and the version your computer came from; for
@@ -112,12 +132,14 @@ export default function PrivacyPolicyPage() {
             adds the country each request comes
             from, which it works out from your IP address; it keeps neither the address nor anything
             finer than the country. Nothing is sent while text-to-cad sits unused. Telemetry never includes
-            your files, models, file or folder names, prompts, tool arguments or anything you type. A{" "}
-            <code>cad</code> command or model script sends nothing itself: it keeps what it counted (a
-            build, an export, a snapshot, a drawing, a crash) on your computer for the next part of text-to-cad
-            that sends; when nothing has sent it for five minutes, the next <code>cad</code> command
-            starts a short-lived sender in the background, which sends it and exits; how such an update from
-            an earlier release went, and how a run that installed or updated the plugin in your agent apps
+            your files, models, file or folder names, prompts, tool arguments or anything you type, beyond which{" "}
+            <code>cad</code> command you ran and the names of the options you gave it. A{" "}
+            <code>cad</code> command or model script sends nothing itself, and the CAD app and the viewer send
+            nothing as they stop: each keeps what it counted (a command that ran, a build, an export, a snapshot, a
+            drawing, a crash)
+            on your computer for the next part of text-to-cad that sends; when nothing has sent it for five
+            minutes, the next <code>cad</code> command, or the viewer as it looks after itself, starts a
+            short-lived sender in the background, which sends it and exits; how an update of text-to-cad went, and how a run that installed or updated the plugin in your agent apps
             went, is sent by such a sender started right away. Like any
             request over the internet, each one also reaches our host with your IP address, the time
             and a user agent that names text-to-cad’s software; see section 4 for what happens to them.
@@ -167,9 +189,10 @@ export default function PrivacyPolicyPage() {
             0.11.18 and earlier ask api.texttocad.dev for the newest release instead). Neither request carries
             an ID or anything about you or your work; like any request, each reaches its host, PyPI’s or ours,
             with your IP address, the time and a user agent that names text-to-cad’s software. They are not
-            made in CI. Automatic updates are on unless you turned them off. While they are on, and PyPI
-            names a newer release, text-to-cad downloads the newest release from PyPI and installs it as its
-            server next starts, a new major version too. Our install command, when you run it yourself, also
+            made in CI. Automatic updates are on unless you turned them off. While they are on, uv installed
+            text-to-cad (as our install command does) and PyPI names a newer release, text-to-cad has uv
+            download the newest release from PyPI, a new major version too, and installs it once no{" "}
+            <code>cad</code> command is running and no viewer page is in view. Our install command, when you run it yourself, also
             brings a text-to-cad that is already installed to the newest release, from PyPI. Where the plugin’s
             automatic updates are on (our install command turns them on) and text-to-cad is newer than the
             release the plugin in your agent apps was last brought up to date for, however it got newer,
@@ -182,15 +205,11 @@ export default function PrivacyPolicyPage() {
             install script once if our install command set up your computer before. Section 5 says how to turn
             the check and the updates off.
           </li>
-          <li>
-            <strong>This website:</strong> page views, with the referring page, browser, device type
-            and country, counted by Cloudflare Web Analytics, which sets no cookies. Each request also
-            includes standard metadata: your IP address, the time and the user agent.
-          </li>
         </ul>
         <p>
           We do not collect payment card data, health information, government identifiers, passwords,
-          API keys or other credentials, or any sensitive category of personal data.
+          API keys or other
+          credentials of yours, or any sensitive category of personal data.
         </p>
       </LegalSection>
 
@@ -200,12 +219,11 @@ export default function PrivacyPolicyPage() {
             Request metadata: only to deliver, secure and troubleshoot api.texttocad.dev and this
             website.
           </li>
-          <li>Page-view statistics: only to understand, in aggregate, how this website is used.</li>
           <li>Version checks: only to answer them; we keep nothing from them.</li>
           <li>
             Telemetry: only to understand, in aggregate, how many people use text-to-cad and how
             often, how many files they work on and in which formats, what they build and how long it
-            takes, where in the world it is used, which features are used, which of the CAD views’ tools
+            takes, where in the world it is used, which features, commands and options are used, which of the CAD views’ tools
             and settings are used and for how long (so we know which to improve and which matter
             less), which agent apps and
             operating systems to support, how often tools, builds and snapshots fail, and how often
@@ -230,8 +248,9 @@ export default function PrivacyPolicyPage() {
       <LegalSection title="3. Who receives it">
         <ul>
           <li>
-            <strong>Cloudflare, Inc.</strong>, which hosts this website and api.texttocad.dev
-            and processes their requests for us, and <strong>PostHog, Inc.</strong>, which stores and
+            <strong>Amazon Web Services, Inc.</strong> and <strong>Cloudflare, Inc.</strong>, which host
+            this website and api.texttocad.dev and process their requests for us, and{" "}
+            <strong>PostHog, Inc.</strong>, which stores and
             analyzes telemetry and the install command’s failure reports for us. PostHog never sees your
             IP address: only our server sends them to it, with the country it worked out and PostHog’s
             own location lookup turned off.
@@ -243,7 +262,9 @@ export default function PrivacyPolicyPage() {
             itself or through your agent apps’ own install commands, which it runs;{" "}
             <code>cad update</code> asks PyPI which release is newest; some agent apps, such as Codex, also
             download text-to-cad from PyPI themselves the first time they start it after an install or an
-            update, and install it if your computer has none. Skills reach the
+            update, and install it if your computer has none; and the first time a model, or a tool it uses,
+            needs them, text-to-cad has uv download the CAD kernel and the other packages they need from PyPI
+            (and, where your computer’s Python is too new for them, a Python that uv provides). Skills reach the
             services you ask your agent to use, such as a fabrication service’s public specifications
             or your own printer on your local network. These requests send no personal data of ours;
             each service sees the request’s IP address, time and user agent.
@@ -255,14 +276,10 @@ export default function PrivacyPolicyPage() {
       <LegalSection title="4. How long we keep it">
         <ul>
           <li>
-            Cloudflare, our host, receives each request to api.texttocad.dev and this website with the
-            IP address, time and user agent it arrived with, and uses them only to deliver and protect the
-            services. We keep no request logs: api.texttocad.dev’s log holds only the lines our server
+            Our hosts, Amazon Web Services and Cloudflare, receive each request to api.texttocad.dev and this
+            website with the IP address, time and user agent it arrived with, and use them only to deliver and
+            protect the services. We keep no request logs: api.texttocad.dev’s log holds only the lines our server
             writes (below), never an IP address, and they are deleted within 7 days.
-          </li>
-          <li>
-            Website analytics are kept by Cloudflare as aggregate page-view statistics, with no identifier
-            of a visitor.
           </li>
           <li>
             Telemetry is kept by PostHog for as long as our plan with it keeps events, currently one
@@ -301,23 +318,28 @@ export default function PrivacyPolicyPage() {
             crash reports and how to turn them off, and nothing is sent before that but the install
             command&rsquo;s failure report, which that command announces itself (below).{" "}
             <code>cad plugin install</code>, which our install command runs, says it before it starts on
-            your apps. A command&rsquo;s help, and a
-            command whose answer is JSON for a program to read, say nothing of it: the next one does. If we ever send more than this
-            policy describes, text-to-cad says so again before it does. Nothing is sent by default in CI or
+            your apps. A command&rsquo;s help,{" "}
+            <code>cad doctor</code>, <code>cad run</code> (whose output is its script&rsquo;s) and a command
+            whose answer is JSON for a program to read say nothing of it: the next one does. If we ever send more than this
+            notice describes, text-to-cad says so again before it does. Nothing is sent by default in CI or
             from a development install. Your choice is kept on your computer, as the{" "}
             <code>telemetry</code> setting in text-to-cad’s settings file, through restarts and updates, and
             one choice counts for every part of text-to-cad; a no stays a no. Turning telemetry off turns it
             off in every version of text-to-cad on your computer, and asks our server to delete everything
             stored under their install IDs. Nothing waits to
-            send: what a command or a model script counts, and what any part of text-to-cad counted since its
-            last send when it exits, wait in small files beside that setting until the next part of text-to-cad
-            sends them, or a sender the next command starts once they have waited five minutes; turning
-            telemetry off deletes those files too.
+            send: what a command counts, and what any part of text-to-cad counted since its last send when it
+            exits, wait in small files beside that setting until the next part of text-to-cad that sends, or a
+            short-lived sender, takes them (a command or the viewer starts one once what commands counted has
+            waited five minutes); turning telemetry off deletes those files too. What a model script&rsquo;s
+            run counts waits first in a small file (256 at most) in text-to-cad&rsquo;s folder among your
+            computer&rsquo;s temporary files, until the viewer or the next <code>cad</code> command moves it
+            beside that setting, or deletes it unsent where telemetry is off.
           </li>
           <li>
-            To turn telemetry off, run <code>cad telemetry off</code>, use{" "}
-            <strong>Telemetry</strong> in the menu of the CAD app or the viewer (the logo
-            at the top left, over any open model), or ask your agent to turn off CAD telemetry.
+            To turn telemetry off, run <code>cad telemetry off</code>, turn off{" "}
+            <strong>Telemetry</strong> in Settings (under Privacy) in the CAD app or the viewer, which the cog
+            at the foot of the side panel opens, or the logo at the top left where there is no side panel, or
+            ask your agent to turn off CAD telemetry.
             Turning it off deletes the install ID on your computer and asks our server to delete
             everything stored under it. Turning it on again starts a new install ID, so nothing links
             the two. <code>cad telemetry on</code> turns it on, and{" "}
@@ -342,7 +364,8 @@ export default function PrivacyPolicyPage() {
             command, no report is sent unless text-to-cad had told you first (section 1).
           </li>
           <li>
-            To turn automatic updates off, run <code>cad update auto off</code>;{" "}
+            To turn automatic updates off, run <code>cad update auto off</code>, or turn off{" "}
+            <strong>Automatic updates</strong> in the viewer&rsquo;s Settings (under Updates);{" "}
             <code>cad update auto on</code> turns them on again. <code>cad plugin update auto off</code> stops
             text-to-cad from updating the plugin in your agent apps on its own (in releases 0.11.12 and
             0.11.13, from running our install script on its own). Setting <code>CAD_UPDATE_CHECK=0</code> where
@@ -350,10 +373,20 @@ export default function PrivacyPolicyPage() {
             process.
           </li>
           <li>
-            You can uninstall the plugin at any time. Deleting text-to-cad’s cache and state folders
-            removes everything it stored on your computer, including its recent-files list.
+            Nothing reaches cad.fun unless you sign in to it (<code>cad login</code>, or its own sign-in page),
+            and no file goes there unless you publish it (<code>cad push</code>).
+            The first share on a computer is refused until you agree, and turning off{" "}
+            <strong>Share by link</strong> in the viewer&rsquo;s Settings (under Privacy) refuses every share from
+            that computer until you turn it on again; <code>cad status</code> says which.{" "}
+            <code>cad logout</code> signs that computer out of cad.fun.
           </li>
-          <li>You can block this website’s analytics with your browser’s settings or a content blocker.</li>
+          <li>
+            You can uninstall the plugin at any time. Deleting text-to-cad’s cache and state folders, and
+            its folder among your computer’s temporary files, removes everything it stored on your computer,
+            including its recent-files list, but for a cad.fun sign-in kept in your system’s keychain, which{" "}
+            <code>cad logout</code> removes; what its pages keep in your browser (section 1) goes when you
+            clear that browser’s data for them. Uninstalling deletes nothing on cad.fun.
+          </li>
           <li>
             Feedback is sent only when you press Send. To have feedback you sent deleted, send feedback
             quoting the reference it gave you; we delete it.
@@ -365,6 +398,7 @@ export default function PrivacyPolicyPage() {
         </ul>
       </LegalSection>
 
+
       <LegalSection title="6. Children">
         <p>
           text-to-cad is not directed to children under 13, and we do not knowingly collect their
@@ -373,7 +407,7 @@ export default function PrivacyPolicyPage() {
       </LegalSection>
 
       <LegalSection title="7. Changes">
-        <p>We will post any change to this policy on this page and update the date above.</p>
+        <p>We will post any change to this notice on this page and update the date above.</p>
       </LegalSection>
 
       <LegalSection title="8. Contact">

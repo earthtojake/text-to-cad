@@ -37,7 +37,7 @@ moves them.
   cavity as infill. A cavity is any air wider than its way out: a flat pocket behind a small vent
   traps powder as a hollow ball does.
 - **Fits.** Parts printed together, in place, fuse under a clearance of 0.76 mm (Xometry; SLA 0.5,
-  SLS 0.3, MJF 0.9, PBF 0.64). A part printed on its own is checked by its own id, and a fit made
+  SLS 0.3, MJF 0.9, PBF 0.64). A part printed on its own is checked by its own `.xbf`, and a fit made
   after printing is not judged (about 0.3 mm on FDM is common practice, no rule's). Walls are
   judged per part, clearances per pair.
 - The material and the process on the part are
@@ -48,8 +48,8 @@ moves them.
 ## Check it
 
 ```bash
-cad model dfm "$ID" --process printing --technology sla --build-volume 145x145x185
-cad stl dfm stand.stl --technology fdm --material petg --candidates
+cad dfm housing.xbf --process printing --technology sla --build-volume 145x145x185
+cad dfm stand.stl --technology fdm --material petg --candidates
 ```
 
 - `--technology fdm|sls|sla|mjf|pbf` (default `fdm`): every limit and the self-supporting angle are

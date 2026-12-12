@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MousePointer2, SlidersHorizontal } from "lucide-react";
-import { viewFeaturesForKind } from "@cad/core/common/viewSettings.js";
 import { FIELD_DETAIL_DEFAULT, FIELD_DETAILS } from "@cad/core/lib/render/fieldScene.js";
 import { useI18n } from "@cad/ui/i18n";
 import { useViewerHost } from "../../host/context.js";
@@ -10,7 +9,7 @@ import { readFileView } from "../kit/shell/fileView.js";
 import RendererShell from "../kit/shell/RendererShell.jsx";
 import { usePreviewState, useRendererShell } from "../kit/shell/useRendererShell.js";
 import { usePreviewScene } from "../kit/shell/usePreviewScene.js";
-import { failureAlert } from "../kit/status/loadAlerts.js";
+import { documentAlert } from "../kit/status/loadAlerts.js";
 import { useSceneToolState, useSceneTools } from "../kit/tools/sceneTools.jsx";
 import { PointerPick } from "../kit/tools/select/usePointerPick.js";
 import { sceneCopyText, useSceneDescribe, useSceneInspect, useSceneReferences } from "../kit/tools/select/sceneReferences.jsx";
@@ -20,7 +19,7 @@ import { useSceneVisibility } from "../kit/tools/select/useSceneVisibility.js";
 import VisibilityRow from "../kit/tools/select/VisibilityRow.jsx";
 import SceneTreeSection from "../kit/inspector/SceneTreeSection.jsx";
 import { TOOL_SHORTCUTS } from "../kit/tools/toolShortcuts.js";
-import { useDeclinedSelectReference, useWorkspaceDocument, workspaceLoadAlert } from "../workspace/useWorkspaceDocument.js";
+import { useDeclinedSelectReference, useDocumentResource, useViewServices } from "../workspace/viewServices.js";
 import ParametersSection from "../kit/inspector/ParametersSection.jsx";
 import { FIELD_DECLINED_LIVE_COMMANDS, FIELD_TOOL, FIELD_TOOL_MODES } from "./tools.js";
 import FieldQuality from "./FieldQuality.jsx";
@@ -28,11 +27,12 @@ import { FieldDeviceWatch, fieldDeviceAlert, webGlContextUnavailable } from "./F
 import { useFieldClock } from "./useFieldClock.js";
 import { useFieldParameters } from "./useFieldParameters.js";
 import { useFieldScene } from "./useFieldScene.js";
+import { fieldView } from "./view.js";
 
 const SELECT_ICON = <MousePointer2 className="size-3" strokeWidth={2} aria-hidden="true" />;
 const NO_REFERENCES = Object.freeze([]);
-// A field is always shaded; its march supports Clip (`viewFeaturesForKind`).
-const FEATURES = viewFeaturesForKind("gsl");
+// A field is always shaded; its march supports Clip: its view's own features (`view.js`).
+const FEATURES = fieldView.features();
 // What a kept Detail is written against: its words (`FIELD_DETAILS`).
 const DETAIL_SIGNATURE = "full,balanced,fast";
 
@@ -41,14 +41,16 @@ const IGNORE_RUNTIME_ALERT = () => {};
 
 function FieldSurface({ view, data, failure = null, onDeviceFailure }) {
   const { t } = useI18n();
-  const document = useWorkspaceDocument({ view, data });
-  const loaded = useFieldScene({ client: document.client, file: view.file.path, revision: document.resource?.revision || "", enabled: !failure });
-  const scene = loaded.scene;
-  // A model that does not compile says why in gsl's own words, which the server answers as they are.
-  const loadAlert = useMemo(() => failure ? fieldDeviceAlert(failure, { file: document.modelKey || view.file.path, t }) : workspaceLoadAlert({
-    catalogError: document.catalogError, error: null, modelKey: document.modelKey, hasScene: Boolean(scene), t
-  }) || (loaded.error ? failureAlert(document.modelKey, loaded.error?.message || loaded.error, loaded.error?.failure) : null),
-  [failure, view.file.path, document.catalogError, loaded.error, document.modelKey, scene, t]);
+  const host = useViewerHost();
+  const workspace = useViewServices({ view, data });
+  // The model's field, compiled by its engine, read from its document and followed as it changes (`useFieldScene`,
+  // `useDocument`): a new version is compiled behind the field on screen. One no longer there has the host reopen it.
+  const field = useFieldScene({ documents: workspace.client.documents, file: view.file.path, enabled: !failure, onGone: view.reload });
+  const { scene, load: loaded } = field;
+  const resource = useDocumentResource(view.file, loaded.version);
+  // A model that does not compile says why in gsl's own words, which the engine answers as they are.
+  const loadAlert = useMemo(() => failure ? fieldDeviceAlert(failure, { file: workspace.modelKey || view.file.path, t })
+    : documentAlert(loaded, { name: workspace.modelKey, t }), [failure, view.file.path, loaded, workspace.modelKey, t]);
 
   const shellRef = useRef(null);
   const requestFrame = useCallback(() => shellRef.current?.requestFrame?.(), []);
@@ -57,8 +59,8 @@ function FieldSurface({ view, data, failure = null, onDeviceFailure }) {
   const preview = usePreviewState();
   const previewing = preview.previewing;
   // Select (the bodies the model returns), Draw, Measure (two points on the surface, `fieldScene.js`'s `pick`) and Clip.
-  const tools = useSceneToolState({ toolModes: FIELD_TOOL_MODES, previewing, fileKey: document.modelKey,
-    revision: loaded.revision, measurable: true, resource: document.resource });
+  const tools = useSceneToolState({ toolModes: FIELD_TOOL_MODES, previewing, fileKey: workspace.modelKey,
+    revision: loaded.version, measurable: true, resource });
   const { measure } = tools;
   const measureRef = useRef(measure);
   measureRef.current = measure;
@@ -71,7 +73,7 @@ function FieldSurface({ view, data, failure = null, onDeviceFailure }) {
   selectionRef.current = selection;
   const [stored] = useState(() => view.state);
   const requestVisibilityRender = useCallback(() => { shellRef.current?.requestRender(); shellRef.current?.scheduleStateSave(); }, []);
-  const visibility = useSceneVisibility({ scene, selection, stored, revision: loaded.revision, requestRender: requestVisibilityRender });
+  const visibility = useSceneVisibility({ scene, selection, stored, revision: loaded.version, requestRender: requestVisibilityRender });
   const visibilityRef = useRef(visibility);
   visibilityRef.current = visibility;
   // Detail, in the editor's display column and Preview's Settings (`fieldScene.js`'s `FIELD_DETAILS`): Balanced, each
@@ -110,14 +112,15 @@ function FieldSurface({ view, data, failure = null, onDeviceFailure }) {
     onInitializationError: () => { if (!failure && webGlContextUnavailable()) deviceFailed({ kind: "unavailable" }); }
   }), [failure, deviceFailed]);
   const shell = useRendererShell({
-    view, services: document.services, resource: document.resource, modelKey: document.modelKey, revisionKey: loaded.revision,
+    view, services: workspace.services, resource, modelKey: workspace.modelKey, revisionKey: loaded.version,
     features: FEATURES, toolModes: FIELD_TOOL_MODES, tool: tools.tool, previewable: true, preview, scene, sceneEffects: true,
-    load: { busy: loaded.busy && !scene, updating: loaded.busy && Boolean(scene), progress: loaded.progress, alert: loadAlert },
+    // A device that cannot draw the field reads nothing: its card is all there is.
+    load: { busy: !failure && loaded.busy && !scene, updating: !failure && loaded.updating, progress: failure ? null : loaded.progress, alert: loadAlert },
     animation, live, escape, deleteSelection: measure.removeSelected, rendererState, runtimeLifecycle,
     onRuntimeAlert: failure ? IGNORE_RUNTIME_ALERT : null
   });
   shellRef.current = shell;
-  useDeclinedSelectReference(document);
+  useDeclinedSelectReference(workspace);
   // Preview's own scene: the editor's sibling, at the values on screen, lit by Render's studio as a mesh is; its frames
   // a draft while its camera moves (`FieldQuality`), as the editor's are.
   const previewScene = usePreviewScene(scene, previewing);
@@ -137,16 +140,16 @@ function FieldSurface({ view, data, failure = null, onDeviceFailure }) {
     onChange: next => { setDetail(next); shellRef.current?.scheduleStateSave(); } }], [detail, t]);
 
   // The sliders the model declares (`@range`), its Params tab: a draft is drawn at once through the field's uniforms,
-  // never saved; Quick Edit tells the agent of each (`promptNotes`). Read from the payload, the tab is there before the
-  // field's program has compiled.
-  const parameters = useFieldParameters({ file: view.file.path, sliders: loaded.payload?.sliders || null, scene, onChange: requestFrame });
+  // never saved; Quick Edit carries them to the agent (`promptParameters`). Read from the payload, the tab is there
+  // before the field's program has compiled.
+  const parameters = useFieldParameters({ file: view.file.path, sliders: field.payload?.sliders || null, scene, onChange: requestFrame });
   const fileSections = parameters.parameters.length ? <ParametersSection parameters={parameters} /> : null;
 
   const sceneTools = useSceneTools({ shell, scene, features: FEATURES, state: tools, measurable: true, clearParts: selection.clear });
   const selectActive = !previewing && Boolean(scene) && shell.toolMode === FIELD_TOOL.SELECT;
   const strip = [shell.tools.own({ id: FIELD_TOOL.SELECT, label: t("tool.select"), shortcut: TOOL_SHORTCUTS.select, icon: SELECT_ICON }), ...sceneTools.tools];
   // The picked bodies, as references (`model.gsl#gear1`, a body whose name a reference cannot carry by its index: `#b2`).
-  const { references, chips } = useSceneReferences({ scene, selection, resource: shell.frame.resource });
+  const { references, chips } = useSceneReferences({ scene, selection, resource: shell.frame.resource, subject: host.promptSubject });
   const resourcePath = shell.frame.resource?.path;
   const nameBody = useCallback(reference => {
     const id = reference?.resource?.path === resourcePath && reference.target?.kind === "cad-selector" ? reference.target.selectors[0] : "";
@@ -160,11 +163,10 @@ function FieldSurface({ view, data, failure = null, onDeviceFailure }) {
 
   // The view's menu, under Select (`kit/tools/select/sceneMenu.js`): the reference, Select and Isolate, what is shown,
   // the framing.
-  const host = useViewerHost();
   const viewportRef = useRef(null);
   const contextMenuItems = scene && !previewing && shell.toolMode === FIELD_TOOL.SELECT ? press => sceneMenuEntries({
     press, viewport: viewportRef.current, scene, selected: selectionRef.current.selected, t,
-    copyText: hit => sceneCopyText(shell.frame.resource, [...new Set([...selectionRef.current.selected, hit.id])]),
+    copyText: hit => sceneCopyText(shell.frame.resource, [...new Set([...selectionRef.current.selected, hit.id])], host.promptSubject),
     onCopy: text => { void Promise.resolve(host.clipboard.writeText(text)).catch(() => {}); },
     onSelect: (hit, selected) => selection.select(hit.id, { multiSelect: selected }),
     viewer: () => shellRef.current?.frame.viewerRef.current || null, visibility
@@ -183,7 +185,7 @@ function FieldSurface({ view, data, failure = null, onDeviceFailure }) {
     onShowAll={() => { usage.used("hidden_show_all"); visibility.showAll(); }}
     onUndo={visibility.undoable ? () => { usage.used("hidden_undo"); visibility.undoHide(); } : null}
     isolatedCount={visibility.isolated.length} onExitIsolate={() => { usage.used("hidden_exit_isolate"); visibility.exitIsolate(); }} /> : null;
-  return <RendererShell shell={shell} tools={strip} sidebar={sidebar} fileSections={fileSections} promptNotes={parameters.notes} previewView={previewView}
+  return <RendererShell shell={shell} tools={strip} sidebar={sidebar} fileSections={fileSections} promptParameters={parameters.prompt} previewView={previewView}
     displayGroups={displayGroups}
     contextMenuItems={contextMenuItems} inspect={inspect} subToolbar={sceneTools.subToolbar ?? visibilityRow}
     references={previewing ? NO_REFERENCES : references} referenceChips={previewing ? NO_REFERENCES : chips} nameReference={nameBody}

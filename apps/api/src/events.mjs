@@ -235,7 +235,9 @@ export const CONTROLS = new Set([
   // Settings opened, and the navbar's Donate and Discord: a press, the X that hides Donate, and Settings'
   // Community switches.
   'settings', 'donate', 'discord', 'community_donate', 'community_discord',
-  // Export, by format.
+  // Export, by the format its file is written as, a model's own `.xbf` taken as it is `export_original`. A flat
+  // document's DXF and a KiCad file's own (`export_dxf`, `export_gerbers` to `export_pdf`): no view sends them now,
+  // but older releases do.
   'export_step', 'export_stl', 'export_threemf', 'export_glb', 'export_dxf', 'export_xbf', 'export_original',
   'export_gerbers', 'export_drill', 'export_pos', 'export_bom', 'export_odb', 'export_ipc', 'export_pdf',
   // The home: `home_pick` is Import's File (its Open,
@@ -316,7 +318,7 @@ const UPDATE_PLUGIN = new Set(['none', 'ok', 'failed', 'underway']);
 const UPDATE_OUTCOMES_13 = new Set([...UPDATE_OUTCOMES, 'lost', 'blocked']);
 const UPDATE_ENDED = new Set(['timeout', 'no_program', 'in_use', 'denied', 'disk_full', 'network', 'offline',
   'no_release', 'python', 'platform', 'config_exclude', 'config_index', 'config_tls', 'cad_running', 'broken', 'start_failed',
-  'helper_start', 'packaged', 'unknown', 'none']);
+  'helper_start', 'packaged', 'held', 'unknown', 'none']);
 const UPDATE_CAUSES = { current: new Set([...UPDATE_ENDED, 'already']), failed: UPDATE_ENDED, restored: UPDATE_ENDED,
   lost: new Set(['lost', 'helper_crash']), blocked: new Set(['no_installer', 'no_switch', 'pinned']) };
 // One run of the plugin's install in the agent apps, schema 12's (`cad_server/analytics.py`): who began it -- a person

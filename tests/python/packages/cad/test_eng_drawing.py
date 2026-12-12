@@ -12,6 +12,7 @@ cover the document that reaches disk.
 
 from __future__ import annotations
 
+import math
 import sys
 import unittest
 from pathlib import Path
@@ -43,6 +44,24 @@ def _dim_texts(doc):
         block = doc.blocks.get(dim.dxf.geometry)
         texts.extend(e.text for e in block if e.dxftype() == "MTEXT")
     return texts
+
+
+# A sheet with every kind of edge on it -- the walls of a hole are lines, the hole
+# from above a circle, from the isometric view an ellipse -- as source, so a child
+# process can run it.
+_KINDS_SHEET = """
+from build123d import Box, Cylinder
+from cad.eng_drawing import Sheet
+
+
+def kinds():
+    part = Box(60, 40, 20) - Cylinder(6, 40)
+    sheet = Sheet("A3", title="KINDS")
+    sheet.view(part, "front", at=(100, 200))
+    sheet.view(part, "top", at=(300, 200))
+    sheet.view(part, "iso", at=(200, 90))
+    return sheet
+"""
 
 
 class DrawingSheetTests(unittest.TestCase):
@@ -536,6 +555,38 @@ class DrawingDocumentTests(unittest.TestCase):
             block_drawing()
             self.assertEqual(out.read_bytes(), payload, "an unchanged drawing rebuilds to identical bytes")
 
+    def test_two_fresh_processes_write_the_same_pdf(self) -> None:
+        """The bytes are a function of the part, not of the process: each child
+        has its own hash seed, and the sheet draws lines, circles and ellipses,
+        each fitted from the kernel's splines and each line of the drawing kept
+        once out of the copies the kernel returns."""
+        import os
+        import subprocess
+
+        from cad.eng_drawing import _render_sheet
+        from tests.python.support.paths import SOURCE_PATH
+
+        scope: dict = {}
+        exec(_KINDS_SHEET, scope)
+        doc = _render_sheet(scope["kinds"](), index=1, count=1, label="kinds")
+        drawn = {e.dxftype() for e in doc.modelspace() if e.dxf.layer in ("VISIBLE", "HIDDEN")}
+        self.assertTrue({"LINE", "CIRCLE", "ELLIPSE"} <= drawn, drawn)
+
+        script = _KINDS_SHEET + (
+            "import sys\n"
+            "from cad.eng_drawing import eng_drawing\n"
+            "eng_drawing(out=sys.argv[1])(kinds)()\n")
+        with temporary_directory(prefix="tmp-cad-eng-drawing-") as td:
+            payloads = []
+            for seed in ("1", "2"):
+                out = Path(td) / f"kinds-{seed}.pdf"
+                done = subprocess.run([sys.executable, "-B", "-c", script, str(out)], capture_output=True, text=True,
+                                      env={**os.environ, "PYTHONPATH": SOURCE_PATH, "PYTHONHASHSEED": seed},
+                                      timeout=300)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                payloads.append(out.read_bytes())
+            self.assertEqual(payloads[0], payloads[1], "two processes drew the same sheet to different bytes")
+
     def test_a_sheet_per_page(self) -> None:
         from cad.eng_drawing import Sheet, eng_drawing
 
@@ -641,7 +692,7 @@ class UndimensionedSheetTests(unittest.TestCase):
 
     def test_the_duplicate_and_empty_checks_still_run(self) -> None:
         """Exempting the cut-profile checks must not exempt the rest."""
-        from cad.engine.export.dxf import validate_drawing_document
+        from cad._engine.export.dxf import validate_drawing_document
 
         import ezdxf
 
@@ -784,52 +835,161 @@ class InkTests(unittest.TestCase):
         self.assertTrue(drawn["VISIBLE"] and drawn["HIDDEN"], "both passes drew something")
         self.assertEqual(set(), drawn["VISIBLE"] & drawn["HIDDEN"])
 
-    def test_a_tangent_transition_is_not_drawn_as_a_hidden_edge(self) -> None:
-        """A drawing has no tangent transition line, and one behind material
-        marks nothing a shop can look at.
-
-        `project_to_viewport` bundles OCCT's smooth edges into the hidden half
-        along with sharp edges and silhouettes. A cylindrical face carries a
-        SEAM where it closes on itself, the seam is smooth, and it lands in that
-        bundle -- so wherever the seam happens to face the camera it prints as
-        an extra dashed line the length of the feature. On this disc the right
-        view drew two, the full width of the part, inside its real edges; on a
-        bore the same line runs down the hole's own axis.
-
-        Which view shows it is an accident of where the kernel put the seam, so
-        every view is checked.
-        """
-        from build123d import Cylinder, GeomType, Pos, fillet
+    def test_a_hidden_edge_lying_under_a_visible_one_is_not_drawn(self) -> None:
+        """A pocket cut up from the underside, seen from the front: its front
+        edge lies on the bottom outline, over a third of its length. Drawn, its
+        dashes print over the solid line -- not the same line, so no exact match
+        catches it -- and the outline reads broken there."""
+        from build123d import Box, Pos
         from cad.eng_drawing import Sheet, _render_sheet
 
-        radius, height, blend = 40.0, 10.0, 1.5
-        blank = Pos(0, 0, height / 2) * Cylinder(radius, height)
-        part = fillet(blank.edges().filter_by(GeomType.CIRCLE), blend)
-        tangent = round(height / 2 - blend, 3)
+        part = Box(60, 40, 20) - Pos(0, 0, -5) * Box(20, 20, 10)
+        sheet = Sheet("A3", title="POCKET")
+        sheet.view(part, "front", at=(200, 150))
+        doc = _render_sheet(sheet, index=1, count=1, label="pocket")
 
-        def spans(name: str) -> list:
-            sheet = Sheet("A3", title="FLANGE")
-            view = sheet.view(part, name, at=(200, 150))
-            doc = _render_sheet(sheet, index=1, count=1, label="flange")
-            found = []
-            for entity in doc.modelspace():
-                if entity.dxf.layer != "HIDDEN":
-                    continue
-                points = _points(entity)
-                ys = {round(y - view.at[1], 2) for _x, y in points}
-                xs = [x for x, _y in points]
-                if len(ys) == 1 and max(xs) - min(xs) > radius:
-                    found.append(ys.pop())
-            return found
+        visible = [_points(e) for e in doc.modelspace().query("LINE[layer=='VISIBLE']")]
+        hidden = [_points(e) for e in doc.modelspace().query("LINE[layer=='HIDDEN']")]
+        self.assertTrue(hidden, "the pocket's walls are hidden in the front view")
 
-        for name in ("front", "right"):
-            with self.subTest(view=name):
-                drawn = spans(name)
-                self.assertNotIn(tangent, drawn, f"{name}: a seam is drawn as a hidden edge")
-                self.assertNotIn(-tangent, drawn, f"{name}: a seam is drawn as a hidden edge")
+        def on(point, line) -> bool:
+            (ax, ay), (bx, by) = line
+            cross = (bx - ax) * (point[1] - ay) - (by - ay) * (point[0] - ax)
+            dot = (point[0] - ax) * (bx - ax) + (point[1] - ay) * (by - ay)
+            return abs(cross) < 1e-6 and -1e-6 <= dot <= (bx - ax) ** 2 + (by - ay) ** 2 + 1e-6
+
+        under = [h for h in hidden if any(on(h[0], v) and on(h[1], v) for v in visible)]
+        self.assertEqual(under, [], "a hidden edge is drawn over a visible one")
+
+    def test_edges_are_drawn_as_lines_circles_and_ellipses(self) -> None:
+        """The kernel returns a straight silhouette as a spline; drawn as one it
+        was a 24-point polyline. Each edge is the entity it is: the walls of a
+        hole a LINE, the hole from above a CIRCLE, and from the isometric view
+        an ELLIPSE whose major radius is the hole's and whose minor is that
+        times cos 54.7 degrees, the tilt of the top face to the line of sight."""
+        import math
+
+        from cad.eng_drawing import _render_sheet
+
+        scope: dict = {}
+        exec(_KINDS_SHEET, scope)
+        sheet = scope["kinds"]()
+        doc = _render_sheet(sheet, index=1, count=1, label="kinds")
+
+        drawn = [e for e in doc.modelspace() if e.dxf.layer in ("VISIBLE", "HIDDEN")]
+        self.assertEqual({e.dxftype() for e in drawn}, {"LINE", "CIRCLE", "ELLIPSE"})
+        circles = [e for e in drawn if e.dxftype() == "CIRCLE"]
+        self.assertEqual({round(e.dxf.radius, 6) for e in circles}, {round(6 * sheet.scale, 6)})
+        ellipses = [e for e in drawn if e.dxftype() == "ELLIPSE"]
+        self.assertTrue(ellipses, "the hole in the isometric view")
+        for ellipse in ellipses:
+            major = ellipse.dxf.major_axis
+            self.assertAlmostEqual(math.hypot(major.x, major.y), 6 * sheet.scale, places=6)
+            self.assertAlmostEqual(ellipse.dxf.ratio, 1 / math.sqrt(3), places=6)
+
+    def test_each_ellipse_runs_along_its_projected_circle_from_end_to_end(self) -> None:
+        """An ELLIPSE's radii say which ellipse; only its start and end
+        parameters say which stretch of it, and which way round. Wrong there, an
+        arc runs the other way round its ellipse, millimetres off the part.
+
+        A plate with rounded corners and a boss, seen from the isometric corner,
+        hidden lines drawn. Every circle of it is an ellipse on the sheet: the
+        boss's top and the plate's top corners seen whole, the boss's foot and
+        the plate's bottom corners seen where the wall below them faces the eye
+        and hidden where it does not, split where the silhouette touches them,
+        at 45 and -135 degrees round their centre from +X. Every point the sheet
+        draws along each ELLIPSE is taken back, through the view's own
+        projection of model points, to the circle it belongs to and the angle
+        round it: it must lie on the circle, on the stretch of it its layer
+        says, each stretch one entity from one end to the other. Some of these
+        arcs run clockwise in the sheet's frame and some counter-clockwise.
+
+        The front view beside it holds the boss's walls, which the kernel
+        returns as splines: each is a LINE, as every edge on the sheet is the
+        entity it is.
+        """
+        import numpy as np
+        from build123d import Align, Axis, Box, Cylinder, Pos, fillet
+        from cad.eng_drawing import Sheet, _Projection, _edges_bounds, _render_sheet
+
+        align = (Align.CENTER, Align.CENTER, Align.MIN)
+        length, width, foot, top, corner = 80.0, 50.0, 12.0, 18.0, 5.0
+        boss, (bx, by) = 8.0, (-20.0, -10.0)
+        plate = fillet(Box(length, width, foot, align=align).edges().filter_by(Axis.Z), corner)
+        part = plate + Pos(bx, by, foot) * Cylinder(boss, top - foot, align=align)
+        sheet = Sheet("A3", title="BOSS")
+        view = sheet.view(part, "iso", at=(150, 160))
+        sheet.view(part, "front", at=(320, 160))
+        doc = _render_sheet(sheet, index=1, count=1, label="boss")
+        drawn = [e for e in doc.modelspace() if e.dxf.layer in ("VISIBLE", "HIDDEN")]
+        self.assertEqual(set(), {e.dxftype() for e in drawn} - {"LINE", "ARC", "CIRCLE", "ELLIPSE"})
+
+        # The circles: (centre, radius, the degrees it spans, whether it is seen
+        # whole). A circle at the bottom of a wall is seen where the wall's
+        # outward normal, (cos a, sin a, 0), faces the eye at (1, -1, 1).
+        circles = [((bx, by, top), boss, (0.0, 360.0), True), ((bx, by, foot), boss, (0.0, 360.0), False)]
+        for sx, sy, start in ((1, 1, 0.0), (-1, 1, 90.0), (-1, -1, 180.0), (1, -1, 270.0)):
+            centre = (sx * (length / 2 - corner), sy * (width / 2 - corner))
+            circles += [((*centre, foot), corner, (start, start + 90.0), True),
+                        ((*centre, 0.0), corner, (start, start + 90.0), False)]
+
+        projection = _Projection(part, "iso")
+        x0, x1, y0, y1 = _edges_bounds(list(projection.visible) + list(projection.hidden))
+
+        def on_sheet(point):
+            x, y = projection.point(point)
+            return np.array([view.at[0] + (x - (x0 + x1) / 2) * sheet.scale,
+                             view.at[1] + (y - (y0 + y1) / 2) * sheet.scale])
+
+        def angles(points, circle):
+            """Each sheet point's angle round the circle in degrees, unwrapped
+            along the points, and how far off the circle it is in millimetres."""
+            (cx, cy, cz), radius, _span, _whole = circle
+            centre = on_sheet((cx, cy, cz))
+            axes = np.column_stack([on_sheet((cx + radius, cy, cz)) - centre,
+                                    on_sheet((cx, cy + radius, cz)) - centre])
+            cos_sin = np.linalg.solve(axes, (np.asarray(points) - centre).T)
+            return (np.degrees(np.unwrap(np.arctan2(cos_sin[1], cos_sin[0]))),
+                    np.abs(np.hypot(*cos_sin) - 1) * radius)
+
+        def seen(circle, degrees):
+            return circle[3] or math.cos(math.radians(degrees)) - math.sin(math.radians(degrees)) > 0
+
+        written: dict[tuple[int, str], list] = {}
+        for entity in doc.modelspace().query("ELLIPSE"):
+            tool = entity.construction_tool()
+            points = [(v.x, v.y) for v in tool.vertices(tool.start_param + tool.param_span * k / 360
+                                                        for k in range(361))]
+            index = min(range(len(circles)), key=lambda i: angles(points, circles[i])[1].max())
+            theta, off = angles(points, circles[index])
+            self.assertLess(off.max(), 1e-6, f"{entity.dxf.layer} ELLIPSE off the circle {circles[index]}")
+            written.setdefault((index, entity.dxf.layer), []).append(theta)
+
+        for index, circle in enumerate(circles):
+            low, high = circle[2]
+            splits = {low % 360, high % 360} | ({45.0, 225.0} if not circle[3] else set())
+            for layer in ("VISIBLE", "HIDDEN"):
+                expected = [d for d in np.arange(low + 0.5, high, 1.0) if seen(circle, d) == (layer == "VISIBLE")]
+                arcs = written.get((index, layer), [])
+                with self.subTest(circle=circle[:2], layer=layer):
+                    # One entity for the stretch, as long as the stretch.
+                    self.assertEqual(len(arcs), 1 if expected else 0)
+                    if not arcs:
+                        continue
+                    [theta] = arcs
+                    self.assertAlmostEqual(abs(theta[-1] - theta[0]), len(expected), places=4)
+                    if high - low < 360 or not circle[3]:  # a circle seen whole has no ends
+                        for end in (theta[0], theta[-1]):
+                            self.assertTrue(any(abs((end - split + 180) % 360 - 180) < 1e-4 for split in splits),
+                                            f"an end at {end:.4f} degrees, not at one of {sorted(splits)}")
+                    # Every point between the ends on its own stretch: an arc swept
+                    # the wrong way round leaves it.
+                    inside = [((d - low) % 360 <= high - low + 1e-6) and seen(circle, d) == (layer == "VISIBLE")
+                              for d in theta[1:-1]]
+                    self.assertTrue(all(inside), f"the {layer} arc runs off its stretch of {circle[:2]}")
 
     def test_real_hidden_edges_and_silhouettes_survive(self) -> None:
-        """Dropping tangents must not drop a bore's walls or a sharp edge."""
+        """The hidden half holds a bore's walls: the silhouettes a hole is read from."""
         from build123d import Box, Cylinder, Pos
         from cad.eng_drawing import Sheet, _render_sheet
 
@@ -902,6 +1062,20 @@ class InkTests(unittest.TestCase):
 
         marks = [e for e in doc.modelspace().query("LINE") if e.dxf.layer == "CENTER"]
         self.assertEqual(2, len(marks), "one horizontal and one vertical arm, not two of each")
+
+    def test_the_drawing_uses_only_build123d_s_public_names(self) -> None:
+        """A private name of build123d can be renamed or changed by any patch
+        release, and the pin allows every 0.14.x. Imported inside a function, a
+        rename passes every import and fails the first drawing a person makes."""
+        import ast
+
+        import cad.eng_drawing
+
+        tree = ast.parse(Path(cad.eng_drawing.__file__).read_text(encoding="utf-8"))
+        private = sorted(f"{node.module}.{alias.name}" for node in ast.walk(tree)
+                         if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "build123d"
+                         for alias in node.names if alias.name.startswith("_"))
+        self.assertEqual([], private)
 
 
 class ScaleSuggestionTests(unittest.TestCase):

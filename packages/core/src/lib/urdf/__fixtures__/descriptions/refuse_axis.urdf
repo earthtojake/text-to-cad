@@ -1,0 +1,4 @@
+<?xml version="1.0"?>
+<!-- An axis the validator lets through (not every component zero) that has no direction. -->
+<robot name="refuse_axis"><link name="a"/><link name="b"/>
+  <joint name="spin" type="continuous"><parent link="a"/><child link="b"/><axis xyz="1e-13 0 0"/></joint></robot>

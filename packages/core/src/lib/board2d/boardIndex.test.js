@@ -159,7 +159,7 @@ test("Placement draws the pads, the holes and airwires under the highlight; a po
     "GND's airwire drawn in the selection's colour");
 });
 
-test("a net in focus steps the rest back lightly, at least half its contrast kept, an isolation further; on a face in 3D only the board", () => {
+test("a net in focus steps the rest back lightly, at least half its contrast kept, an isolation further, across the pane", () => {
   const index = createBoardIndex(BOARD);
   const alpha = (rgba) => Number(/rgba\(.*,\s*([\d.]+)\)/.exec(rgba)[1]);
   for (const [scheme, colors] of Object.entries(BOARD_OVERLAY_THEMES)) {
@@ -167,15 +167,9 @@ test("a net in focus steps the rest back lightly, at least half its contrast kep
     assert.ok(alpha(colors.isolatedDim) > alpha(colors.dim), `${scheme}: isolating steps the rest back further`);
   }
   const frame = { transform: { scale: 10, offsetX: 0, offsetY: 0 }, width: 400, height: 300, dim: true, selection: [index.resolve("#net:GND")] };
-  // In 2D the wash is the pane's.
   const flat = recordingContext();
   drawBoardOverlay(flat.ctx, index, frame);
   assert.deepEqual(flat.marks[0], { op: "fillRect", style: BOARD_OVERLAY_THEMES.dark.dim, points: [] });
-  // On a face, the board's outline alone (page millimetres, through the face's transform), evenodd: no pane-wide sheet.
-  const face = recordingContext();
-  drawBoardOverlay(face.ctx, index, { ...frame, dimArea: [[[0, 0], [30, 0], [30, 20], [0, 20]]] });
-  assert.equal(face.marks.some((mark) => mark.op === "fillRect"), false);
-  assert.deepEqual(face.marks[0], { op: "fill", style: BOARD_OVERLAY_THEMES.dark.dim, points: [[0, 0], [300, 0], [300, 200], [0, 200]] });
 });
 
 test("a lit net is edged under its copper, the edge 3:1 or more by lightness against the washed board in light, dark in dark", () => {

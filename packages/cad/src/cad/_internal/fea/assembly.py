@@ -162,7 +162,7 @@ def _close_pairs(boxes: list) -> list[tuple[int, int]]:
     Each box is compared only with the ones that start before it ends, so a
     long assembly costs its neighbours, not every pair of parts.
     """
-    from cad.engine.kernel.bounds import box_limits
+    from cad._engine.kernel.bounds import box_limits
     bounds = [(index, box_limits(box)) for index, box in enumerate(boxes) if not box.IsVoid()]
     bounds.sort(key=lambda item: item[1][0])
     pairs = []
@@ -268,7 +268,7 @@ def part_gap(first: Part, second: Part) -> float | None:
 
 def part_centre(part: Part) -> tuple[float, float, float]:
     """The centre of a part's bounding box, mm."""
-    from cad.engine.kernel.bounds import box_limits
+    from cad._engine.kernel.bounds import box_limits
     xmin, ymin, zmin, xmax, ymax, zmax = box_limits(bounding_box(part.shape, 0.0))
     return ((xmin + xmax) / 2, (ymin + ymax) / 2, (zmin + zmax) / 2)
 

@@ -104,8 +104,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     out = args.out or Path("tmp/bench") / time.strftime("dfm-%Y%m%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=False)
-    import cad
+    from cad._internal.verbs import operation
 
+    check = operation("step", "dfm")  # what `cad dfm PART.step` runs
     rows: list[dict[str, Any]] = []
     with open(out / "rows.jsonl", "a", encoding="utf-8") as log:
         log.write(json.dumps({"python": sys.version, "files": len(chosen), "processes": processes,
@@ -114,7 +115,7 @@ def main(argv: list[str] | None = None) -> int:
             for process in processes:
                 start = time.perf_counter()
                 try:
-                    result = cad.step.dfm(path, process=process)
+                    result = check(path, process=process)
                     row = row_of(path, process, result, time.perf_counter() - start)
                 except Exception as error:  # noqa: BLE001 - a check that raises is a row, not the batch's end
                     row = {"file": str(path), "bytes": path.stat().st_size, "process": process,

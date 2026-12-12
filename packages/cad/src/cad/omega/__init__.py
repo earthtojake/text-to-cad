@@ -11,8 +11,9 @@ stays ``gsl``'s: ``cad run gsl compile -t stl part.gsl`` meshes, ``cad run gsl r
 What is missing without us is the guarantee: ``gsl`` exits 0 on a mesh that is empty, open, non-manifold,
 inside-out, cut off at its box or missing a wall thinner than a cell. The type's operations give it, and their
 code is here: one mesh, meshed with values for the model's names, judged against the field and kept once it has
-passed (``_mesh``, its judgement ``_check``), which ``cad.gsl.validate`` says, ``cad.gsl.export`` writes and
-``cad.gsl.snapshot`` draws.
+passed (``_mesh``, its judgement ``_check``), which ``cad inspect part.gsl`` says, ``cad export part.gsl OUT``
+writes and ``cad snapshot part.gsl OUT.png`` draws (``cad.gsl._check``); and the field the viewer's page marches
+(``_shader``).
 
 Everything loads on first use: ``import cad.omega`` imports no omega_core. A helper called where the extra is
 missing says so by name (``cad[omega]``), as every integration's does.

@@ -17,14 +17,20 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from cad import kicad_pcb, kicad_sch
+from cad import kicad_pcb
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # the samples' shared code (models/electronics/shared)
+from shared import facts  # noqa: E402
+from shared.facts import inside  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-sch, board = kicad_sch.read(str(HERE / "pinball.kicad_sch")), kicad_pcb.read(str(HERE / "pinball.kicad_pcb"))
+with kicad_pcb.edit(HERE / "pinball.kicad_pcb") as b:  # a read: a block that changes nothing saves nothing
+    board = facts.read(b, HERE / "pinball.kicad_pcb")
+pins = facts.schematic_pins(HERE / "pinball.kicad_sch")  # KiCad's own netlist: each pin's net
 problems = 0
 
 # 1. pin by pin
-want = {(pin.ref, pin.number): pin.net for pin in sch.pins if not pin.ref.startswith("#")}
+want = {(pin.ref, pin.number): pin.net for pin in pins if not pin.ref.startswith("#")}
 have = {}
 for part in board.parts:
     for pad in part.pads:
@@ -86,8 +92,6 @@ for ref, pin, cap in sorted(caps):
     print(f"  {ref}.{pin} - {cap}: {d:.2f} mm" + ("" if d <= 8.0 else "  (review: over 8 mm)"))
 
 # 5. ground under the USB pair
-from cad.kicad_pcb import inside  # noqa: E402
-
 fills = [f for z in board.zones if z.net == "GND" and z.layer == "In1.Cu" for f in z.fills]
 missing = 0
 for t in board.tracks:

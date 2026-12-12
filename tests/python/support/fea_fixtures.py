@@ -59,16 +59,15 @@ def quiet():
 
 
 def study_of(document: Path):
-    """``cad.<type>.solve`` for the document's type: ``cad.step.solve`` for a STEP, ``cad.xbf.solve`` for an .xbf."""
-    import importlib
-
+    """What ``cad fea FILE`` runs for the document's type: a STEP's study for a STEP, an xbf's for an .xbf."""
+    from cad._internal.verbs import operation
     from cad.registry import type_of
 
-    return importlib.import_module(f"cad.{type_of(document).id}").solve
+    return operation(type_of(document).id, "solve")
 
 
 def solve(step: Path, out: Path, study: dict, *, pictures: bool = False, **options):
-    """A solve (``cad.<type>.solve`` with a study) with its progress lines silenced, and its pictures drawn only when
+    """A solve (``cad fea FILE`` with a study) with its progress lines silenced, and its pictures drawn only when
     ``pictures`` (``PICTURES``)."""
     from unittest import mock
 
@@ -79,14 +78,14 @@ def solve(step: Path, out: Path, study: dict, *, pictures: bool = False, **optio
 
 
 def setup(document: Path, **options):
-    """A study's setup (``cad.<type>.solve`` with no study): the parts, the pairs and one part's faces, quietly."""
+    """A study's setup (``cad fea FILE`` with no study): the parts, the pairs and one part's faces, quietly."""
     with quiet():
         return study_of(document)(document, **options)
 
 
 def reported(result) -> dict:
     """The result as ``--json`` prints it: everything a solve says, the file aside."""
-    from cad_server._internal.cli_from_function import result_payload
+    from cad._cli.from_function import result_payload
 
     return result_payload(result)
 

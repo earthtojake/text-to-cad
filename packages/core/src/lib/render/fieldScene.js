@@ -1,7 +1,7 @@
 // A field's scene: an implicit model drawn by marching it, with no mesh.
 //
-// The engine answers what the page marches a GSL model with (`GET
-// /api/v1/documents/gsl/<id>/field`): a GLSL ES 3.00 library that defines
+// A backend makes what the page marches a GSL model with (the `field`
+// piece of its document's version): a GLSL ES 3.00 library that defines
 // `gsl_march` (the first surface along a ray, written by omega's gsl), one
 // std140 uniform block carrying time and the model's sliders with the byte
 // each sits at, the textures the field reads, and the box to march. This
@@ -412,7 +412,7 @@ function texture3d(THREE, described, bytes) {
  * that falls short is said to, never drawn around.
  *
  * @param {WebGL2RenderingContext} gl
- * @param {object} payload  `GET .../field`'s answer.
+ * @param {object} payload  The document's `field` piece, read.
  * @returns {{ limit: string, needs: number, has: number } | null}
  */
 export function fieldShortfall(gl, payload) {
@@ -434,7 +434,7 @@ export function fieldShortfall(gl, payload) {
  * each texture it names.
  *
  * @param {typeof import("three")} THREE
- * @param {object} payload  `GET .../field`'s answer.
+ * @param {object} payload  The document's `field` piece, read.
  * @param {Record<string, ArrayBuffer>} [textures]  Each texture's raw texels, by its `name`.
  * @param {{ now?: () => number }} [options]  `now`: the clock the frames' cost is read by, in ms.
  * @returns {import("../viewer/sceneContract.js").KitScene & {

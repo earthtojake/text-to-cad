@@ -1,0 +1,1 @@
+<robot name="r"><link name="arm"><visual><origin xyz="0 0 0.11"/><geometry><mesh filename="millimetres.3mf" scale="0.001 0.001 0.001"/></geometry></visual></link></robot>

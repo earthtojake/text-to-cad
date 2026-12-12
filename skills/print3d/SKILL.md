@@ -23,9 +23,9 @@ the cad skill's.
 
 ## Setup
 
-Written for `cad==0.11.25`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
-than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
-`cad update`.
+Written for `cad==0.11.25`. The `cad_*` tools, where your app offers them, need no install. Before your first
+`cad` command in a chat, run `cad --version`. If it fails, or `cad` is missing or older than 0.11.12,
+run `uv tool install --force cad`. If it is older than the release this skill was written for, run `cad update`.
 
 If cad is a major or minor version newer than this skill, tell the person to update the text-to-cad plugin:
 https://github.com/earthtojake/text-to-cad
@@ -35,8 +35,8 @@ https://github.com/earthtojake/text-to-cad/tree/main/docs/migrations
 `cad` is needed only to write the mesh a slicer takes from a text-to-cad model or a STEP:
 
 ```bash
-cad model export "$ID" part.3mf
-cad step export part.step part.3mf
+cad export part.xbf part.3mf
+cad export part.step part.3mf
 ```
 
 OrcaSlicer is the person's own install: `brew install --cask orcaslicer` on macOS (its command line is
@@ -127,7 +127,7 @@ OrcaSlicer's command line writes no thumbnail, so the printer's file list shows 
 one from a snapshot of the model, at the sizes and formats the printer profile names in the G-code:
 
 ```bash
-cad stl snapshot part.stl part.png --camera iso
+cad snapshot part.stl part.png --camera iso
 cad orcaslicer thumbnails out/plate_1.gcode --image part.png
 ```
 

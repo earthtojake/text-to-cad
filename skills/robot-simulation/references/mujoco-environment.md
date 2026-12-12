@@ -36,13 +36,13 @@ to pick up. The rest of this file runs from it:
 # src/gripper.py
 import build123d as bd
 from bd_materials import metals, plastics
-from cad import model
+from cad import xbf
 from cad.build123d import frame, gear_pair, limits, mechanism_state
 
 CLOSE = 20  # degrees each finger turns from open to closed
 
 
-@model
+@xbf
 def gripper():
     palm = bd.Box(60, 30, 20, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
     palm.label = "palm"
@@ -56,7 +56,7 @@ def gripper():
         pivot = bd.Axis((x, 0, 20), (0, 1, 0))   # +angle turns the left finger in
         bd.RevoluteJoint(name, palm, axis=pivot, angular_range=travel)
         bd.RigidJoint(name, finger, bd.Plane(origin=pivot.position, z_dir=pivot.direction).location)
-        palm.joints[name].connect_to(finger.joints[name], angle=0)   # as built: open
+        palm.joints[name].attach(finger.joints[name], angle=0)   # as built: open
         fingers.append(finger)
     assembly = bd.Compound(children=[palm, *fingers], label="gripper")
     gear_pair(assembly, "grip", left=CLOSE, right=-CLOSE)   # 0 open, 1 closed
@@ -66,7 +66,7 @@ def gripper():
     return assembly
 
 
-@model
+@xbf
 def block():
     body = bd.Box(40, 40, 40, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
     body.label = "block"
@@ -83,7 +83,7 @@ Declare on finished parts, as a material is set: an operation after a `frame()`,
 or `point_mass()` makes a new shape that has lost it, with no warning, while a move or a copy keeps
 it.
 
-`cad model export "$ID" sim/gripper.xml` writes the file a MuJoCo function starts from (`spec()`
+`cad export src/gripper.xbf sim/gripper.xml` writes the file a MuJoCo function starts from (`spec()`
 holds the same), abridged:
 
 ```xml
@@ -186,7 +186,7 @@ path:
   each for a part that should not collide (a fastener, a cover, a motor inside its case). `fit` and
   `decompose` return the same list for what they made.
 
-**Naming a part.** A part is its label path as `cad model inspect` prints it (`gripper/left`). Its
+**Naming a part.** A part is its label path as `cad inspect` prints it (`gripper/left`). Its
 last segment, or any trailing run of segments, is enough where that names one part (`left`,
 `left_servo/case`); a name that fits none or several is refused with the candidates. A part placed
 several times (one servo in each joint) has a path per occurrence. Parts of one label in one link

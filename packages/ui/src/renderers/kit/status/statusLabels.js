@@ -11,7 +11,6 @@ const KEYS = Object.freeze({
   "Opening model": "loading.openingModel",
   "Reading model": "loading.readingModel",
   "Importing model": "loading.importingModel",
-  "Building model": "loading.buildingModel",
   "Meshing parts": "loading.meshingParts",
   "Loading geometry": "loading.loadingGeometry",
   "Preparing view": "loading.preparingView",

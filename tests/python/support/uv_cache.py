@@ -1,5 +1,5 @@
 """uv's cache filled with what an offline install of this installation's kernel environment reads. The base
-environment is installed from uv's cache first (``cad_server._internal.base``: ``--offline``, then the network
+environment is installed from uv's cache first (``cad._envs.base``: ``--offline``, then the network
 for what it lacks), so a test that counts what uv is asked, or that runs uv offline, needs the cache to hold it.
 An environment synced from a lock (``uv sync``: the checkout's, and CI's) leaves the cache without the index
 pages an unlocked resolution reads and without any wheel but the lock's; pip and ``uv pip install`` filled it."""
@@ -18,7 +18,7 @@ def warm(folder: Path) -> None:
     environment in ``folder`` with the network, so uv's cache holds it: the index pages an unlocked resolution
     reads and the wheels it picks. Where the cache holds them already this downloads nothing; with no network it
     does nothing, and what runs after reads what the cache holds."""
-    from cad_server._internal import base
+    from cad._envs import base
 
     uv, own = base.find_uv(), base._own()
     env = Path(folder) / "warm"

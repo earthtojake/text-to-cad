@@ -26,9 +26,9 @@ flat pattern is a toolpath, not a document: that is the cad skill's.
 
 ## Setup
 
-Written for `cad==0.11.25`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
-than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
-`cad update`.
+Written for `cad==0.11.25`. The `cad_*` tools, where your app offers them, need no install. Before your first
+`cad` command in a chat, run `cad --version`. If it fails, or `cad` is missing or older than 0.11.12,
+run `uv tool install --force cad`. If it is older than the release this skill was written for, run `cad update`.
 
 If cad is a major or minor version newer than this skill, tell the person to update the text-to-cad plugin:
 https://github.com/earthtojake/text-to-cad
@@ -106,7 +106,7 @@ run leaves any earlier PDF untouched.
   arrowheads at true size at any drawing scale, and a title block (title, part number, material,
   scale, projection, revision, `SHEET n OF m`) with numbered notes above it. Text longer than its
   title-block cell is set smaller, then cut with an ellipsis, and nothing says so: read the title
-  block in the PDF. Hidden tangent edges (a fillet running into a face) are not drawn.
+  block in the PDF. Hidden tangent edges (a fillet running into a face) are drawn dashed too.
 - The PDF's bytes are a function of its content, with no creation date: an unchanged drawing rebuilds
   to an identical file.
 - **Tolerances are only the ones written** (`tol=`, `fit=`, `general_tolerance=`), from the design's

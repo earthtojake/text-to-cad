@@ -42,7 +42,7 @@ from pathlib import Path
 
 import build123d as bd
 import numpy as np
-from cad import model, step
+from cad import xbf, step
 from cad.build123d import frame, limits
 
 from lib.step_links import (Printed, assign, centroid, cylinder_axes, leaves, mesh, nearest_link, printed_density,
@@ -171,7 +171,7 @@ def _material(part, finished) -> None:
     part.color = color
 
 
-@model
+@xbf
 def so101():
     from bd_materials import plastics
 
@@ -281,7 +281,7 @@ def so101():
         bd.RigidJoint(name, assemblies[child], bd.Plane(origin=axis.position, z_dir=axis.direction).location)
     for parent, child in JOINTS:
         name = JOINTS[(parent, child)]
-        assemblies[parent].joints[name].connect_to(assemblies[child].joints[name], angle=0)  # as built: the STEP pose
+        assemblies[parent].joints[name].attach(assemblies[child].joints[name], angle=0)  # as built: the STEP pose
     arm = bd.Compound(children=list(assemblies.values()), label="so101")
     for name in joints:
         limits(arm, name, effort=SERVO_EFFORT, velocity=SERVO_VELOCITY)

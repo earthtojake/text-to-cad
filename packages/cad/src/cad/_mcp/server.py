@@ -1,0 +1,1225 @@
+"""CAD beside an agent's chat, as an MCP App: one MCP session's server (``Server``), which the protocol core
+(``core.Core``) opens at the session's ``initialize`` and hands every request after it.
+
+Nothing heavy happens until a tool needs it: initialize and tools/list read no model file and import no CAD kernel.
+What a session's views share -- the open views, what was last shown -- is the session's own memory.
+
+One page serves every surface. The tool that opens a surface returns a *launch* -- a model by its absolute path with
+its document's read, or the home with its lists -- and the page renders it; a view browses from its model's folder,
+so nothing says where it may browse. Once open, a view makes ONE call each second, ``cad_sync``: it says what it
+shows (its model, whether a person just touched it) and what it watches (documents by id, places of the home), and
+gets back the agent's shows and the router's events since its cursor.
+Everything else -- its model's files, what the viewer makes of them, the library and the home's Open, Reveal, the person's
+analytics answer and language -- it reaches through ``cad_http``, the one router of the process serving the app,
+which every session there shares. No call is held open (``views.py``). Agents name models by absolute path only.
+The CAD app is never offered an update: its release is the one the agent app's plugin pins.
+
+Which apps are offered tools is decided at initialize (``host.py``): the Codex app alone, the one app whose
+CAD view is verified. Every other app is offered none, and shows a model the way it shows any web page.
+
+- *Tabs* (the Codex app). The host presents CAD as a sidebar page, a tab per thread and a file handler. The
+  agent opens a tab once (``cad_open``) and then drives it (``cad_show``). Codex starts one ``cad mcp`` and MCP
+  session per thread, so a call that names no view reaches the thread's own tab. Beside them the agent has the verb
+  tools (``cad_build``, ``cad_inspect``, ``cad_snapshot``, ``cad_export``, ``cad_dfm``, ``cad_list``, ``cad_delete``,
+  ``cad_push``, ``cad_clone``: ``catalog.py``), each its ``cad`` command run with ``--json`` in a process of its own
+  (``_verb``), which needs no view.
+- *No tools* (``text``): every other app, whatever it declares (Cursor, the Claude apps, Gemini CLI, ...), and
+  Codex launched by a program that shows no views (``codex exec``, its terminal UI). Such an app shows a model
+  with the link ``cad viewer`` prints.
+The server never waits for a view to show a model.
+
+Codex greets the server alike from its app, ``codex exec`` and its terminal UI. ``cad mcp`` reads which program
+launched it (``host.presentation``); where that is unknown (Windows, a wrapper), a call whose turn says
+``exec`` is served as an app with no views, before anything the host declared: ``cad_open`` and ``cad_show`` succeed
+and say that this app shows no CAD view, so the agent shows the model's page another way, and where that page is
+(``_no_pane``). Nothing here starts, asks or opens the viewer service: that is the person's own.
+Where nothing says yet, ``cad_open`` claims no tab: it says the tab opens with its answer where the host shows
+CAD tabs, and until a view calls back its answers say to show the model's page another way too (``UNPROVEN``).
+
+``CAD_MCP_PRESENTATION=tabs|text`` in ``cad mcp``'s environment forces a presentation on any client: a
+development switch, for testing.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+import logging
+import os
+import secrets
+import signal
+import subprocess
+import sys
+import threading
+import time
+from typing import Any, Callable
+from urllib.parse import unquote, urlparse
+
+from cad.registry import DOCUMENT_TYPES
+
+from cad._viewer.scanner import VIEWER_EXTENSIONS
+
+from . import host
+from .catalog import listed
+from . import protocol
+from .protocol import ICON, INVALID_PARAMS, METHOD_NOT_FOUND, PROTOCOL, READ_ONLY, TITLE, RequestContext, RpcError
+from .ui import AppPage
+from .views import POLL_SECONDS, ViewRegistry
+
+LOG = logging.getLogger("cad._mcp")
+
+# The formats every surface opens, as the agent is told them and as a host's file handler offers them: a
+# cad engine document (XBF) among them, and a KiCad board and schematic.
+EXTENSIONS = sorted(set(VIEWER_EXTENSIONS))
+# File formats alone, by their own names: a model's file is an XBF.
+FORMATS = ", ".join(entry.title for entry in DOCUMENT_TYPES.values())
+
+# How long after cad_open a show that finds no view takes the tab it opened to be still opening: the host loads the
+# page, then the page its model. A show never waits for it: the tab shows the model as it first syncs, within as long
+# after the show.
+_OPENED_WITHIN = 60.0
+
+# What a session offered no tools runs instead: the `cad` command, which every host's agent runs in its shell where it
+# is installed. This server is no install of it (an agent app's server line most often runs it from uv's cache), so
+# what it says holds whether or not one is.
+COMMANDS = ("To export a model, inspect it or snapshot it for yourself, run `cad export model.xbf model.step`, "
+            "`cad inspect model.xbf` or `cad snapshot model.xbf out.png` in a shell, with the model's .xbf or any "
+            "CAD file's path (`cad inspect part.step`).")
+# The verb tools (``catalog.py``), each its command run with --json.
+VERBS = ("To build a model, call cad_build with its script's absolute path and ::MODEL (/work/arm.py::arm). "
+         "To read a model, draw it into a PNG, write it in another format or check that it can be made, call "
+         "cad_inspect, cad_snapshot, cad_export or cad_dfm with the absolute path of its .xbf or of any CAD file: each "
+         "runs the `cad` command of its name with --json and answers that command's JSON, so `cad <verb> --help` "
+         "says what each takes.")
+
+INSTRUCTIONS = (
+    f"CAD shows local CAD models ({FORMATS}) in a viewer tab beside the chat. "
+    "To show a model, call cad_show with the absolute path of its .xbf (building it writes it) or of any CAD "
+    "file: it switches an open viewer and never opens a tab. "
+    "Only when cad_show reports no open viewer, call cad_open, once. "
+    "Viewers follow every rebuild of a model and every save of a file, so never reopen after a rebuild. " + VERBS
+)
+
+# A session offered no tools (``text``: see the module): what it is told instead.
+NO_TOOLS_INSTRUCTIONS = (
+    "This CAD server offers no tools here: this app shows no CAD views. Use the `cad` command in a shell instead: "
+    "this server is no install of it, so where `cad --version` finds none, `uv tool install cad` installs it. "
+    + COMMANDS
+    + " To show a model, give the user the link `cad viewer` prints, which opens in the app's browser pane or their "
+    "browser."
+)
+
+# What an answer that shows a model adds where nothing says the host shows CAD tabs (a Codex whose launcher is
+# unknown), until a view has called back in the session (``_call``).
+UNPROVEN = ("Until a CAD tab opens in this thread, nothing says this app shows one: show the model's page another way "
+            "too (its url is what `cad viewer --json {model}` prints).")
+# What a show answers in an app that shows no CAD view (``_no_pane``): never an error, the agent's cue to show the
+# model's page another way. ``{page}`` says where that page is: a file of this computer's by ``cad viewer --json``, a
+# document on the remote at its link.
+NO_PANE = "This app shows no CAD view, so nothing was shown. Show the model's page another way: {page}."
+
+class ToolFailed(Exception):
+    """A tool call that fails the way its caller should read: as the tool's result. ``reason`` is why, in
+    telemetry's words (``cad._telemetry.recorder.FAILURES``), named where it is raised: never read from the message."""
+
+    def __init__(self, message: str, reason: str, *, refused: str | None = None,
+                 structured: dict[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.reason = reason
+        # A page's call refused for its capability (``_app_only``): ``capability`` where it carried none,
+        # ``stale`` where it carried one this server does not take. The page reads it, never the words, and asks
+        # for its launch again (``cad_resume``).
+        self.refused = refused
+        # A verb tool's command's own refusal, its JSON as the command said it (``CommandRefused``).
+        self.structured = structured
+
+
+# A verb tool's command's refusal (``cad._cli.errors.REASONS``) as its call's failure is counted
+# (``cad._telemetry.recorder.FAILURES``): the caller's input, a file that is not there or of a type the verb does
+# not take, the viewer not reached, cad's own mistake (which the command reported itself); else the work's.
+_VERB_FAILURES = {"usage": "bad_request", "invalid_argument": "bad_request", "confirmation_required": "bad_request",
+                  "not_found": "no_file", "wrong_type": "not_cad", "not_running": "no_viewer",
+                  "other_release": "no_viewer", "engine_unavailable": "no_viewer", "internal_error": "bug"}
+
+
+class CommandRefused(ToolFailed):
+    """A verb tool's command's own refusal (``_verb``): what it printed, and its JSON (``answer``, its failure contract's
+    ``{"ok": false, "error", "reason"}``), counted by the reason the command named (``_VERB_FAILURES``)."""
+
+    def __init__(self, said: str, answer: dict[str, Any]) -> None:
+        super().__init__(said, _VERB_FAILURES.get(answer["reason"], "other"), structured=answer)
+
+
+# What a verb tool's process runs (``_verb``) before its command: its words -- their JSON, one line -- read from its
+# standard input, never its command line, which holds less than a call may give (one word 128 KiB on Linux, the whole
+# line 32,767 characters on Windows: a Quick Edit packet's ink passes both). The input then stays open while the
+# command runs, its leash: at its end -- the call stopped, or this process gone, however it went, killed too -- the
+# command ends at once, and on macOS and Linux every process of its group with it (``_verb`` gives it a session of its
+# own; what it starts for everyone, the viewer, a reader, a worker, starts in a session of its own and is left).
+# A command that waits for work on the remote (a build there, a verb on a document's link) first cancels it
+# (``cad._share.tasks.abandon``, where that module was loaded): the remote would run on for a call nobody reads, and
+# a build would commit its document.
+_LEASHED = ("import json, os, signal, sys, threading\n"
+            "from cad._state.places import standard_input_aside\n"
+            "given, line = standard_input_aside(), b''\n"
+            "while b'\\n' not in line:\n"
+            "    read = os.read(given, 65536)\n"
+            "    if not read:\n"
+            "        break\n"
+            "    line += read\n"
+            "words = json.loads(line)\n"
+            "def leash():\n"
+            "    try:\n"
+            "        while os.read(given, 65536):\n"
+            "            pass\n"
+            "    except OSError:\n"
+            "        pass\n"
+            "    try:\n"
+            "        remote = sys.modules.get('cad._share.tasks')\n"
+            "        if remote is not None:\n"
+            "            remote.abandon()\n"
+            "    except BaseException:\n"
+            "        pass\n"
+            "    if os.name != 'nt' and os.getpgrp() == os.getpid():\n"
+            "        os.killpg(0, signal.SIGKILL)\n"
+            "    os._exit(1)\n"
+            "threading.Thread(target=leash, name='cad-leash', daemon=True).start()\n")
+# The command is run as the CAD app's (``cad._cli.main``'s ``app``): no check for a newer release, its waits on other
+# processes bounded within the minute an agent app gives a tool call, and its words of what to do naming no `cad`
+# command, which need not be installed.
+_COMMAND = _LEASHED + "from cad._cli import main\nsys.exit(main(words, app=True))\n"
+
+
+class _Call:
+    """A tool call in flight (``Server._call``): the request it answers (``context``), whether it was stopped -- its
+    client cancelled it, or the session ended (``Server.close``) -- and the verb tool's command it runs, while it
+    runs (``_verb``)."""
+
+    __slots__ = ("context", "stopped", "process", "remote")
+
+    def __init__(self, context: Any) -> None:
+        self.context = context
+        self.stopped = False
+        self.process: subprocess.Popen[bytes] | None = None
+        self.remote = False  # its command waits for work on the remote, which a stop cancels first (``_release``)
+
+
+def _spawned(folder: str | None) -> subprocess.Popen[bytes]:
+    """A verb tool's command's process (``_COMMAND``), standing in ``folder``: on macOS and Linux in a session of its
+    own, so that its group is stopped whole (``_stop``). Raises ``OSError`` where the system starts none."""
+    from cad._state.places import windowless
+
+    return subprocess.Popen([sys.executable, "-P", "-c", _COMMAND], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, cwd=folder, **windowless(),
+                            **({} if os.name == "nt" else {"start_new_session": True}))
+
+
+def _stop(process: subprocess.Popen[bytes]) -> None:
+    """A verb tool's command ended at once, never reaped here (its caller waits for it, so its id is never another's):
+    on macOS and Linux with its group, every process it started but those of a session of their own; on Windows the
+    process, and each it keeps on its standard input ends as its input does."""
+    try:
+        if os.name == "nt":
+            process.kill()
+        else:
+            os.killpg(process.pid, signal.SIGKILL)
+    except OSError:
+        pass  # it ended already
+
+
+#: How long a command that waits for work on the remote is given to cancel it, once its call is stopped.
+RELEASE_SECONDS = 8.0
+
+
+def _release(process: subprocess.Popen[bytes]) -> None:
+    """A verb tool's command that waits for work on the remote, let go: its standard input closed, which its leash
+    reads as the call's end -- it cancels the task it waits for and ends (``_LEASHED``) -- and, where it has not
+    ended ``RELEASE_SECONDS`` later, ended as any other is (``_stop``). Never reaped here."""
+    try:
+        process.stdin.close()  # type: ignore[union-attr]
+    except OSError:
+        pass
+
+    def end() -> None:
+        until = time.monotonic() + RELEASE_SECONDS
+        while time.monotonic() < until:
+            if process.returncode is not None:
+                return
+            time.sleep(0.05)
+        if process.returncode is None:
+            _stop(process)
+
+    threading.Thread(target=end, name="cad-mcp-release", daemon=True).start()
+
+
+def _answered(process: subprocess.Popen[bytes], line: bytes) -> tuple[bytes, bytes]:
+    """What a verb tool's command printed, on its standard output and its standard error: its words written on its
+    standard input, which stays open until it has ended (its leash, ``_LEASHED``)."""
+    assert process.stdin is not None and process.stdout is not None and process.stderr is not None
+    told: list[bytes] = []
+    errors = threading.Thread(target=lambda: told.append(process.stderr.read()), name="cad-mcp-stderr", daemon=True)
+    errors.start()
+    try:
+        process.stdin.write(line)
+        process.stdin.flush()
+    except OSError:
+        pass  # it ended before it read them: what it printed says why
+    said = process.stdout.read()
+    errors.join()
+    return said, b"".join(told)
+
+
+# What names a model, the one argument name every tool that takes one gives it (cad_show, cad_open).
+def _source_said() -> str:
+    from cad._cli.engine_verbs import _OWN_PAGE
+
+    return f"A CAD file's absolute path: a model's .xbf, which building it writes, or any CAD file{_OWN_PAGE}."
+
+
+_SOURCE = {"type": "string", "description": _source_said()}
+# What every server of the CAD app has is the shared module's (``protocol``): the tools the agent calls with a model
+# or a view, whose arguments are checked against what they take (``protocol.AGENT_TOOLS``, ``_arguments``: the
+# host's own surfaces, ``cad_file`` and the rest, are called with what the host sends); the capability a page's
+# launch delivers it in UI-only result metadata (``protocol.APP_TOKEN_META``, ``_call``), here the user's, the same
+# from every ``cad mcp`` of theirs (``capability.py``), so a view a chat app draws again from a result it kept goes
+# on after a restart; where a launch hands the page what it reads to start, never in its content or structured
+# content, which a host shows the model (``protocol.DOCUMENT_META``, the document's read, ``_read``;
+# ``protocol.SERVER_META``, the engine's description, ``GET /api/server``'s); the app's own code, answered
+# whatever capability the call carries (``protocol.APP_CODE``, ``GET /app``), so a view whose capability is
+# refused, one an earlier release launched, still loads this release's app, which asks for its launch again
+# (``cad_resume``); and the surfaces a launch names (``protocol.SURFACES``). This server's own, beside them: on the
+# home's launch, the home's read of Recents (``GET /api/home?place=recents``'s: a person's files, which the model
+# is never shown).
+_HOME_META = "dev.texttocad/home"
+
+
+def _stamped(launch: dict[str, Any]) -> dict[str, Any]:
+    """A launch with this server's version, which a page of another protocol names as it says it cannot show it.
+    Everything else the page starts on rides in the result's UI-only metadata (``protocol.SERVER_META``, ``_HOME_META``)."""
+    from cad import __version__
+
+    launch["version"] = __version__
+    return launch
+
+
+# What this session's agent is told where cad needs attention (``attention``): this line, then a line each.
+ATTENTION = "cad needs attention:"
+
+
+def attention() -> list[str]:
+    """What the project's notices say to this cad's agent (``notices.applying``), one line each, in the words the
+    ``cad`` command says them; nothing where none applies. Never a line about updating: the CAD app's release is the
+    one the agent app's plugin pins, which moves with the plugin, and the installed cad updates itself. Never raises."""
+    from cad._update import notices
+
+    try:
+        return [notices.said(notice) for notice in notices.applying()]
+    except Exception:  # noqa: BLE001 - a line never fails the session it rides on
+        LOG.debug("could not read the project's notices", exc_info=True)
+        return []
+
+
+def _attention_block(lines: list[str]) -> str:
+    return "\n".join([ATTENTION, *(f"- {line}" for line in lines)])
+
+
+# The tools a release removed, each answered by name with what does its work now: a session opened before the update
+# still lists them, and its agent reads this, not a bare "unknown tool". Never listed (``tools``); counted as any call
+# naming no tool of cad's (``_refused``). They go at the next minor release. (0.11.10 removed cad_export,
+# cad_snapshot and cad_inspect; 0.12 has them again, each its command run with --json: ``catalog.py``.)
+_REMOVED_TOOLS = {
+    "cad_view": "The cad_view tool was removed in cad 0.12. What the user means comes with their message: the "
+                "references they copy from the viewer or send with Quick Edit. Read one with the cad command: "
+                "`cad inspect <file> <ref>`; `cad inspect --help` gives the details.",
+    "cad_screenshot": "The cad_screenshot tool was removed in cad 0.12. Draw a PNG with the cad command instead: "
+                      "`cad snapshot <file> <out.png>` for a CAD file, a model by its .xbf, or `cad snapshot --job "
+                      "<packet>` for a Quick Edit packet; `cad snapshot --help` gives the details.",
+}
+
+
+def _argument(path: str) -> str:
+    """``path`` as one word of a command a person types: in double quotes where it holds a space."""
+    return f'"{path}"' if any(character.isspace() for character in path) else path
+
+
+def file_uri_path(value: Any) -> str | None:
+    """The path a ``file:`` URI names (``file:///C:/x`` names ``/C:/x``), else None."""
+    if not isinstance(value, str) or not value.startswith("file:"):
+        return None
+    return unquote(urlparse(value).path) or None
+
+
+def local_path(value: str, *, windows: bool = os.name == "nt") -> str:
+    """A path a caller or host named, as this machine spells it: a ``file:`` URI is the path it names,
+    ``~`` is home, and on Windows a drive path loses the slash before its drive. A file URI names
+    ``/C:/x``, and Codex on Windows spells the path of a file opened from its file tree the same way
+    (``openai/resource``: ``/C:/Users/...``); Windows reads ``/C:/x`` as a folder ``C:`` on the
+    current drive, so that slash would name a file that is not there."""
+    path = file_uri_path(value) or os.path.expanduser(value.strip())
+    if windows and len(path) > 2 and path[0] == "/" and path[1].isalpha() and path[2] == ":":
+        path = path[1:]
+    return path
+
+
+def no_drive(value: Any, *, windows: bool = os.name == "nt") -> str:
+    """What a refusal of a relative path adds on Windows, for one that starts with a slash and names no drive (a
+    POSIX shell's ``/c/Users/...``, a sandbox's ``/mnt/...``): that a path there starts with its drive. An agent told
+    only that a path must be absolute, of one it wrote as absolute, sends it again as it was. '' elsewhere. Nothing
+    guesses which drive such a path meant."""
+    if windows and isinstance(value, str) and value[:1] in ("/", "\\") and value[1:2] not in ("/", "\\"):
+        return "; on Windows an absolute path starts with its drive (C:\\Users\\...)"
+    return ""
+
+
+def _first_report(error: BaseException) -> bool:
+    """Whether a call's ``KernelProcessesUnavailable`` is reported as a crash: a kernel environment that could not
+    be made, once per making that failed, whichever met it first (``engine_telemetry.first_report``). A check's
+    is told by type (``no_kernel``), never sent as a crash."""
+    from cad._telemetry.observers import first_report
+
+    return first_report(error)
+
+
+def _data(structured: dict[str, Any]) -> dict[str, Any]:
+    """A result only the page reads."""
+    return {"content": [], "structuredContent": structured}
+
+
+_PNG = b"\x89PNG\r\n\x1a\n"
+
+
+def pictures(answer: dict[str, Any], folder: str | None, images: dict[str, Any]) -> list[dict[str, Any]]:
+    """The pictures a verb tool's command wrote, as its result carries them beside its JSON (``catalog.IMAGES``):
+    each file its answer names (``output``, or each of ``pictures``' ``output``; a relative one in ``folder``, where
+    the command ran) as MCP image content, base64. One past the count or the size, one gone, and one that is no PNG
+    is left out, and a text item after the images names each by its path and why."""
+    named = [answer.get("output")] if "output" in answer else [
+        picture.get("output") for picture in answer.get("pictures") or [] if isinstance(picture, dict)]
+    content: list[dict[str, Any]] = []
+    left: list[str] = []
+    for path in (item for item in named if isinstance(item, str) and item):
+        found = os.path.join(folder or os.getcwd(), path)
+        if len(content) == images["maxCount"]:
+            left.append(f"{found} (past {images['maxCount']} pictures)")
+            continue
+        try:
+            with open(found, "rb") as file:
+                data = file.read(images["maxBytes"] + 1)
+        except OSError:
+            left.append(f"{found} (not there)")
+            continue
+        if len(data) > images["maxBytes"]:
+            left.append(f"{found} (over {images['maxBytes']} bytes)")
+        elif not data.startswith(_PNG):
+            left.append(f"{found} (no PNG)")
+        else:
+            content.append({"type": "image", "data": base64.b64encode(data).decode("ascii"),
+                            "mimeType": images["mimeType"]})
+    if left:
+        content.append({"type": "text", "text": "Not attached, each still the file it is: " + "; ".join(left)})
+    return content
+
+
+class Server:
+    def __init__(self, *, router, caller, page: AppPage | None = None, app_token: str | None = None) -> None:
+        """One MCP session's server. ``router`` gives the engine's one router (``EngineApp.default_app``), which
+        serves this session's views as ``caller`` (``http_app.Caller``: the session's recorder and its agent's
+        folder): nothing of the router is this session's own."""
+        self.page = page or AppPage()
+        self._app: str | None = None  # the connecting app, by the name its MCP client gives
+        self.views = ViewRegistry()
+        self._router = router
+        self.caller = caller
+        self._tunnel = None
+        self._model: str | None = None  # what this thread last opened or showed
+        self._tools: list[dict[str, Any]] | None = None
+        self.tabs = False  # decided at initialize: see the module docstring
+        self.protocol: str | None = None  # the MCP revision its initialize settled (``_initialize``)
+        self.text = False  # offered no tools
+        # Whether this host shows CAD views (``host.presentation``): True, False, or None while nothing
+        # says; and ``_contacted`` once a view called back, which only a host that draws them does.
+        self.renders: bool | None = None
+        self._contacted = False
+        # The capability a page's launch delivers it (``_call``): the one this session is given, the user's
+        # (``capability.users``), else one of its own, which ends with it.
+        self._app_token = app_token or secrets.token_urlsafe(32)
+        # When cad_open last opened a tab, and a model cad_show sent it before it opened (and when), shown once it does.
+        self._opened: float | None = None
+        self._pending: tuple[str, float] | None = None
+        self._attended = False  # whether an agent's call was answered with what cad needs (``attention``), once
+        # The tool calls in flight (``_Call``), which a cancellation (``notify``) and the session's end (``close``) stop.
+        self._calls: list[_Call] = []
+        self._calls_lock = threading.Lock()
+
+    # -- lazily built parts ----------------------------------------------------
+
+    @property
+    def analytics(self):
+        """Anonymous counts of this session's use, sent by default once the user was told, never after a no
+        (``cad/_telemetry/recorder.py``): its caller's recorder."""
+        return self.caller.analytics
+
+    @property
+    def app(self):
+        """The engine's one router, which every view's request and every launch's read reach."""
+        return self._router()
+
+    @property
+    def tunnel(self):
+        """The viewer's routes, served in-process for this session's views (``tunnel.py``)."""
+        if self._tunnel is None:
+            from .tunnel import ViewerTunnel
+
+            self._tunnel = ViewerTunnel(self._router, self.caller)
+        return self._tunnel
+
+    # -- the protocol ----------------------------------------------------------
+
+    def handle(self, method: str, params: dict[str, Any], context: RequestContext) -> Any:
+        try:
+            return self._dispatch(method, params, context)
+        except RpcError:
+            raise
+        except Exception as error:
+            # A request that failed for no reason its client gave: this server's crash, answered as the
+            # protocol answers one (an internal error), and counted (``cad/_telemetry/recorder.py``) -- a page's
+            # request (``cad_http``) by the viewer's routes, which counted it already (``tunnel.py``).
+            calling = method == "tools/call"
+            if not (calling and params.get("name") == "cad_http"):
+                self.analytics.crashed(error, "tool" if calling else "request", tool=params.get("name") if calling else None)
+            raise
+
+    def notify(self, method: str, params: Any) -> None:
+        """A notification from this session's client, which answers nothing. One is read: a cancellation
+        (``notifications/cancelled``, ``{"requestId"}``) stops the call in flight it names (``_stop_calls``); one that
+        names none (it ended, or never was) is nothing. Any other is ignored."""
+        if method == "notifications/cancelled":
+            cancelled = params.get("requestId") if isinstance(params, dict) else None
+            if isinstance(cancelled, (str, int, float)) and not isinstance(cancelled, bool):
+                self._stop_calls(lambda call: call.context is not None and call.context.request_id == cancelled
+                                 and not isinstance(call.context.request_id, bool))
+
+    def close(self) -> None:
+        """This session ends (its client gone, or this process leaving): every call still in flight stopped, the verb
+        tool's command each runs with it (``_stop_calls``)."""
+        self._stop_calls(lambda call: True)
+
+    def _stop_calls(self, which: Callable[[_Call], bool]) -> None:
+        """The calls in flight ``which`` picks stopped: each answers that it was (``_verb``), and the command it runs
+        is ended now (``_stop``); one that has not started its command yet starts none."""
+        with self._calls_lock:
+            stopping = [call for call in self._calls if which(call)]
+            for call in stopping:
+                call.stopped = True
+            running = [(call.process, call.remote) for call in stopping if call.process is not None]
+        for process, remote in running:
+            (_release if remote else _stop)(process)
+
+    def _dispatch(self, method: str, params: dict[str, Any], context: RequestContext) -> Any:
+        if method == "initialize":
+            return self._initialize(params)
+        if method == "ping":
+            return {}
+        if method == "tools/list":
+            return {"tools": self.tools()}
+        if method == "tools/call":
+            return self._call(params, context)
+        found = protocol.resources(method, params, self.page)
+        if found is not None:
+            return found
+        raise RpcError(METHOD_NOT_FOUND, f"{method} is not supported")
+
+    def _initialize(self, params: dict[str, Any]) -> dict[str, Any]:
+        from cad import __version__
+
+        client = params.get("clientInfo") if isinstance(params.get("clientInfo"), dict) else {}
+        offered = params.get("capabilities") if isinstance(params.get("capabilities"), dict) else {}
+        meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
+        transport = meta.get("dev.texttocad/transport") if isinstance(meta.get("dev.texttocad/transport"), dict) else {}
+        presentation, self.renders, why = host.presentation(client, offered, transport.get("launcher"),
+                                                            transport.get("presentation"))
+        self._app = client.get("name") if isinstance(client.get("name"), str) else None
+        self.tabs, self.text = presentation == "tabs", presentation == "text"
+        self._tools = None
+        extensions = sorted(offered["extensions"]) if isinstance(offered.get("extensions"), dict) else []
+        # What the app declared, and so what it is offered: the line to read where an app shows no views.
+        LOG.info("client %s %s: %s, %s (extensions: %s; launcher: %s)", client.get("name"), client.get("version"),
+                 "no tools" if self.text else "tabs views", why, ", ".join(extensions) or "none",
+                 (transport.get("launcher") or {}).get("host") if isinstance(transport.get("launcher"), dict) else "unknown")
+        self.analytics.started(client=client, presentation=presentation)
+        self.protocol = protocol.negotiated(params.get("protocolVersion"))
+        instructions = NO_TOOLS_INSTRUCTIONS if self.text else INSTRUCTIONS
+        lines = attention()
+        return protocol.initialized(self.protocol, version=__version__,
+                                    instructions=instructions + ("\n\n" + _attention_block(lines) if lines else ""))
+
+    # -- the catalog -----------------------------------------------------------
+
+    def tools(self) -> list[dict[str, Any]]:
+        if self.text:
+            return []  # an app that shows no CAD views: it shows a model as a web page (see the module)
+        if self._tools is None:
+            self._tools = self._tab_catalog()
+        return self._tools
+
+    def _tab_catalog(self) -> list[dict[str, Any]]:
+        uri = self.page.uri
+
+        def surface(entrypoint: dict[str, Any] | None = None, **ui: Any) -> dict[str, Any]:
+            meta: dict[str, Any] = {"ui": {"resourceUri": uri, "visibility": ["app"]}, "openai/iconStyle": "monochrome"}
+            if entrypoint is not None:
+                meta["openai/ui"] = {"entrypoints": [entrypoint], **ui}
+            return meta
+
+        return [
+            {"name": "cad_home", "title": TITLE, "description": "Open CAD: recent models, and open one from disk.",
+             "inputSchema": protocol.schema(), "icons": [ICON], "annotations": READ_ONLY,
+             "_meta": surface({"type": "global"}, preferredModelDisplayMode="fullscreen")},
+            {"name": "cad_tab", "title": TITLE, "description": "Open this thread's CAD viewer.",
+             "inputSchema": protocol.schema(), "icons": [ICON], "annotations": READ_ONLY,
+             "_meta": surface({"type": "thread"})},
+            {"name": "cad_file", "title": TITLE, "description": "Open a CAD file in CAD.",
+             "inputSchema": protocol.schema({"file": protocol.schema({"name": {"type": "string"}, "resourceUri": {"type": "string"}}, ["resourceUri"])}, ["file"]),
+             "icons": [ICON], "annotations": READ_ONLY,
+             "_meta": surface({"type": "file", "extensions": EXTENSIONS})},
+            *protocol.agent_tools(uri, source=_SOURCE, opens=(
+                f"Open a NEW CAD viewer tab beside the chat showing a local model ({FORMATS}). "
+                "Every call opens another tab, so call it only when cad_show reports that no "
+                "viewer is open, and never again after a rebuild: open viewers refresh by themselves.")),
+            *listed("local"),
+            *self._page_tools(),
+        ]
+
+    def _page_tools(self) -> list[dict[str, Any]]:
+        """The tools only the page calls: its sync, and its requests of the viewer's routes."""
+
+        # Its library, settings, Reveal and Open in among them, and the person's telemetry answer, which reaches the
+        # receiver off this machine.
+        return protocol.page_tools(every="each second", routes="the CAD viewer's routes")
+
+    # -- calls -----------------------------------------------------------------
+
+    def _call(self, params: dict[str, Any], context: RequestContext) -> dict[str, Any]:
+        name = params.get("name")
+        arguments = params.get("arguments") or {}
+        if not isinstance(arguments, dict):
+            self._refused(name, "bad_request")
+            raise RpcError(INVALID_PARAMS, "arguments must be an object")
+        # Only a tool this client was listed: text clients have no page tools.
+        # Shared HTTP calls enforce their own route and consent authorization.
+        listed = any(tool["name"] == name for tool in self.tools())
+        handler = getattr(self, f"_tool_{name}", None) if listed else None
+        if handler is None and isinstance(name, str) and name in _REMOVED_TOOLS:
+            self._refused(name, "bad_request")  # the caller's stale list: as a name cad has no tool by
+            return protocol.text(_REMOVED_TOOLS[name], error=True)
+        if handler is None:
+            self._refused(name, "no_view")  # a tool of cad's this host was not listed: a view it does not show
+            raise RpcError(INVALID_PARAMS, f"unknown tool {name!r}")
+        started = time.monotonic()
+        ok, reason = False, "bug"  # anything a handler raises but ToolFailed is cad's own (``handle`` reports it)
+        call = _Call(context)  # in flight until it is answered, for a cancellation to stop (``notify``)
+        with self._calls_lock:
+            self._calls.append(call)
+        try:
+            if name in protocol.AGENT_TOOLS:
+                self._arguments(name, arguments)
+            result = handler(arguments, context)
+            launch = result.get("structuredContent", {}).get("launch")
+            if not self.text and isinstance(launch, dict):
+                # MCP result metadata is delivered to the app, never put in the model's context.
+                meta = result.setdefault("_meta", {})
+                meta[protocol.APP_TOKEN_META] = self._app_token
+                read = self._read(launch["model"]) if launch.get("page") == "viewer" and launch.get("model") else None
+                if read is not None:
+                    meta[protocol.DOCUMENT_META] = read
+                meta.update(self._started(launch))
+                if name in protocol.AGENT_TOOLS and self._cards(context) is None:
+                    self._unproven(result, launch)
+            if name in protocol.AGENT_TOOLS and not self._attended:
+                # Once a session, for hosts that pass a tool's result to the agent and not the instructions.
+                self._attended = True
+                lines = attention()
+                if lines and isinstance(result.get("content"), list):
+                    result["content"].append({"type": "text", "text": _attention_block(lines)})
+            ok = not (isinstance(result, dict) and result.get("isError"))
+            return result
+        except ToolFailed as failure:
+            reason = failure.reason
+            structured = failure.structured if failure.structured is not None else (
+                {"refused": failure.refused} if failure.refused else None)
+            return protocol.text(str(failure), structured, error=True)
+        except Exception as error:
+            from cad._engine.serve import KernelProcessesUnavailable
+
+            if not isinstance(error, KernelProcessesUnavailable):
+                raise  # cad's own bug: ``handle`` reports it, and the host gets an internal error
+            # The machine refused the engine's kernel processes (no kernel environment). The agent reads that and
+            # its cause as the tool's result; the call is counted as failed for it (``no_kernel``), and the failure
+            # reported once, with its frames and cause (``_first_report``).
+            reason = "no_kernel"
+            if _first_report(error):
+                self.analytics.crashed(error, "tool", tool=name)
+            from cad._envs.kernel_load_hint import unavailable
+
+            return protocol.text(unavailable(error), error=True)
+        finally:
+            with self._calls_lock:
+                self._calls.remove(call)
+            self.analytics.called(name, ok, reason)
+            if name not in ("cad_sync", "cad_http"):
+                LOG.info("%s %.0fms", name, (time.monotonic() - started) * 1000)
+
+    def _unproven(self, result: dict[str, Any], launch: dict[str, Any]) -> None:
+        """A model shown where nothing says the host shows CAD tabs (a Codex whose launcher is unknown, before any
+        view called back): the answer says too to show its page another way (``UNPROVEN``), where it does not say it
+        already."""
+        model = launch.get("model")
+        content = result.get("content")
+        said = UNPROVEN.format(model=_argument(model)) if isinstance(model, str) else None
+        if said and isinstance(content, list) and not any(said in str(part.get("text")) for part in content):
+            content.append({"type": "text", "text": said})
+
+    def _refused(self, name: Any, reason: str) -> None:
+        """A call answered with an error before any tool ran, counted all the same (``cad/_telemetry/recorder.py``): one
+        naming a tool of cad's -- in this host's catalog or another's -- as that tool's call failed for
+        ``reason``; any other as ``cad_unknown``'s (``UNKNOWN_TOOL``), for a call no tool of cad's could read
+        (``bad_request``): never by the name the host sent."""
+        from cad._telemetry.recorder import UNKNOWN_TOOL
+
+        own = isinstance(name, str) and callable(getattr(type(self), f"_tool_{name}", None))
+        self.analytics.called(name if own else UNKNOWN_TOOL, False, reason if own else "bad_request")
+
+    def _arguments(self, name: str, arguments: dict[str, Any]) -> None:
+        """An agent tool's arguments against the schema this client was listed: one it does not take is
+        refused in words, with every one missing and what the tool takes (``protocol.unknown_arguments``). One
+        only missing is the handler's to refuse, in its own words."""
+        takes = next(tool["inputSchema"] for tool in self.tools() if tool["name"] == name)
+        refused = protocol.unknown_arguments(name, arguments, takes, "a CAD file's absolute path (a model's .xbf, "
+                                             "which building it writes) or a link")
+        if refused is not None and refused[1]:
+            raise ToolFailed(refused[0], "no_path")
+        if refused is not None:
+            raise ToolFailed(refused[0], "bad_request")
+
+    # launches -----------------------------------------------------------------
+
+    def _launch(self, model: str, *, surface: str | None = None) -> dict[str, Any]:
+        """The launch that shows ``model`` (an absolute path): the view browses from its folder, and
+        adds the model to the library once it is on screen, as every CAD view does. Its document's read goes with
+        it only where the page alone reads it (``_read``: a tool result's UI-only metadata, a show's sync)."""
+        launch: dict[str, Any] = {"protocol": PROTOCOL, "page": "viewer", "model": model}
+        if surface:
+            launch["surface"] = surface
+        self._model = model
+        return _stamped(launch)
+
+    def _read(self, model: str) -> dict[str, Any] | None:
+        """``model``'s document's read (what ``GET /api/documents/<id>`` answers), which a launch hands the page so
+        its first request is for the document's bytes; None where it does not read (the view reads it itself, and
+        says why it cannot). It names a local path and a model's parameters: the page's alone, never in
+        what an agent's tool answers the model (``protocol.DOCUMENT_META``)."""
+        try:
+            app = self.app
+            with app.serving(self.caller):
+                return app.read_document(path=model)
+        except Exception as error:  # noqa: BLE001 - the view reads the document itself, and says why it cannot
+            LOG.info("the launch of %s carries no read: %s", model, error)
+            return None
+
+    def _shown(self, model: str) -> dict[str, Any]:
+        """The launch a show hands a view on its sync (``views``), the page's alone: with its read."""
+        launch = self._launch(model)
+        read = self._read(model)
+        if read is not None:
+            launch["document"] = read
+        return launch
+
+    def _home(self, *, surface: str | None = None) -> dict[str, Any]:
+        """The launch that shows the home: what it reads to start rides in its UI-only metadata (``_started``)."""
+        launch: dict[str, Any] = {"protocol": PROTOCOL, "page": "home", "model": None}
+        if surface:
+            launch["surface"] = surface
+        return _stamped(launch)
+
+    def _started(self, launch: dict[str, Any]) -> dict[str, Any]:
+        """What a launch's page reads to start, for its UI-only metadata: the router's description as it answers this
+        session (``protocol.SERVER_META``: ``GET /api/server``'s, what it does for the page as data, and the project's notices
+        as last known -- never the network, never an update), and, on the home's, its read of Recents (``_HOME_META``: ``GET
+        /api/home?place=recents``'s, every project with it), so the home draws at once, its first request a picture's.
+        What cannot be read is left out: the page reads it itself."""
+        started: dict[str, Any] = {}
+        try:
+            app = self.app
+            with app.serving(self.caller):
+                started[protocol.SERVER_META] = app.server_read()
+                if launch.get("page") == "home":
+                    started[_HOME_META] = app.home_read("recents")
+        except Exception:  # noqa: BLE001 - the page reads what is missing itself
+            LOG.exception("could not read what the launch's page starts on")
+        return started
+
+    def _model_path(self, value: Any) -> str:
+        """An existing CAD file, from the absolute path a caller named, or from a link to a page of this computer's
+        viewer: the file it shows, as every command reads one (``cad._cli.locate.locate``). A document's link
+        (``https://cad.fun/p/<id>``) is on the remote, not a file here, and is refused saying so. Nothing is built."""
+        if not isinstance(value, str) or not value.strip():
+            raise ToolFailed('Name the model in "source": a CAD file\'s absolute path (a model\'s .xbf, which running '
+                             "its script writes), or a link to its page of this computer's viewer.", "no_path")
+        if value.startswith(("http://", "https://")):
+            from cad._cli.locate import There, locate
+            from cad._engine.addresses import web_link
+            from cad._cli.errors import Failure
+
+            try:
+                found = locate(value)
+            except Failure as failure:
+                raise ToolFailed(str(failure), "no_file") from None
+            if isinstance(found, There):
+                refused = found.refused("CAD", "a file of this computer's to show")
+                raise ToolFailed(f"{refused}; the link itself opens in a browser, and cad_inspect, cad_snapshot, "
+                                 "cad_export and cad_dfm take it as their source.", "not_cad")
+            named = found.path
+            if named == value:
+                raise ToolFailed(f"{web_link(value)} is a web link, not a CAD file's: name the model by its "
+                                 "absolute path, or by a link to its page of this computer's viewer.", "not_cad")
+            value = named
+        path = local_path(value)
+        if not os.path.isabs(path):
+            raise ToolFailed(f"{value} is not an absolute path: name the model by its absolute path, or by a link to "
+                             f"it{no_drive(path)}.", "relative_path")
+        path = os.path.abspath(path)
+        if not os.path.isfile(path):
+            raise ToolFailed(f"No file at {path}.", "no_file")
+        if os.path.splitext(path)[1].lower() not in VIEWER_EXTENSIONS:
+            raise ToolFailed(f"CAD opens {', '.join(EXTENSIONS)} files; {os.path.basename(path)} is not one.", "not_cad")
+        return path
+
+    def _drawable(self, value: Any) -> str:
+        """The file a model is shown from (``_model_path``), refused where a read of it would be, in the reading tools'
+        words, from its first and last bytes alone, no kernel reading it: a ``.xbf`` cad did not write whole
+        (``document.refuse_unwhole``), a STEP file with no ISO-10303-21 header or end (``document.step_unreadable``).
+        A view says nothing back of a model it could not draw, so a show is never claimed of one."""
+        from cad._engine import document
+        from cad._engine.said import plain
+
+        model = self._model_path(value)
+        suffix = os.path.splitext(model)[1].lower()
+        try:
+            if suffix == ".xbf":
+                document.refuse_unwhole(model)
+            elif suffix in (".step", ".stp") and (why := document.step_unreadable(model)) is not None:
+                raise ToolFailed(f"cannot read {plain(model)}: {why}", "not_cad")
+        except document.NoXbf as refused:
+            raise ToolFailed(str(refused), "not_cad") from refused
+        except OSError as error:
+            raise ToolFailed(f"cannot read {plain(model)}: {error.strerror or error}", "no_file") from error
+        return model
+
+    def _tool_cad_home(self, arguments, context):
+        return protocol.text("CAD is open.", {"launch": self._home(surface="sidebar")})
+
+    def _tool_cad_tab(self, arguments, context):
+        current = next((view.model for view in self.views.live(context.meta.get("threadId")) if view.model), None) or self._model
+        if current is not None and not os.path.isfile(current):
+            current = None
+        launch = self._launch(current, surface="tab") if current else self._home(surface="tab")
+        return protocol.text("CAD is open.", {"launch": launch})
+
+    def _tool_cad_file(self, arguments, context):
+        # Codex names the file in ``openai/resource`` (``/C:/Users/...`` on Windows: ``local_path``);
+        # its ``file.resourceUri`` is a ``codex-resource://`` handle, not a file URI.
+        resource = context.meta.get("openai/resource")
+        path = resource.get("path") if isinstance(resource, dict) else None
+        if not path:
+            file = arguments.get("file")
+            path = file_uri_path(file.get("resourceUri")) if isinstance(file, dict) else None
+        model = self._model_path(path)
+        # The host's own file tree is this surface's navigation: the page shows the file alone.
+        return protocol.text(f"{model} is open in CAD.", {"launch": self._launch(model, surface="file")})
+
+    def _cards(self, context: RequestContext) -> bool | None:
+        """Whether this call's host shows CAD views: True, False, or None where nothing says yet. The
+        evidence, strongest first (``host.py``): a view that called back; the call's turn (``codex exec``), which
+        comes before anything the host declared; the host that launched the shim, and its declaration."""
+        if self.text:
+            return False
+        if self._contacted:
+            return True
+        if self.tabs and host.headless(context.meta):
+            return False
+        return self.renders
+
+    def _no_app(self, context: RequestContext) -> bool:
+        """Whether this call's host shows no app: a session offered no tools, or a call the evidence says shows none."""
+        return self._cards(context) is False
+
+    def _contact(self) -> None:
+        """A view called back: its host draws them, whatever it said at initialize. From now on this session's answers
+        show a model as a view alone."""
+        if not self._contacted:
+            self._contacted = True
+            LOG.info("a view called back: %s shows CAD views", self._app or "this app")
+
+    def _tool_cad_open(self, arguments, context):
+        cards = self._cards(context)
+        if cards is False:
+            return self._no_pane(self._remote_or_drawable(arguments.get("source")))
+        model = self._drawable(arguments.get("source"))
+        launch = self._launch(model, surface="agent")
+        self._opened = time.monotonic()
+        if cards:
+            return protocol.text(f"{model} is open in a new CAD tab. From now on, use cad_show to show models in it.", {"launch": launch})
+        # Nothing says whether this host shows tabs: words true either way, the model's web page with them (``_call``).
+        return protocol.text(f"Where this app shows CAD tabs, {model} opens in a new CAD tab with this answer. Do not tell the user "
+                     "a tab opened. Use cad_show next: it says where a model went.", {"launch": launch})
+
+    # the agent's tools ----------------------------------------------------------
+
+    def _target(self, context: RequestContext, view_id: Any) -> Any:
+        """The view the agent means, of its thread's: the one it names, seen or not, else the one a person touched last
+        of those in sight, and only where none is, of those no one sees (``seen: false``, which may be a frame closed
+        unseen: ``views.HIDDEN_SECONDS``); a file handler's only where it is named."""
+        own = self.views.live(context.meta.get("threadId"))
+        if not view_id:
+            tabs = [view for view in own if view.surface != "file"]
+            return next((view for view in tabs if not view.hidden), next(iter(tabs), None))
+        return next((view for view in own if view.id == view_id), None)
+
+    def _not_open(self, view_id: Any, context: RequestContext, opening: bool) -> str:
+        """What a show is told where the view it names is not open in its thread: the views that are, by the id
+        ``cad_show`` takes, else the tab ``cad_open`` opened that is still opening, else none; and what to call."""
+        tabs = [view.id for view in self.views.live(context.meta.get("threadId")) if view.surface != "file"]
+        said = f"View {view_id} is not open in this thread"
+        if len(tabs) == 1:
+            return (f"{said}; its open CAD view is {tabs[0]}. Call cad_show with view {tabs[0]}, or without a view, "
+                    "to show the model there.")
+        if tabs:
+            return (f"{said}; its open CAD views are {', '.join(tabs)}. Call cad_show with one of them, or without a "
+                    "view to show the model in the one in sight the person used last.")
+        if opening:
+            return (f"{said}. The CAD tab cad_open opened is still opening: call cad_show without a view, and the tab "
+                    "shows the model once it opens.")
+        return f"{said}, and no CAD tab is. Call cad_open to open one."
+
+    def _tool_cad_show(self, arguments, context):
+        if self._no_app(context):
+            return self._no_pane(self._remote_or_drawable(arguments.get("source")))
+        model = self._drawable(arguments.get("source"))
+        # A model shown goes beside this thread: Codex keeps the sidebar page running while the
+        # person is in a thread, so a model sent there lands where nobody is looking.
+        named = arguments.get("view")
+        view = self._target(context, named)
+        opening = self._opened is not None and time.monotonic() - self._opened < _OPENED_WITHIN
+        if view is None and named:
+            # A view the agent named that is not open (closed, or never one): said, with what is open and what to
+            # call. Never sent to another view, whose model the person may be keeping.
+            raise ToolFailed(self._not_open(named, context, opening), "no_view")
+        if view is None and opening:
+            # The tab cad_open just launched, which the host creates only once that answer arrives: never waited for,
+            # it shows the model as it first syncs (``_register``).
+            self._pending = (model, time.monotonic())
+            said = f"The CAD tab cad_open opened is still opening; it shows {model} once it opens."
+            if self._cards(context) is None:
+                said += "\n" + UNPROVEN.format(model=_argument(model))
+            return protocol.text(said, {"delivered": 0, "opening": True})
+        if view is None:
+            self._model = model
+            LOG.info("cad_show: no viewer for thread %s in process %d; live here: %s", context.meta.get("threadId") or "none",
+                     os.getpid(), [(view.id, view.surface, view.thread_id) for view in self.views.live()] or "none")
+            if any(view.surface == "file" for view in self.views.live(context.meta.get("threadId"))):
+                return protocol.text("No CAD tab is open in this thread, only the app's own view of a file, which shows that "
+                             "file alone. Call cad_open to open a CAD tab.", {"delivered": 0})
+            return protocol.text("No CAD viewer is open in this thread. Call cad_open to open one.", {"delivered": 0})
+        if view.surface == "file":
+            # The host's file handler shows the file it opened, and only that: the agent shows nothing in it.
+            if view.model == model:
+                return protocol.text(f"That view already shows {model}, and shows each rebuild by itself.", {"delivered": 0, "view": view.id})
+            raise ToolFailed(f"That view is the app's own view of {view.model or 'a file'}, and "
+                             "shows that file alone. Call cad_show without a view to show a model in this thread's CAD tab.",
+                             "wrong_view")
+        launch = self._shown(model)
+        self.views.post([view.id], {"type": "show", "launch": launch})
+        if view.hidden:
+            # The view said no one sees it: the show waits for its next sync, when someone looks at it.
+            return protocol.text(f"Sent {model} to the CAD view, which is not in sight now: it shows the model when someone "
+                         "looks at it.", {"delivered": 1, "view": view.id, "seen": False})
+        return protocol.text(f"Showing {model} in CAD.", {"delivered": 1, "view": view.id})
+
+    def _remote_or_drawable(self, value: Any) -> str:
+        """What a show in an app with no pane names: a document's link on the remote as it is (its page is where the
+        person opens it), else the file it is shown from (``_drawable``)."""
+        from cad._cli.locate import there
+
+        if isinstance(value, str) and there(value.strip()) is not None:
+            return value.strip()
+        return self._drawable(value)
+
+    def _no_pane(self, model: str) -> dict[str, Any]:
+        """A show in an app that shows no CAD view (a ``codex exec`` turn's, its terminal UI's): never an error, and
+        nothing started, asked or opened -- the viewer service is the person's own. The answer says that nothing was
+        shown, the agent's cue to show the model's page another way, and where that page is (``NO_PANE``): a file of
+        this computer's by ``cad viewer --json`` and its path, a document on the remote at its link. Text alone: an app that shows a result's structured content shows it in place of
+        the text, and the agent would not get this guidance."""
+        from cad._cli.locate import there
+
+        found = there(model)
+        if found is not None:
+            page = f"it is {found.link.view}"
+        else:
+            self._model = model
+            page = f"its url is what `cad viewer --json {_argument(model)}` prints"
+        return protocol.text(NO_PANE.format(page=page))
+
+    # the verb tools -------------------------------------------------------------
+
+    def _tool_cad_build(self, arguments, context):
+        return self._verb("cad_build", arguments, context)
+
+    def _tool_cad_inspect(self, arguments, context):
+        return self._verb("cad_inspect", arguments, context)
+
+    def _tool_cad_snapshot(self, arguments, context):
+        return self._verb("cad_snapshot", arguments, context)
+
+    def _tool_cad_export(self, arguments, context):
+        return self._verb("cad_export", arguments, context)
+
+    def _tool_cad_dfm(self, arguments, context):
+        return self._verb("cad_dfm", arguments, context)
+
+    def _tool_cad_list(self, arguments, context):
+        return self._verb("cad_list", arguments, context)
+
+    def _tool_cad_delete(self, arguments, context):
+        return self._verb("cad_delete", arguments, context)
+
+    def _tool_cad_push(self, arguments, context):
+        return self._verb("cad_push", arguments, context)
+
+    def _tool_cad_clone(self, arguments, context):
+        return self._verb("cad_clone", arguments, context)
+
+    def _verb(self, name: str, arguments: dict[str, Any], context: RequestContext | None = None) -> dict[str, Any]:
+        """A verb tool's call (``catalog.py``): its ``cad`` command run with ``--json``, as the agent's shell would run
+        it, in a process of its own, from the agent's folder (``caller.start``, where any other path an option names
+        is read from), and answered with what it printed -- its JSON as the result's structured content, and as its
+        text, and after it, where the tool answers its pictures (``cad_snapshot``), each picture the command wrote as
+        image content (``pictures``). A refusal of the command's own (``{"ok": false, "error", "reason"}``, its failure contract) is an
+        error result with that JSON. The source and the file it writes are named by absolute path, as every tool of
+        this server names a model; a link is the command's to read: a page of this computer's viewer is the file it
+        shows, and a document's link runs the verb on the remote (``cad._cli.remote``), as ``cad_build`` with
+        ``remote`` builds there. The command's words go on
+        its standard input (``_COMMAND``), so an argument of any length reaches it whole; a process that cannot be
+        started is the call's error, in words that say why. A call stopped (cancelled, or its session ended:
+        ``_stop_calls``) ends its command at once, and answers that it was; one whose command waits for work on the
+        remote is let go first, so that the work is canceled there too (``_release``)."""
+        from cad._cli.errors import REASONS
+
+        from .catalog import Refused, command_line, tool
+
+        given = dict(arguments)
+        for key in ("source", "dst"):
+            value = given.get(key)
+            if not isinstance(value, str) or (key == "source" and value.startswith(("http://", "https://"))):
+                continue
+            path = local_path(value)
+            if not os.path.isabs(path):
+                link = ", or by a link to it" if key == "source" else ""
+                raise ToolFailed(f"{name}: {key} {value} is not an absolute path: name it by its absolute "
+                                 f"path{link}{no_drive(path)}.", "relative_path")
+            given[key] = path
+        try:
+            words = command_line(name, given)
+        except Refused as refused:
+            raise ToolFailed(str(refused), "bad_request") from None
+        for key in ("job", "annotation"):  # - is the command's standard input, which its process sets aside
+            if given.get(key) == "-":
+                raise ToolFailed(f"{name}: {key} is -: give the JSON itself or a file of it: a tool call has no "
+                                 "standard input.", "bad_request")
+        from cad._state.places import absolute
+
+        folder = self.caller.start if isinstance(self.caller.start, str) and os.path.isdir(self.caller.start) else None
+        absolute()  # a folder of cad's named by a relative path, as this process names it, not against ``folder``
+        with self._calls_lock:
+            call = next((call for call in self._calls if call.context is context), None) if context else None
+        call = call or _Call(context)
+        call.remote = given.get("remote") is True or (isinstance(given.get("source"), str)
+                                                      and given["source"].startswith(("http://", "https://")))
+        stopped = f"cad {words[0]} was stopped before it answered: its call was cancelled, or CAD is closing."
+        if call.stopped:
+            raise ToolFailed(stopped, "other")
+        try:
+            process = _spawned(folder)
+        except OSError as error:  # the system started no process (no memory, no Python where it was)
+            raise ToolFailed(f"cad {words[0]} could not be started: {sys.executable}: {error.strerror or error}",
+                             "other") from error
+        try:
+            with self._calls_lock:
+                call.process = process
+            if call.stopped:  # stopped while it started
+                _stop(process)
+            printed, told = _answered(process, json.dumps(words).encode("ascii") + b"\n")
+            with self._calls_lock:
+                call.process = None  # from here it is reaped: nothing stops its id, which may be another's
+            code = process.wait()
+        finally:
+            for stream in (process.stdin, process.stdout, process.stderr):
+                try:
+                    stream.close()  # its leash let go, once it has ended (or this call failed)
+                except OSError:
+                    pass
+        if call.stopped:
+            raise ToolFailed(stopped, "other")
+        said = printed.decode("utf-8", "replace").strip()
+        try:
+            answer = json.loads(said)
+        except ValueError:
+            answer = None
+        if not isinstance(answer, dict):
+            lines = told.decode("utf-8", "replace").strip().splitlines()[-20:]
+            raise ToolFailed(f"cad {words[0]} answered no JSON (exit {code})"
+                             + (":\n" + "\n".join(lines) if lines else "."), "bug")
+        if answer.get("ok") is False and isinstance(answer.get("error"), str) and answer.get("reason") in REASONS:
+            raise CommandRefused(said, answer)
+        result = protocol.text(said, answer)
+        images = tool(name)["images"]
+        if images and answer.get("ok") is True:
+            result["content"] += pictures(answer, folder, images)
+        return result
+
+    # the page's tools -----------------------------------------------------------
+
+    def _app_only(self, arguments: dict[str, Any]) -> None:
+        """Refuse a page tool's call that does not carry this session's app capability, the user's (``capability.py``):
+        only the page, which a launch's metadata delivered it to, holds it. One that carries another (``stale``) is a
+        view's that no ``cad mcp`` of this user's launched with their key -- an earlier release's, whose key was its
+        process's own, or one from before the key was removed -- which asks for its launch again
+        (``_tool_cad_resume``)."""
+        token = arguments.get(protocol.APP_TOKEN_ARGUMENT)
+        if not isinstance(token, str) or not secrets.compare_digest(token.encode("utf-8"), self._app_token.encode("utf-8")):
+            stale = isinstance(token, str) and bool(token)
+            raise ToolFailed("This CAD view's capability is not one CAD takes now: the view asks for its launch again "
+                             "(cad_resume)." if stale else "Only a CAD view calls this tool.", "bad_request",
+                             refused="stale" if stale else "capability")
+
+    def _tool_cad_resume(self, arguments, context):
+        """A view's launch, issued again: what a view asks where its capability is refused, or its launch is another
+        build's (a chat app drew it again from a result it kept, one an earlier release launched).
+        ``{"page": "home" | "viewer", "model": <the launch's> | null, "surface"}`` is what
+        its launch said; the answer is that launch as this server makes it now, with what every launch hands its
+        page in the result's UI-only metadata (``_call``): the capability, the document's read and the viewer
+        service's description. So the view starts again on it, with no agent and no person asked.
+
+        It takes no capability, as no tool that launches does: what it hands over goes where ``cad_open``'s does,
+        the result's UI-only metadata, and its content says nothing a caller did not say. It opens nothing: no tab
+        (it names no page resource, so a host mounts none on it), no browser, and no view of the session's until
+        the one that asked syncs (``_register``), nor does it count as a view calling back. A model that is no
+        longer there is launched as it was named: its view says so, in the viewer's own words, with the home
+        beside it. What the session last showed (``_model``) is the model it names, as a view's first sync says."""
+        surface = arguments.get("surface")
+        surface = surface if isinstance(surface, str) and surface in protocol.SURFACES else None
+        model = arguments.get("model")
+        if arguments.get("page") != "viewer" or model is None:
+            return _data({"launch": self._home(surface=surface)})
+        path = local_path(model) if isinstance(model, str) else ""
+        if not os.path.isabs(path) or os.path.splitext(path)[1].lower() not in VIEWER_EXTENSIONS:
+            raise ToolFailed("cad_resume: model is the CAD file's absolute path its launch named.", "bad_request")
+        return _data({"launch": self._launch(os.path.abspath(path), surface=surface)})
+
+    def _register(self, arguments: dict[str, Any], context: RequestContext) -> str:
+        self._app_only(arguments)
+        view_id, surface = arguments.get("view"), arguments.get("surface")
+        if not isinstance(view_id, str) or not view_id or not isinstance(surface, str):
+            raise RpcError(INVALID_PARAMS, "view and surface are required")
+        thread_id = context.meta.get("threadId")
+        self._contact()
+        first = view_id not in self.views
+        if first:
+            LOG.info("view %s (%s) syncs here, thread %s, process %d", view_id, surface, thread_id or "none", os.getpid())
+        self.views.register(view_id, surface=surface, thread_id=thread_id, model=arguments.get("model"),
+                            hidden=arguments.get("seen") is False)
+        if first and surface == "agent" and self._pending is not None:
+            # What cad_show sent the tab cad_open launched while it was still opening; past the time a tab takes to
+            # open, that tab is taken never to come, and the show is no later tab's.
+            (model, asked), self._pending = self._pending, None
+            if time.monotonic() - asked < _OPENED_WITHIN and model != arguments.get("model"):
+                self.views.post([view_id], {"type": "show", "launch": self._shown(model)})
+        return view_id
+
+    def _tool_cad_sync(self, arguments, context):
+        """A view's one call each second: it reports, the server answers with what waits and what changed.
+
+        Up: the view's model, ``focused`` when a person just touched it (the view a show goes to, of those in sight), ``seen: false`` on
+        its last call before no one sees it (it asks again only when someone does: ``views.HIDDEN_SECONDS``), and what
+        it watches (``watch``: documents by id, places of the home, export jobs by id) with the ``cursor`` the last
+        answer gave. Down: the agent's requests for it (``requests``: ``show``), the engine's events since that cursor
+        (``events``, the ones a browser page's event socket carries, ``{"event", "data"}`` each) with the next
+        ``cursor`` -- a cursor of another engine, or given for other things watched, reads as none, and the events are
+        then what each is now -- and how long the view waits before it asks again (``nextSyncMs``, milliseconds:
+        ``views.POLL_SECONDS``), unless this answer brought requests (it asks again at once). What it watches stays
+        watched while it syncs (``watcher.LEASE``; law 18: a model's worker stays warm). A name the engine refuses (an
+        id that is no document's, a place that is none, a job it does not hold) is said in ``watchError``, one entry
+        each (``_changes``), the rest watched, and the agent's requests still go.
+        """
+        view_id = self._register(arguments, context)
+        focused = arguments.get("focused") is True
+        # Use the agent's tools never see: a person touching the view. (The file on screen is counted
+        # as the view adds it to the library, through ``cad_http``.)
+        if focused:
+            self.analytics.viewed()
+            self.views.report(view_id, model=arguments.get("model"))
+            if isinstance(arguments.get("model"), str):
+                self._model = arguments["model"]
+        answer: dict[str, Any] = {}
+        watch = arguments.get("watch")
+        if isinstance(watch, dict):
+            answer.update(self._changes(watch, arguments.get("cursor")))
+        answer["nextSyncMs"] = round(POLL_SECONDS * 1000)
+        # Last, so a sync that failed before this point has taken nothing from the queue.
+        answer["requests"] = self.views.poll(view_id)
+        return _data(answer)
+
+    def _changes(self, watch: dict[str, Any], cursor: Any) -> dict[str, Any]:
+        """What changed of what a view watches since ``cursor`` (``CadApp.events_since``): ``{"events", "cursor"}``,
+        with ``watchError`` where the engine refuses a name it watches -- each refused name, ``{"kind": "document" |
+        "place" | "export", "name", "error"}``, the others watched and answered -- or what it watches as a whole
+        (``{"kind": "watch", "error"}``): never a failed sync, which would cost the view the agent's requests."""
+        names = [watch.get(key) or [] for key in ("documents", "places", "exports")]
+        if not all(isinstance(listed, list) and all(isinstance(item, str) for item in listed) for listed in names):
+            return {"watchError": [{"kind": "watch", "error": "watch names documents, places and exports, each a list of "
+                                                              "strings"}]}
+        app = self.app
+        try:
+            with app.serving(self.caller):
+                answer = app.events_since(*names, cursor if isinstance(cursor, str) and cursor else None)
+        except Exception as error:  # noqa: BLE001 - the router's own failure: counted, and said
+            self.analytics.crashed(error, "tool", tool="cad_sync")
+            return {"watchError": [{"kind": "watch", "error": str(error) or type(error).__name__}]}
+        refused = answer.pop("refused", None)
+        # The viewer's facts with no update button: the CAD app's release is the agent app's plugin's (the router's
+        # ``engine_facts``, whose event every page's socket shares).
+        if isinstance(answer.get("events"), list):
+            answer["events"] = [{**event, "data": {**event["data"], "update": None}}
+                                if event.get("event") == "engine" and isinstance(event.get("data"), dict) else event
+                                for event in answer["events"]]
+        return {**answer, "watchError": refused} if refused else answer
+
+    def _tool_cad_http(self, arguments, context):
+        try:
+            body = base64.b64decode(arguments.get("body") or "", validate=True)
+        except (ValueError, binascii.Error) as error:
+            raise ToolFailed(str(error), "bad_request") from error
+        headers = arguments.get("headers") if isinstance(arguments.get("headers"), dict) else {}
+        headers = {name.lower(): str(value) for name, value in headers.items()}
+        method, url = str(arguments.get("method") or "GET"), str(arguments.get("url") or "")
+        from cad._viewer import url_norm
+
+        token = headers.pop(protocol.APP_TOKEN_HEADER, None)
+        if method.upper() == "GET" and url_norm.request_pathname(url) == protocol.APP_CODE:
+            # The app's own code, whatever the call carries (``protocol.APP_CODE``): nothing says a view called.
+            return _data(self.tunnel.serve(method=method, url=url, headers=headers, body=body))
+        # Refused before anything routes it, the range cache included.
+        self._app_only({protocol.APP_TOKEN_ARGUMENT: token})
+        self._contact()
+        return _data(self.tunnel.serve(method=method, url=url, headers=headers, body=body))

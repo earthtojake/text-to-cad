@@ -1,0 +1,13 @@
+{
+  "name": "@cad/hosted",
+  "private": true,
+  "type": "module",
+  "version": "0.11.25",
+  "scripts": {
+    "test": "node --test site/render.test.mjs site.test.mjs",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

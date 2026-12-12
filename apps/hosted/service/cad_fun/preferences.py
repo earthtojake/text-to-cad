@@ -1,0 +1,141 @@
+"""An account's settings: ``GET`` and ``PUT /api/settings``, the local service's wire (``CadApp.settings`` and
+``_change_settings``), kept per account rather than per computer.
+
+They are the ``settings`` map of the account's item (the accounts table), one section a setting, as the local
+settings file keeps them (``cad/_state/settings.py``), and read and checked by the local modules' own rules: the
+``background``, ``community``, ``grid``, ``language``, ``navigation`` and ``theme`` each by its module's choices and
+``check``; the
+releases whose What's new was seen (``whats_new``) and the notices dismissed (``notices``) added to what is kept,
+never taken from it. What only a computer does answers as the local service answers where it cannot: ``telemetry``
+null (no usage stats are kept) and ``auto_update`` null (a deployment is what changes the service), a change of
+either refused as there (409). ``share`` is null too: the switch is a setting only a service that shares to a remote
+has, and here each document is shared by its own (``POST /api/documents/<id>/share``), so a change of it is refused the
+same way (the API refuses a change of every section a service reads null: ``wire.absent_setting``).
+
+What's new: an account with no section yet is a new person's, who has seen everything up to the release the service
+answers as; the first read keeps that, so the next release's notes show.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Callable
+
+from cad.hosted import background, community, dismissed_notices, language, navigation, theme, whats_new, wire
+
+from .storage import Store, error_code, item, plain
+
+__all__ = ["Preferences"]
+
+# How many times a change is made again where another one of the account's settings came between its read and write.
+_TURNS = 8
+
+
+class Preferences:
+    """The settings of each account (the module), kept in ``store``'s accounts table; ``release``: the release of
+    cad the service answers as, What's new's."""
+
+    def __init__(self, store: Store, release: Callable[[], str]) -> None:
+        self.store, self.release = store, release
+
+    def _kept(self, account: str) -> dict[str, Any] | None:
+        found = plain(self.store.dynamodb.get_item(TableName=self.store.tables.accounts, Key=item({"id": account}),
+                                                   ConsistentRead=True).get("Item")) or {}
+        return found.get("settings") if isinstance(found.get("settings"), dict) else None
+
+    def _keep(self, account: str, prior: dict[str, Any] | None, kept: dict[str, Any]) -> bool:
+        """Write ``kept`` where the account's settings are still ``prior`` (and it is not being deleted); False where
+        they moved meanwhile."""
+        condition = ("attribute_not_exists(#settings)" if prior is None else "#settings = :prior") \
+            + " AND attribute_not_exists(#deleting)"
+        values = {":kept": kept, **({":prior": prior} if prior is not None else {})}
+        try:
+            self.store.dynamodb.update_item(
+                TableName=self.store.tables.accounts, Key=item({"id": account}), UpdateExpression="SET #settings = :kept",
+                ConditionExpression=condition, ExpressionAttributeNames={"#settings": "settings", "#deleting": "deleting"},
+                ExpressionAttributeValues=item(values))
+        except Exception as error:  # noqa: BLE001 -- only a condition that failed is taken
+            if error_code(error) != "ConditionalCheckFailedException":
+                raise
+            return False
+        return True
+
+    def _change(self, account: str, change: Callable[[dict[str, Any]], dict[str, Any]]) -> dict[str, Any]:
+        """The account's settings as ``change`` leaves them, written where they moved (and read again where another
+        change came between)."""
+        for _turn in range(_TURNS):
+            prior = self._kept(account)
+            kept = change(dict(prior or {}))
+            if kept == prior or self._keep(account, prior, kept):
+                return kept
+        raise wire.ApiError(409, "the account's settings changed while this change was made", "make it again")
+
+    def _release(self) -> str | None:
+        return whats_new.minor(self.release())
+
+    def read(self, account: str) -> dict[str, Any]:
+        """``GET /api/settings``: the local answer's shape, of the account's settings (the module)."""
+        kept = self._kept(account) or {}
+        release = self._release()
+        seen_kept = (kept.get("whats_new") or {}).get("seen") if isinstance(kept.get("whats_new"), dict) else None
+        if release is not None and not isinstance(seen_kept, list):  # a new person's: decided once and kept
+            kept = self._change(account, lambda now: now if isinstance((now.get("whats_new") or {}).get("seen"), list)
+                                else {**now, "whats_new": {"seen": [release]}})
+        return answer(kept, release)
+
+    def change(self, account: str, change: wire.SettingsChange) -> dict[str, Any]:
+        """``PUT /api/settings`` with part of the settings, checked whole by the API before anything is kept
+        (``wire.settings_change``): kept; the settings as they are now."""
+        payload = change.sections
+
+        def changed(kept: dict[str, Any]) -> dict[str, Any]:
+            if change.mode is not None:
+                kept["theme"] = {"mode": change.mode}
+            for name in ("background", "navigation", "grid"):
+                if name in payload:
+                    kept[name] = dict(payload[name])
+            if "community" in payload:
+                kept["community"] = {**section_of(kept, "community"), **payload["community"]}
+            if "language" in payload:
+                kept["language"] = {"locale": payload["language"]["locale"]}
+            if "whats_new" in payload:
+                before = (kept.get("whats_new") or {}).get("seen") if isinstance(kept.get("whats_new"), dict) else None
+                kept["whats_new"] = {"seen": whats_new.seen_releases(whats_new.seen_releases(before) + payload["whats_new"]["seen"])}
+            if "notices" in payload:
+                before = (kept.get("notices") or {}).get("dismissed") if isinstance(kept.get("notices"), dict) else None
+                dismissed = dismissed_notices(before) + payload["notices"]["dismissed"]
+                kept["notices"] = {"dismissed": dismissed_notices(dismissed)}
+            return kept
+
+        self._change(account, changed)
+        return self.read(account)
+
+
+def section_of(kept: dict[str, Any], name: str) -> dict[str, Any]:
+    """The section ``name`` of an account's settings as kept, or an empty one where it holds none."""
+    found = kept.get(name)
+    return dict(found) if isinstance(found, dict) else {}
+
+
+def answer(kept: dict[str, Any], release: str | None) -> dict[str, Any]:
+    """The settings ``kept`` (the account's map) as ``GET /api/settings`` answers them, each section by its local
+    module's rule for what it holds."""
+
+    def section(name: str) -> dict[str, Any]:
+        found = kept.get(name)
+        return found if isinstance(found, dict) else {}
+
+    mode = section("background").get("mode")
+    locale = section("language").get("locale")
+    gizmo = section("navigation").get("gizmo")
+    chosen = section("theme").get("mode")
+    seen = section("whats_new").get("seen")
+    return {"background": {"mode": mode if mode in background.MODES else "system"},
+            "community": {button: section("community").get(button) is not False for button in community.BUTTONS},
+            "grid": {"show": section("grid").get("show") is not False},
+            "language": {"locale": locale if locale in language.LOCALES else None},
+            "navigation": {"gizmo": gizmo if gizmo in navigation.GIZMOS else navigation.GIZMOS[0]},
+            "theme": {"mode": chosen if chosen in theme.MODES else None},
+            "telemetry": None, "auto_update": None, "share": None,
+            "whats_new": {"seen": whats_new.seen_releases(seen) if isinstance(seen, list) else ([release] if release else []),
+                          "release": release},
+            "notices": {"dismissed": dismissed_notices(section("notices").get("dismissed"))}}

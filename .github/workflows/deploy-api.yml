@@ -1,0 +1,158 @@
+name: Deploy API
+
+# Deploys api.texttocad.dev -- cad's version feed, its notices, its telemetry receiver and the feedback people send
+# (apps/api) -- on AWS, as the stack texttocad-api-<stage> (apps/api/template.yaml, scripts/deploy/api_aws.py), whenever main changes it.
+# Nothing about it is tied to a release: the feed reads PyPI and names a release once every file of it there is an
+# hour old, unless the API holds it back (CAD_HELD_RELEASES; apps/api/README.md), and the receiver reads every schema
+# any release sends. A push to main deploys production; a dispatch deploys the ref it runs on, to the stage it names.
+#
+# No AWS key is stored: the job that deploys takes the role its GitHub environment (hosted-staging,
+# hosted-production) names in its variable AWS_DEPLOY_ROLE, through GitHub's OpenID Connect token, which that
+# role trusts for that environment alone (apps/hosted/deploy-role.yaml); the variable AWS_REGION names the region.
+# What builds holds no credential, and what holds a credential builds nothing: the job build tests the API and
+# writes its package (its own modules alone: it has no dependency to install), and the job deploy takes the role and
+# runs this repository's deploy script and the AWS CLI. Actions that are not GitHub's own are named by their commit.
+#
+# The API's settings are the stage's, kept in AWS and put by its operator (api_aws.py settings): PostHog's four, the
+# releases held back and the notices posted. So the deploy checks /v1/health, which answers 503 while a setting is
+# missing or PostHog refuses its keys, the version feed's two addresses, /v1/releases and /v1/versions, which answer
+# 503 while PyPI cannot be read, and the notices, /v1/notices: at the stack's own address, its domain where it has
+# one (api.texttocad.dev) and CloudFront's where it has none.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - apps/api/**
+      - scripts/deploy/api_aws.py
+      - .github/workflows/deploy-api.yml
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to deploy.
+        required: true
+        default: production
+        type: choice
+        options:
+          - production
+          - staging
+
+permissions:
+  contents: read
+
+# One deploy of a stage at a time, never cancelled half way.
+concurrency:
+  group: deploy-api-${{ inputs.environment || 'production' }}
+  cancel-in-progress: false
+
+env:
+  TARGET: ${{ inputs.environment || 'production' }}
+
+jobs:
+  # The API's tests and its package, with no credential.
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      # Node alone: the API has nothing to install.
+      - name: Run the API tests
+        run: scripts/test/test-api.sh
+
+      - name: Build the function's package
+        run: python3 scripts/deploy/api_aws.py package --out "$RUNNER_TEMP/package"
+
+      - name: Keep the function's package
+        uses: actions/upload-artifact@v7
+        with:
+          name: api-package
+          path: ${{ runner.temp }}/package/function.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  # The stack, with the role: the package uploaded and the stack made or changed with it, then its address asked.
+  # Nothing is built or installed here.
+  deploy:
+    name: Deploy API (${{ inputs.environment || 'production' }})
+    needs: build
+    runs-on: ubuntu-latest
+    environment: hosted-${{ inputs.environment || 'production' }}
+    permissions:
+      contents: read
+      id-token: write  # the OpenID Connect token the role is taken with
+    # A first deploy waits for CloudFront's distribution, up to a quarter of an hour.
+    timeout-minutes: 45
+
+    steps:
+      - name: Check the deploy's settings
+        env:
+          AWS_DEPLOY_ROLE: ${{ vars.AWS_DEPLOY_ROLE }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+        run: |
+          for name in AWS_DEPLOY_ROLE AWS_REGION; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing variable of the GitHub environment hosted-$TARGET: $name" >&2
+              exit 1
+            fi
+          done
+
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Take the function's package
+        uses: actions/download-artifact@v8
+        with:
+          name: api-package
+          path: ${{ runner.temp }}/package
+
+      - name: Take the deploy's role
+        timeout-minutes: 5
+        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708  # v5.1.1
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Deploy
+        timeout-minutes: 30
+        run: python3 scripts/deploy/api_aws.py deploy --stage "$TARGET" --package "$RUNNER_TEMP/package/function.zip"
+
+      # A deploy has CloudFront forget the feeds it kept, and new instances of the function answer within moments,
+      # not at once: each address is asked again, a few seconds apart, for at most a minute, until it answers 200.
+      - name: Check the deployed API
+        timeout-minutes: 10
+        run: |
+          address=$(aws cloudformation describe-stacks --stack-name "texttocad-api-$TARGET" \
+            --query "Stacks[0].Outputs[?OutputKey=='Address'].OutputValue" --output text)
+          check() {
+            local url="$address$1" got=""
+            for _ in $(seq 1 20); do
+              got="$(curl -sS -o /dev/null -w '%{http_code}' "$url" || true)"
+              if [ "$got" = "200" ]; then
+                echo "$1: $got"
+                return 0
+              fi
+              sleep 3
+            done
+            echo "$1: expected 200, got '$got' from $url" >&2
+            curl -sS "$url" >&2 || true
+            return 1
+          }
+          status=0
+          for path in /v1/health /v1/releases /v1/versions /v1/notices; do
+            check "$path" || status=1
+          done
+          exit "$status"

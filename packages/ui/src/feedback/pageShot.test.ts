@@ -77,11 +77,11 @@ it('says no path of this machine in the picture: an alert card as its report doe
   const said = `${copy.textContent} ${[...copy.querySelectorAll('*')].flatMap(element => element.getAttributeNames().map(name => element.getAttribute(name))).join(' ')}`;
   expect(said).not.toContain('/Users/ada');
   expect(said).not.toContain('/x/');
-  // The card's words are its report's (`alertReport`): a path it does not name keeps its directories but not the home.
+  // The card's words are its report's (`alertReport`): a path it does not name is its last name too.
   const card = copy.querySelector('[data-viewer-alert-card]')!;
   expect([...card.querySelectorAll('p, pre')].map(part => part.textContent)).toEqual([
     '“part.step” could not be loaded.', 'cannot read part.step',
-    'File: part.step\n  File "~/.venv/lib/site-packages/build.py", line 9\n  /opt/tools/lib/run.py',
+    'File: part.step\n  File "build.py", line 9\n  run.py',
   ]);
   expect(card.hasAttribute('data-alert-file')).toBe(false);
   // A box of the card whose words got shorter takes the height they need, not the one the page drew it at.

@@ -54,7 +54,7 @@ function ProductCard({ product, category }: { product: Product; category: string
 export default function ShopPage() {
   return (
     // The Shop is always light, like most stores: its product photos are shot on white.
-    <main className="theme-light flex min-h-screen flex-col bg-background text-foreground">
+    <main className="light flex min-h-screen flex-col bg-background text-foreground">
       <SiteHeader />
       <div className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-12 sm:px-6">
         <h1 className="text-3xl font-medium tracking-tight">Shop</h1>

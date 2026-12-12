@@ -7,10 +7,11 @@ import { useViewerMobile } from "../../../file-viewer/responsive.js";
 
 /**
  * The view's controls in the file's navbar, at its right end (`file-viewer/navbarSlots.js`): **Preview** (a 3D view's, a
- * board's), the navbar's own 28px button, its tooltip under it. How the picture is drawn is the display column's, in the
- * picture's top-right corner under the camera's control (`DisplayColumn.jsx`). Where there is no navbar (Preview, which
- * draws its own bar, and a compact view) there is no slot, and nothing is drawn. A phone's row has no room for them: they
- * are its ⋯ menu's first rows instead (`rows`, handed to the navbar, `navbarSlots.js`'s `NavbarViewRowsContext`).
+ * board's), the navbar's own 28px button, its tooltip under it. How the picture is drawn is the display column's, at the
+ * picture's right edge, midway down (`DisplayColumn.jsx`). Where there is no navbar (Preview, which draws its own bar,
+ * and a compact view) there is no slot, and nothing is drawn.
+ * A phone's row has no room for them: they are its ⋯ menu's first rows instead (`rows`, handed to the navbar,
+ * `navbarSlots.js`'s `NavbarViewRowsContext`).
  */
 
 /** A navbar view button: the navbar's 28px, its 16px glyph, muted until under the pointer or open (`aria-expanded`). */

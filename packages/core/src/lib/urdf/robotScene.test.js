@@ -229,7 +229,7 @@ test("picking selects the visual under the ray, on its link; a named object is i
   scene.dispose();
 });
 
-// A four-bar linkage as cadgen resolves one: the rocker is the control, the crank's row a curve
+// A four-bar linkage as cad resolves one: the rocker is the control, the crank's row a curve
 // over the rocker's, sampled from the closed form; the graph plays the keys and nothing else.
 const LINKAGE = Object.freeze({
   schemaVersion: 2, kind: "urdf", name: "linkage", root: "ground",

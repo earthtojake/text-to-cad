@@ -11,7 +11,6 @@
  */
 
 export const TEXT_TO_CAD_LINKS = Object.freeze({
-  x: "https://x.com/earthtojake",
   github: "https://github.com/earthtojake/text-to-cad",
   discord: "https://discord.gg/5FGB9DwJYU",
   donate: "https://ko-fi.com/earthtojake"
@@ -38,19 +37,18 @@ export function releaseNotesUrl(repository, version) {
  * @param {object} options
  * @param {string} options.version The version this host runs.
  * @param {string} [options.build] The id of a custom build of it; "" (the release's own build) for none.
- * @param {string} [options.x]
  * @param {string} [options.github]
  * @param {string} [options.discord]
  * @param {string} [options.donate] Where a person donates to the project (the navbar's Donate); "" offers none.
  * @param {string} [options.release] This version's release notes; by default its tag on `github`.
  * @param {(url: string) => Promise<void>} [options.open]
  */
-export function viewerLinks({ version, build = "", x = TEXT_TO_CAD_LINKS.x, github = TEXT_TO_CAD_LINKS.github, discord = TEXT_TO_CAD_LINKS.discord,
+export function viewerLinks({ version, build = "", github = TEXT_TO_CAD_LINKS.github, discord = TEXT_TO_CAD_LINKS.discord,
   donate = TEXT_TO_CAD_LINKS.donate, release, open } = {}) {
   const bare = releaseVersion(version);
   const custom = String(build ?? "").trim();
   return {
-    version: bare && custom ? `${bare}-dev.${custom}` : bare, x, github, discord, donate,
+    version: bare && custom ? `${bare}-dev.${custom}` : bare, github, discord, donate,
     release: release || releaseNotesUrl(github, bare),
     ...(open ? { open } : {})
   };

@@ -2,7 +2,7 @@
 
 """3D printing's planted-defect corpus: parts built with known defects -- and clean controls -- checked for
 every technology (each STEP read and measured once, its rules judged per technology; one of them through
-``cad.step.dfm`` too, the same verdicts) and the mesh path (measured in this process), each rule's verdicts
+``cad dfm``'s function too, the same verdicts) and the mesh path (measured in this process), each rule's verdicts
 compared with the construction: which rules must fire, where, and that nothing else does.
 
 The ground truth is here, beside the parts: each planted defect is (rule id, the technologies whose
@@ -33,11 +33,12 @@ from cad._internal import manufacturing
 from cad._internal import meshops_printing as mo
 from cad.build123d import _dfm_brep as brep
 from cad.build123d import _dfm_printing as measured
+from tests.python.support import operations
 
 
 def _dfm(path, process: str = "printing", candidates: bool = False, **given):
-    """A mesh's check measured in this process and finished as the public call finishes it. These tests are of
-    the measurement: ``cad.stl.dfm`` measures in a process of its own, held to a check's limits -- a second a
+    """A mesh's check measured in this process and finished as the command's check finishes it. These tests are of
+    the measurement: ``cad dfm`` measures an STL in a process of its own, held to a check's limits -- a second a
     check, and out of a test's reach to patch."""
     resolved = manufacturing.options("stl", process, given, candidates=candidates)
     found = manufacturing._measured_here({"type": "stl", "source": str(path), "process": process,
@@ -295,7 +296,7 @@ class CorpusTest(unittest.TestCase):
               file=sys.stderr)
         self.assertEqual(tally.misses, [], "\n".join(tally.misses))
         # through the door a person uses, a technology that is not the first measured: the same verdicts
-        public = cad.step.dfm(self.parts["features"][1], process="printing", technology="sls", samples=SAMPLES)
+        public = operations.dfm(self.parts["features"][1], process="printing", technology="sls", samples=SAMPLES)
         self.assertEqual(sorted(_failures(public)), sorted(_failures(results[("features", "sls")])))
         self.assertEqual([finding.code for finding in public.findings if finding.severity == "error"],
                          [finding.code for finding in results[("features", "sls")].findings if finding.severity == "error"])
@@ -441,7 +442,7 @@ class ParityTest(unittest.TestCase):
                        if finding.code.startswith("printing.")})
 
     def both(self, shape, name: str, technology: str, tolerance: float, angular: float) -> tuple:
-        from cad.build123d._dfm_check import checked
+        from tests.python.support.shape_checks import checked
 
         shape.label = name
         exact = checked(shape, "printing", {"technology": technology, "samples": SAMPLES})

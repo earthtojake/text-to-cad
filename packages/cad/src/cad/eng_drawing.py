@@ -505,66 +505,11 @@ class Sheet:
 
 # --- projection ---------------------------------------------------------------------
 
-def _project_to_viewport(shape, origin, up, look_at):
-    """Hidden-line projection, with tangent transitions left out of the hidden half.
-
-    ``Shape.project_to_viewport`` bundles three OCCT compounds into each half.
-    For the hidden half those are sharp edges (``HCompound``), silhouettes
-    (``OutLineHCompound``) and SMOOTH edges (``Rg1LineHCompound``) -- the
-    tangent transition where a fillet runs into a face, or a cylinder into the
-    plane it touches. A drawing does not draw those: ISO 128 has no tangent
-    transition line, and one that is behind material marks nothing a shop could
-    look at. Drawn anyway they print as extra dashed lines running the length of
-    the feature they belong to, which reads as a hidden edge that is not there.
-    On the examples' circular flange the right view drew two, the full width of
-    the part.
-
-    The visible half keeps all three: a tangent line you can see is the
-    conventional runout, and the sheets already read correctly with them.
-    """
-    from build123d import Edge, ShapeList, Vector
-    from build123d.topology import downcast
-    from OCP.BRepLib import BRepLib
-    from OCP.gp import gp_Ax1, gp_Ax2
-    from OCP.HLRAlgo import HLRAlgo_Projector
-    from OCP.HLRBRep import HLRBRep_Algo, HLRBRep_HLRToShape
-    from OCP.TopAbs import TopAbs_ShapeEnum
-    from OCP.TopExp import TopExp_Explorer
-
-    hlr = HLRBRep_Algo()
-    hlr.Add(shape.wrapped)
-    camera = gp_Ax2()
-    camera.SetAxis(gp_Ax1(Vector(origin).to_pnt(), (Vector(origin) - Vector(look_at)).normalized().to_dir()))
-    camera.SetYDirection(Vector(up).normalized().to_dir())
-    hlr.Projector(HLRAlgo_Projector(camera))
-    hlr.Update()
-    hlr.Hide()
-    shapes = HLRBRep_HLRToShape(hlr)
-
-    def edges(compound) -> list:
-        found = []
-        if compound is None or compound.IsNull():
-            return found
-        explorer = TopExp_Explorer(downcast(compound), TopAbs_ShapeEnum.TopAbs_EDGE)
-        while explorer.More():
-            edge = downcast(explorer.Current())
-            # Without this the curve is 2D only and later reads segfault.
-            BRepLib.BuildCurves3d_s(edge, 1e-9)
-            found.append(Edge(edge))
-            explorer.Next()
-        return found
-
-    # Same compounds in the same order as build123d, so the entity order on the
-    # sheet -- and the PDF bytes -- do not move; the hidden half drops Rg1Line.
-    visible = (edges(shapes.VCompound()) + edges(shapes.Rg1LineVCompound())
-               + edges(shapes.OutLineVCompound()))
-    hidden = edges(shapes.HCompound()) + edges(shapes.OutLineHCompound())
-    return ShapeList(visible), ShapeList(hidden)
-
-
 class _Projection:
-    """The affine map a build123d viewport applies, recovered from the viewport
-    itself, so dimension points land exactly where the geometry did."""
+    """A named view of a shape: the visible and hidden edges build123d's
+    ``Shape.drawing_view`` gives from that direction, as it gives them, and the
+    affine map that view applies, recovered from the view itself, so dimension
+    points land exactly where the geometry did."""
 
     def __init__(self, shape, name: str) -> None:
         from build123d import Axis, Edge, Vector
@@ -576,12 +521,12 @@ class _Projection:
         d = Vector(*direction).normalized()
         origin = centre + d * (radius * 10.0)
         self.origin, self.up, self.look_at = origin, up, centre
-        self.visible, self.hidden = _project_to_viewport(shape, origin, up, centre)
+        self.visible, self.hidden = shape.drawing_view(origin, up, centre)
         # Recover the map from three unit lines along the model axes.
         probes = []
         for axis in ((1, 0, 0), (0, 1, 0), (0, 0, 1)):
             line = Edge.make_line(Vector(0, 0, 0), Vector(*axis))
-            vis, hid = line.project_to_viewport(viewport_origin=origin, viewport_up=up, look_at=centre)
+            vis, hid = line.drawing_view(origin, up, centre)
             edges = list(vis) + list(hid)
             if not edges:
                 probes.append(((0.0, 0.0), (0.0, 0.0)))
@@ -611,7 +556,7 @@ class _Projection:
         # unambiguous: its projected start must equal the projected centre.
         for index, axis in enumerate(((1, 0, 0), (0, 1, 0), (0, 0, 1))):
             line = Edge.make_line(centre, centre + Vector(*axis) * 7.0)
-            vis, hid = line.project_to_viewport(viewport_origin=self.origin, viewport_up=self.up, look_at=self.look_at)
+            vis, hid = line.drawing_view(self.origin, self.up, self.look_at)
             edges = list(vis) + list(hid)
             if not edges:
                 continue
@@ -1240,34 +1185,12 @@ def _render_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings:
         def model_to_sheet(p3):
             return to_sheet(proj.point(p3))
 
-        # One set for the whole view, not one per pass. HLR returns an edge from
-        # every face that bounds it, so an edge on the silhouette comes back
-        # visible AND hidden: a per-pass set caught the repeats within each pass
-        # and none across them, and since HIDDEN is written second it drew over
-        # every visible line on the sheet. A 600 dpi crop of one view in colour
-        # was 34,842 grey pixels against 2,635 black -- the outline printing
-        # grey-dashed, the whole visible/hidden distinction gone. In mono it is
-        # black over black, which is why it went unnoticed.
-        seen: set = set()
-
-        def once(key) -> bool:
-            if key in seen:
-                return False
-            seen.add(key)
-            return True
-
-        def q(value: float) -> float:
-            return round(value, 6)
-
         def put(view_edges, layer):
-            """Write projected edges once each.
+            """Write projected edges, each as the entity it is.
 
-            The hidden-line pass returns an edge per face that hides it, so a slot
-            behind two faces comes back twice and the same polyline lands on HIDDEN
-            twice over. Written that way the dashes double-strike and
-            ``validate_drawing_document`` reports every pair, so an edge is keyed by
-            its drawn geometry -- rounded to a micron, and for a line or polyline
-            read the same in either direction -- and a repeat is dropped.
+            Each line of the drawing comes once from the projection, so nothing is
+            de-duplicated here: a repeat would double-strike the dashes, and
+            ``validate_drawing_document`` reports it.
             """
             from build123d import GeomType
 
@@ -1283,10 +1206,9 @@ def _render_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings:
                     c = to_sheet((edge.arc_center.X, edge.arc_center.Y))
                     r = edge.radius * sv
                     if edge.is_closed:
-                        if once(("circle", q(c[0]), q(c[1]), q(r))):
-                            msp.add_circle(c, r, dxfattribs={"layer": layer})
-                            drawn([(c[0] + r * math.cos(k * math.pi / 36), c[1] + r * math.sin(k * math.pi / 36))
-                                   for k in range(73)])
+                        msp.add_circle(c, r, dxfattribs={"layer": layer})
+                        drawn([(c[0] + r * math.cos(k * math.pi / 36), c[1] + r * math.sin(k * math.pi / 36))
+                               for k in range(73)])
                         continue
                     a, b = edge.position_at(0), edge.position_at(1)
                     mid = edge.position_at(0.5)
@@ -1296,20 +1218,42 @@ def _render_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings:
                     # order whose sweep passes through the edge's midpoint.
                     if (am - a0) % 360 > (a1 - a0) % 360:
                         a0, a1 = a1, a0
-                    if once(("arc", q(c[0]), q(c[1]), q(r), q(a0), q(a1))):
-                        msp.add_arc(c, r, a0, a1, dxfattribs={"layer": layer})
-                        sweep = (a1 - a0) % 360 or 360.0
-                        steps = max(2, math.ceil(sweep / 5.0))
-                        drawn([(c[0] + r * math.cos(math.radians(a0 + sweep * k / steps)),
-                                c[1] + r * math.sin(math.radians(a0 + sweep * k / steps))) for k in range(steps + 1)])
+                    msp.add_arc(c, r, a0, a1, dxfattribs={"layer": layer})
+                    sweep = (a1 - a0) % 360 or 360.0
+                    steps = max(2, math.ceil(sweep / 5.0))
+                    drawn([(c[0] + r * math.cos(math.radians(a0 + sweep * k / steps)),
+                            c[1] + r * math.sin(math.radians(a0 + sweep * k / steps))) for k in range(steps + 1)])
+                    continue
+                # An elliptical edge -- a hole seen at an angle -- stays an ELLIPSE.
+                if edge.geom_type == GeomType.ELLIPSE:
+                    ellipse = edge.geom_adaptor().Ellipse()
+                    centre = edge.arc_center
+                    major = ellipse.XAxis().Direction()
+                    mx, my = major.X(), major.Y()
+                    big, small = ellipse.MajorRadius(), ellipse.MinorRadius()
+
+                    def param(p):
+                        # The angle t of p = centre + big cos t * major + small sin t * minor,
+                        # minor being major turned a quarter counter-clockwise, as DXF's is.
+                        dx, dy = p.X - centre.X, p.Y - centre.Y
+                        return math.atan2((-my * dx + mx * dy) / small, (mx * dx + my * dy) / big) % math.tau
+
+                    if edge.is_closed:
+                        t0, t1 = 0.0, math.tau
+                    else:
+                        t0, t1, tm = (param(edge.position_at(u)) for u in (0.0, 1.0, 0.5))
+                        # Counter-clockwise from start to end, through the midpoint.
+                        if (tm - t0) % math.tau > (t1 - t0) % math.tau:
+                            t0, t1 = t1, t0
+                    msp.add_ellipse(to_sheet((centre.X, centre.Y)), (mx * big * sv, my * big * sv),
+                                    small / big, t0, t1, dxfattribs={"layer": layer})
+                    sweep = (t1 - t0) % math.tau or math.tau
+                    steps = max(2, math.ceil(sweep / math.radians(5.0)))
+                    drawn([to_sheet((centre.X + big * math.cos(t) * mx - small * math.sin(t) * my,
+                                     centre.Y + big * math.cos(t) * my + small * math.sin(t) * mx))
+                           for t in (t0 + sweep * k / steps for k in range(steps + 1))])
                     continue
                 poly = [to_sheet(p) for p in _edge_polyline(edge)]
-                points = tuple((q(x), q(y)) for x, y in poly)
-                # The same edge can come back with its ends swapped; one drawn line is
-                # one key whichever way it was walked.
-                key = ("poly", min(points, points[::-1]))
-                if not once(key):
-                    continue
                 if len(poly) == 2:
                     msp.add_line(poly[0], poly[1], dxfattribs={"layer": layer})
                 else:
@@ -1618,7 +1562,7 @@ def _write_pdf(docs, sheets: Sequence[Sheet], path: Path) -> None:
 
 
 def _counted(run: Callable[..., list[Path]]) -> Callable[..., list[Path]]:
-    """``run``, counted for telemetry: a drawing made, or a mistake in cadgen's own code making one,
+    """``run``, counted for telemetry: a drawing made, or a mistake in cad's own code making one,
     told to the server's telemetry where it is installed in this process (``cad._internal.counts``),
     and neither ever changes what the drawing does."""
 
@@ -1643,7 +1587,7 @@ def eng_drawing(func: Callable[..., Any] | None = None, *, out: str | Path | Non
     page per sheet at ``out`` and returns the path written.
 
     ``out`` is required and relative paths resolve against the script, because
-    cadgen has no opinion on where a document belongs -- the caller does.
+    cad has no opinion on where a document belongs -- the caller does.
     """
 
     def apply(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -1665,7 +1609,7 @@ def eng_drawing(func: Callable[..., Any] | None = None, *, out: str | Path | Non
             sheets = list(result) if isinstance(result, (list, tuple)) else [result]
             if not sheets or not all(isinstance(s, Sheet) for s in sheets):
                 raise TypeError(f"@eng_drawing {fn.__name__} must return a Sheet or a list of Sheets")
-            from cad.engine.export.dxf import raise_on_error_findings, validate_drawing_document
+            from cad._engine.export.dxf import raise_on_error_findings, validate_drawing_document
 
             target = target_spec if target_spec.is_absolute() else (script.parent / target_spec).resolve()
             docs = []

@@ -3,11 +3,11 @@ import { toast } from "sonner";
 import { useI18n } from "../i18n/index.js";
 import type { HostAlert } from "../file-viewer/types.js";
 import { updateAlert } from "./updateAlert.js";
-import { dismissedOf, keepDismissed, noticeAlert, noticesOf, type Notice, type NoticeDismissals } from "./notices.js";
+import { noticeAlert, noticesOf, type Notice, type NoticeDismissals } from "./notices.js";
 
 /**
- * What the update button shows, as the server says it (`GET /api/v1/server`'s `cadUpdate`:
- * `cad_server/_internal/auto_update.py`'s `button`), or null where cad cannot update itself.
+ * What the update button shows, as the engine says it (its facts' `update`: `cad/_update/auto.py`'s
+ * `button`), or null where cad cannot update itself.
  */
 export interface UpdateState {
   /** The release this install runs. */
@@ -30,24 +30,26 @@ export interface UpdateState {
   dismissed?: boolean;
 }
 
-/** `GET /api/v1/server`, and `POST /api/v1/local/update`'s answer: who the server is, and the update. */
+/** The engine's facts (`Workspace.engine`, its `engine` event): who it is, and the update. */
 export interface UpdateReply {
   release?: string;
-  /** This start of the server: another one answering is a server that restarted. */
+  /** This start of the engine: another one answering is an engine that restarted. */
   instance?: string;
-  cadUpdate?: UpdateState | null;
-  /** The project's notices for this cad (`notices.ts`); none from an older server. */
-  cadNotices?: Notice[];
+  update?: UpdateState | null;
+  /** The project's notices for this cad (`notices.ts`). */
+  notices?: Notice[];
 }
 
-/** The host's calls to its server. */
+/** The host's calls to its engine. */
 export interface UpdateCalls {
-  /** `GET /api/v1/server`, read afresh. */
+  /** The engine's facts, read afresh (`GET /api/server`). */
   read(): Promise<UpdateReply>;
-  /** `POST /api/v1/local/update` with `{}`: a person's update. A refusal throws, its body as `failure.payload`. */
+  /** A person's update (`POST /api/local/update` with `{}`). A refusal throws, its body as `failure.payload`. */
   start(): Promise<UpdateReply>;
-  /** `POST /api/v1/local/update` with `{dismiss: at}`: the failure put away, for every page. */
+  /** The failure put away, for every page (`POST /api/local/update` with `{dismiss: at}`). */
   dismiss(at: number): Promise<UpdateReply>;
+  /** The engine's facts as they change (its `engine` events): answers how to stop. */
+  changes?(onReply: (reply: UpdateReply) => void): () => void;
 }
 
 /** Where the button is: offered (`idle`), installing (`working`, its stages done), or the server restarting. */
@@ -70,8 +72,6 @@ export interface UpdateFailure {
 
 /** How often a page asks where an update it follows is. */
 export const UPDATE_POLL_MS = 500;
-/** How often a page that is seen and follows no update reads the update's state again: a release out meanwhile shows. */
-export const UPDATE_READ_MS = 60_000;
 /**
  * The ring's stages: asked, the update underway (the server's answer), and the server gone meanwhile; then the
  * spinner, the server back and the page reloading.
@@ -85,11 +85,9 @@ const refusalOf = (error: unknown): UpdateFailure => {
 };
 
 /**
- * The update button's state, from the host's server: what the host already read with the server's
- * description (`initial`, so the button draws with the page; none: read once), read again whenever the
- * person comes back to the page (its window focused, or the page shown again) and once a minute while the page
- * is seen and follows no update (`UPDATE_READ_MS`), so a release out meanwhile shows by itself; never while
- * the page is hidden, which has nothing to show. `update()` is the click: the server
+ * The update button's state, from the host's engine: what the host already read of it (`initial`, so the button
+ * draws with the page; none: read once), then the engine's facts as they change (`calls.changes`, its `engine`
+ * events), so a release out meanwhile shows by itself: nothing is asked again on a timer. `update()` is the click: the server
  * begins a person's update (`start`), and the page asks where it is (`read`) until it ends -- underway, then, the
  * server gone while cad updates and restarts, still asking -- and once another start of the server answers
  * (`instance`), the server restarted: `restarting`, and the host's `onRestarted` (a page reloads into
@@ -102,19 +100,24 @@ const refusalOf = (error: unknown): UpdateFailure => {
  * keeps across the reload) shows the spinner while the update's end is still being written, then its failure -- or, on another release, that it is updated, once,
  * as a toast (`restartForSkills`: a host app that reads a release's skills only in a new session
  * suggests restarting it). A read that fails changes nothing, but while an update is followed it is the
- * server gone for the install. A host that keeps dismissals (`notices`: the viewer's, in its browser) also has the
- * project's notices that every answer carries (`cadNotices`) said in the same card, one at a time, each until the
- * person dismisses it (its Dismiss or Escape), which the host keeps; a failure on screen comes first, and one put away
- * waits behind them. A host that keeps none shows none.
+ * server gone for the install. A host that keeps dismissals (`notices`: the person's
+ * settings) also has the project's notices that every answer carries (`notices`) said in the same card, one at a
+ * time, once the ids kept are read, each until the person dismisses it (its Dismiss or Escape), which the settings
+ * keep for every view of both apps; a failure on screen comes first, and one put away waits behind them. A host that
+ * keeps none shows none.
  */
 export function useUpdate(calls: UpdateCalls, initial: UpdateReply | null | undefined,
   { instance, followed = null, onRestarted, restartForSkills = false, notices: dismissals }: { instance?: string; followed?: string | null;
     onRestarted?: (reply: UpdateReply) => void; restartForSkills?: boolean; notices?: NoticeDismissals } = {}) {
-  const [state, setState] = useState<UpdateState | null>(initial?.cadUpdate ?? null);
+  const [state, setState] = useState<UpdateState | null>(initial?.update ?? null);
   const [phase, setPhase] = useState<UpdatePhase>({ phase: "idle" });
   const [failure, setFailure] = useState<UpdateFailure | null>(null);
-  const [notices, setNotices] = useState<Notice[]>(() => noticesOf(initial?.cadNotices));
-  const [hidden, setHidden] = useState<Set<string>>(() => (dismissals ? dismissedOf(dismissals) : new Set()));
+  const [notices, setNotices] = useState<Notice[]>(() => noticesOf(initial?.notices));
+  // The notices dismissed: the host's, once read (null until then: none is said before the settings say it was not
+  // dismissed), and those dismissed here, put away at once.
+  const [putAway, setPutAway] = useState<ReadonlySet<string>>(() => new Set());
+  const kept = dismissals?.dismissed;
+  const hidden = useMemo(() => (kept ? new Set([...kept, ...putAway]) : null), [kept, putAway]);
   const polling = useRef<ReturnType<typeof setTimeout> | null>(null);
   const alive = useRef(true);
   // Whether the page follows an update now: a read that fails is then the server gone for the install.
@@ -124,7 +127,7 @@ export function useUpdate(calls: UpdateCalls, initial: UpdateReply | null | unde
   const restarted = useRef(false);
   // The start of the server the page follows, and the release it ran: a restart onto the same release is the update
   // failed and the release before started again, which the page goes on following.
-  const server = useRef({ instance, version: initial?.release ?? initial?.cadUpdate?.version ?? "" });
+  const server = useRef({ instance, version: initial?.release ?? initial?.update?.version ?? "" });
   // The person's own choice on the failure on screen, by its attempt: put away, or brought back from the navbar's icon
   // (on this page alone: the server keeps a failure put away for every page).
   const chosen = useRef<{ at?: number; dismissed: boolean } | null>(null);
@@ -140,11 +143,11 @@ export function useUpdate(calls: UpdateCalls, initial: UpdateReply | null | unde
   const apply = useCallback((reply: UpdateReply): boolean => {
     if (!alive.current || restarted.current) return false;
     setNotices(current => {
-      const next = noticesOf(reply.cadNotices);
+      const next = noticesOf(reply.notices);
       return JSON.stringify(next) === JSON.stringify(current) ? current : next;
     });
     const mine = server.current;
-    const release = reply.release ?? reply.cadUpdate?.version ?? "";
+    const release = reply.release ?? reply.update?.version ?? "";
     if (following.current && mine.version && release && release !== mine.version) {
       // A server of another release: the update installed it, and the page goes to it.
       restarted.current = true;
@@ -159,7 +162,7 @@ export function useUpdate(calls: UpdateCalls, initial: UpdateReply | null | unde
     }
     // Another start of the server, or the first a host that read nothing before (a CAD card) hears from.
     server.current = { instance: reply.instance ?? mine.instance, version: mine.version || release };
-    const update = reply.cadUpdate ?? null;
+    const update = reply.update ?? null;
     setState(update);
     if (update?.state === "working") {
       following.current = true;
@@ -236,26 +239,20 @@ export function useUpdate(calls: UpdateCalls, initial: UpdateReply | null | unde
       begun.current = true;
       if (start.current) { if (apply(start.current)) follow(); } else read();
     } else if (following.current && polling.current === null) follow();
-    const back = () => { if (!following.current) read(); };
-    // A tab shown again fires no window focus; a hidden one is never asked for.
-    const seen = () => { if (document.visibilityState !== "hidden") back(); };
-    const minute = setInterval(seen, UPDATE_READ_MS);
-    window.addEventListener("focus", back);
-    document.addEventListener("visibilitychange", seen);
+    // The engine's facts as they change (an update found out, one begun elsewhere, a notice), heard, never asked for.
+    const stop = latest.current.calls.changes?.(reply => { if (!following.current && apply(reply) && polling.current === null) follow(); });
     return () => {
       alive.current = false;
-      clearInterval(minute);
-      window.removeEventListener("focus", back);
-      document.removeEventListener("visibilitychange", seen);
+      stop?.();
       stopPolling();
     };
   }, [read]);
   const shown = Boolean(state?.latest) || phase.phase !== "idle";
   const version = state?.latest ?? "";
-  const notice = (dismissals && notices.find(each => !hidden.has(each.id))) || null;
+  const notice = (dismissals && hidden && notices.find(each => !hidden.has(each.id))) || null;
   const alert = useMemo<HostAlert | null>(() => {
     if (notice && dismissals && (!failure || failure.dismissed)) {
-      const put = () => { keepDismissed(dismissals, notice.id); setHidden(current => new Set(current).add(notice.id)); };
+      const put = () => { dismissals.dismiss(notice.id); setPutAway(current => new Set(current).add(notice.id)); };
       return { alert: noticeAlert(notice, t), dismissed: false, onDismiss: put, onReopen: () => {} };
     }
     return failure ? { alert: updateAlert(failure, version, t), dismissed: Boolean(failure.dismissed), onDismiss: dismiss,

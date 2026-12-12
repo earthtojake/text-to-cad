@@ -4,7 +4,7 @@ import type { Refusal } from './server';
 /**
  * Whether a host says it carries an app's `tools/call` to the app's server: the `serverTools` its
  * `ui/initialize` answer's `hostCapabilities` names (MCP Apps). Every call this page makes to CAD's
- * server is one: its sync, its captures, and every viewer request (`cad_http`).
+ * server is one: its sync and every viewer request (`cad_http`).
  */
 export function declaresServerTools(capabilities: Record<string, unknown>): boolean {
   const tools = capabilities.serverTools;
@@ -43,8 +43,9 @@ export interface Channel {
   readonly state: ChannelState;
   /**
    * Whether CAD's server refused one of this page's calls for its capability (`host/server.ts`'s
-   * `Refusal`): the host carries the calls, but none can do anything, now or later -- the page has no
-   * capability, or one from before CAD restarted. Null until one is refused; it never goes back.
+   * `Refusal`): the host carries the calls, but none with this capability can do anything, now or later -- the
+   * page has none, or one the server does not take. Null until one is refused; it never goes back: the page asks
+   * for its launch again, and goes on through another channel (`Connection.tsx`).
    */
   readonly refusal: Refusal | null;
   /** A call came back with the server's answer, whatever it said. */

@@ -1,0 +1,137 @@
+"""The home's picture of each document a page shows, drawn by the engine (``Pictures``), and its count of part
+occurrences (``count``).
+
+One maker per kind, which the document's type names (``cad._documents``: its ``pictured``): whoever draws a kind
+makes its picture. The engine draws, and pictures, what it reads (a model, a mesh, a drawing, a robot's description:
+the type's ``picture``); a KiCad board or schematic is drawn by the page's own reader, so the page makes its picture
+and sends it (``POST /api/home`` ``picture``, which is refused of any other kind). A page counts nothing. The viewer service has a picture drawn of a document's file as it is now when a page shows it
+-- opens it (``POST /api/home`` ``opened``), or reads what it draws of the file's version now (``/api/derived``, a file
+of the document) -- once a version: by the document's reader where one can be had (its ``snapshot``, the stills
+``cad snapshot`` draws, through ``making.ask``), else by a process of its own that reads the file once (``reading
+--once``); never in the viewer's own process. The picture is ``SIZE``, the home card's 3:2 at twice the size a card is
+drawn at, the model framed whole from the default direction on nothing (the card's own backdrop is behind it), a
+drawing on its paper. It is kept in the cache's note of the file (``library.Notes.picture``) only while the file is
+still that version, and every page's home is told (``refresh_home``).
+
+The pictures are drawn one at a time, in the order asked, on one thread, each ``SETTLE`` seconds after it was asked so
+the page's own reads of the document come first. A version pictured already, or a file the stills do not draw (a
+KiCad board or schematic, which its page pictures), asks for none; a failure is left alone (a picture is a
+nicety, and the next version asks again). Nothing is drawn once the viewer stops (``making.halt``).
+
+A kernel document's count is read from its structure as its reader makes it for a page (``count``: its type's), once
+a version.
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+import time
+from collections import OrderedDict
+from pathlib import Path
+from typing import Any, Callable
+
+from cad._documents import BACKEND, PICTURE_SIZE, Source, of
+
+__all__ = ["SETTLE", "SIZE", "Pictures", "count", "draw"]
+
+#: The picture's size in pixels: the home card's 3:2 (``@cad/ui``'s library), twice what a wide screen draws.
+SIZE = PICTURE_SIZE
+#: How long after a picture is asked for it is drawn: the page's own reads of the document first.
+SETTLE = 2.0
+#: The versions remembered as asked for, so each is pictured once.
+RECORDS = 256
+
+
+def draw(path: Path, kind: str) -> bytes | None:
+    """The picture of the file at ``path`` (of ``kind``) as it is now, as its type draws it (``picture``), by its
+    reader or a process of its own (``making.ask``): its PNG's bytes, or None where it was not drawn."""
+    from . import making
+
+    return of(kind).picture(Source(path), making.ask)
+
+
+def _drawn_here(kind: str | None) -> bool:
+    """Whether the backend draws the picture of a file of ``kind``: its type's word (``pictured``); not of what
+    names no kind."""
+    try:
+        return of(kind).pictured() == BACKEND
+    except ValueError:
+        return False
+
+
+class Pictures:
+    """The pictures asked for and drawn (see the module): ``want`` asks for one, ``notes`` (``library.Notes``) keeps
+    each and ``told`` is called once one is kept. ``drawing`` draws one (``draw``), ``settle`` the pause before."""
+
+    def __init__(self, notes: Any, told: Callable[[], None],
+                 drawing: Callable[[Path, str], bytes | None] = draw, settle: float = SETTLE) -> None:
+        self._notes = notes
+        self._told = told
+        self._drawing = drawing
+        self._settle = settle
+        self._lock = threading.Lock()
+        self._asked: OrderedDict[tuple[str, str], None] = OrderedDict()
+        self._queue: OrderedDict[tuple[str, str], tuple[str, str, float]] = OrderedDict()
+        self._thread: threading.Thread | None = None
+
+    def want(self, ident: str, path: str, kind: str | None, version: str | None) -> bool:
+        """The picture of document ``ident``'s file at ``path`` (of ``kind``) at ``version`` asked for, unless it
+        was already, the note holds one of that version or the stills do not draw the kind. Whether it was asked."""
+        if not version or not _drawn_here(kind):
+            return False
+        key = (os.path.normcase(os.path.abspath(path)), version)
+        with self._lock:
+            if key in self._asked:
+                return False
+            self._asked[key] = None
+            while len(self._asked) > RECORDS:
+                self._asked.popitem(last=False)
+        if "pictured" in self._notes.read(ident, version):
+            return False
+        with self._lock:
+            self._queue[key] = (path, kind, time.monotonic() + self._settle)
+            if self._thread is None:
+                self._thread = threading.Thread(target=self._run, name="cad-pictures", daemon=True)
+                self._thread.start()
+        return True
+
+    def _run(self) -> None:
+        while True:
+            with self._lock:
+                if not self._queue:
+                    self._thread = None
+                    return
+                (_key, version), (path, kind, at) = self._queue.popitem(last=False)
+            time.sleep(max(0.0, at - time.monotonic()))
+            try:
+                self._picture(Path(path), kind, version)
+            except Exception:  # noqa: BLE001 - a picture is a nicety: the next version asks again
+                pass
+
+    def _picture(self, path: Path, kind: str, version: str) -> None:
+        from cad._state.folder import file_version
+
+        if file_version(path) != version:
+            return
+        png = self._drawing(path, kind)
+        # Kept only of the bytes drawn: a file written again while it was drawn is pictured by its next version.
+        if png is not None and file_version(path) == version:
+            self._notes.picture(str(path), png, version)
+            self._told()
+
+
+def count(notes: Any, ident: str, path: str, version: str, structure: bytes | None) -> bool:
+    """The count of part occurrences of document ``ident`` (its file at ``path``) at ``version`` kept in its note
+    (``library.Notes.count``) from ``structure``, the bytes of its structure at that version as its reader made it
+    (its type's ``count``), where the note holds none of that version. Whether one was kept."""
+    from .kinds import file_kind
+
+    kind = file_kind(path)
+    if structure is None or kind is None or "parts" in notes.read(ident, version):
+        return False
+    found = of(kind).count(structure)
+    if found is None:
+        return False
+    notes.count(path, found, version)
+    return True

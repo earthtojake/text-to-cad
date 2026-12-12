@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 """Injection molding's planted-defect corpus: parts built with a known defect, and clean controls, checked
-the way an agent checks them (``cad.step.dfm(..., process="molding")``), every verdict compared with the
+the way an agent checks them (``cad dfm PART.step --process molding``), every verdict compared with the
 construction's ground truth.
 
 The ground truth is the construction's, here: each part says which rules must fail and in what region (a
@@ -25,6 +25,7 @@ import build123d as bd
 
 import cad
 from cad.build123d import _dfm_brep
+from tests.python.support import operations
 
 Box3 = tuple[tuple[float, float, float], tuple[float, float, float]]
 EVERYWHERE: Box3 = ((-1e6, -1e6, -1e6), (1e6, 1e6, 1e6))
@@ -473,14 +474,14 @@ class MoldingCorpusTest(unittest.TestCase):
                 bd.export_step(shape.scale(1 / 25.4), str(step), unit=bd.Unit.IN)
             else:
                 bd.export_step(shape, str(step))
-            result = cad.step.dfm(str(step), process="molding", material=case.material)
+            result = operations.dfm(str(step), process="molding", material=case.material)
             cls.results[case.name] = result
             _score(case.name, result, case.expect, case.absent, _Places(step), cls.tallies)
             if case.everyday:
                 turned = root / f"{case.name}_turned.step"
                 bd.export_step(shape.rotate(*TURN), str(turned))
                 pull = bd.Vector(0, 0, 1).rotate(*TURN)
-                cls.results[case.name + " turned"] = cad.step.dfm(
+                cls.results[case.name + " turned"] = operations.dfm(
                     str(turned), process="molding", material=case.material, pull=f"{pull.X:.12g},{pull.Y:.12g},{pull.Z:.12g}")
         lines = [f"{'rule':34} {'tp':>4} {'fp':>4} {'fn':>4} {'precision':>9} {'recall':>7}"]
         for rule in sorted(cls.tallies):

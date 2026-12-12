@@ -63,7 +63,19 @@ def jobs_for(*paths: str) -> set[str]:
 
 
 def jobs_on(*flags: str) -> set[str]:
+    """The jobs on these flags, and libcad's library build wherever one of them takes its library."""
+    if set(flags) & set(selector.CAD_OCCT_CONSUMERS):
+        flags = (*flags, "libcad_build")
     return {job for job in GATED if condition(job) in flags}
+
+
+# The jobs that call a workflow whose jobs take libcad's native library.
+CALLS_TAKING_LIBRARY = {job for job, body in JOBS.items()
+                        if (found := re.search(r"(?m)^    uses: \./(\.github/workflows/[\w-]+\.yml)$", body))
+                        and "./.github/actions/libcad-native" in (REPO_ROOT / found[1]).read_text(encoding="utf-8")}
+# The jobs that take libcad's native library (`.github/actions/libcad-native`), which the run's libcad-build
+# links for every system they run on.
+LIBRARY_TAKERS = {job for job, body in JOBS.items() if "./.github/actions/libcad-native" in body} - {"libcad-build"}
 
 
 def a_test_in(folder: str) -> str:
@@ -87,12 +99,14 @@ class EveryTestRunsInCI(unittest.TestCase):
             r"^apps/web/(src|scripts)/.*\.test\.[cm]?js$",              # apps/web/scripts/run-tests.mjs
             r"^apps/mcp/src/.*\.test\.tsx?$",                          # apps/mcp vitest.config.mjs
             r"^apps/api/src/[^/]*\.test\.mjs$",                         # test-api.sh (node --test)
-            r"^apps/api/test/[^/]*\.test\.mjs$",                        # test-api-worker.sh (apps/api vitest.config.mjs)
+            r"^apps/hosted/(site/render|site)\.test\.mjs$",             # test-hosted.sh (apps/hosted npm test, node --test)
+            r"^tests/python/hosted/test_[^/]*\.py$",                     # test-hosted.sh (the service on AWS)
             r"^scripts/test/check-(dependencies|kit-boundaries|ui-strings)\.test\.mjs$",  # test-js.sh
             r"^tests/python/packages/cad(_server|_mcp)?/(.*/)?test_[^/]*\.py$",  # test-python.sh, test-floor.sh
             r"^tests/python/packages/kicad/(.*/)?test_[^/]*\.py$",       # test-kicad.sh
             r"^tests/python/packages/fea/(.*/)?test_[^/]*\.py$",         # test-fea.sh
             r"^tests/python/packages/blender/(.*/)?test_[^/]*\.py$",     # test-blender.sh
+            r"^tests/python/packages/libcad/test_[^/]*\.py$",          # test-libcad.sh
             r"^tests/python/skills/[^/]+/(.*/)?test_[^/]*\.py$",         # test-python.sh skills
             r"^tests/python/global/test_[^/]*\.py$",                     # test-global.sh
             r"^tests/browser/viewer-e2e\.mjs$",                          # test-viewer-browser.sh
@@ -141,14 +155,14 @@ class EveryTestRunsInCI(unittest.TestCase):
     def test_the_shards_of_a_suite_are_all_of_it(self):
         # A matrix written by hand could leave a shard out, and its tests with it: the packages
         # jobs take theirs from the selector, which names every shard of however many there are.
-        for selected in (route(), selector.outputs(selector.EVERYTHING), route(a_test_in(f"{PACKAGES}/cad_mcp"))):
+        for selected in (route(), selector.outputs(selector.EVERYTHING), route(a_test_in(f"{PACKAGES}/cad/mcp/stdio"))):
             for platform in selector.SHARDS:
                 shards = json.loads(selected[f"{platform}_shards"])
                 self.assertEqual(shards, [f"{index}/{len(shards)}" for index in range(1, len(shards) + 1)])
         whole = selector.outputs(selector.EVERYTHING)
         self.assertEqual({platform: len(json.loads(whole[f"{platform}_shards"])) for platform in selector.SHARDS},
                          selector.SHARDS)
-        for job in jobs_on("packages"):
+        for job in jobs_on("packages") - {"libcad-build"}:
             with self.subTest(job=job):
                 self.assertRegex(JOBS[job], r"shard: \$\{\{ fromJSON\(needs\.changes\.outputs\.\w+_shards\) \}\}")
                 self.assertIn("CAD_TEST_SHARD: ${{ matrix.shard }}", JOBS[job])
@@ -222,11 +236,100 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
         started = set()
         for job in GATED:
             with self.subTest(job=job):
-                self.assertRegex(JOBS[job], r"(?m)^    needs: changes$")
+                # The selection first; a job that takes libcad's library, or calls a workflow that does, the job that
+                # links it for the run too.
+                takers = CALLS_TAKING_LIBRARY | LIBRARY_TAKERS
+                needs = r"\[changes, libcad-build\]" if job in takers else "changes"
+                self.assertRegex(JOBS[job], rf"(?m)^    needs: {needs}$")
                 self.assertEqual(len(re.findall(r"(?m)^    if: ", JOBS[job])), 1)
                 self.assertIn(condition(job), flags)
                 started.add(condition(job))
         self.assertEqual(started, set(selector.FLAGS) | {"packages", "skills"})
+
+    def test_no_workflow_builds_or_takes_a_webassembly_module_of_libcad(self):
+        # No page reads a document with libcad: the viewer, the CAD app and the hosted site draw one from what their
+        # backend makes of it, so no job builds a module of the core, takes one, or builds the page wanting one.
+        texts = {"test.yml": WORKFLOW, **{name: (WORKFLOWS / name).read_text(encoding="utf-8")
+                                         for name in (*REHEARSALS, "release-publish.yml")}}
+        for name, text in texts.items():
+            with self.subTest(workflow=name):
+                self.assertNotIn("libcad-wasm", text)
+                self.assertNotIn("libcad.wasm", text)
+                self.assertNotIn("occt-wasm", text)
+        self.assertFalse((REPO_ROOT / ".github/actions/libcad-wasm").exists())
+
+    def test_every_job_that_takes_libcad_s_library_runs_after_its_build(self):
+        for job in CALLS_TAKING_LIBRARY | LIBRARY_TAKERS:
+            with self.subTest(job=job):
+                self.assertIn(condition(job), selector.CAD_OCCT_CONSUMERS)
+        self.assertEqual(condition("libcad-build"), "libcad_build")
+        for flag in selector.CAD_OCCT_CONSUMERS:
+            with self.subTest(flag=flag):
+                chosen = (selector.select(flags=[flag]) if flag in selector.FLAGS
+                          else selector.select(packages=[PACKAGES]) if flag == "packages" else selector.select(skills=[SKILLS]))
+                outputs = selector.outputs(chosen)
+                self.assertIn(outputs["libcad_build"], (True, "true"))
+
+    def test_every_job_that_installs_cad_takes_libcad_s_library_first(self):
+        # cad requires libcad, whose native library every read of a kernel file loads: a job that installs this
+        # tree's Python packages or wheels, or rehearses an install of them, takes the library before it runs anything,
+        # here the run's (libcad-build's), never a build of its own in a job timed for its tests. static installs
+        # nothing.
+        for job, body in JOBS.items():
+            installs = ("./.github/actions/setup-deps" in body and 'python: "false"' not in body) or "uv sync" in body \
+                or "rehearse-update.py" in body
+            if installs and not re.search(r"(?m)^    uses: ", body):
+                with self.subTest(job=job):
+                    self.assertIn("./.github/actions/libcad-native", body)
+        self.assertNotIn("libcad-native", JOBS["static"])
+        for job in LIBRARY_TAKERS:
+            with self.subTest(job=job):
+                takes = re.findall(r"uses: \./\.github/actions/libcad-native\n((?:        .*\n)*)", JOBS[job])
+                self.assertTrue(takes)
+                self.assertTrue(all("from: run" in take for take in takes))
+        for name in (*REHEARSALS, "release-publish.yml"):
+            with self.subTest(workflow=name):
+                self.assertIn("./.github/actions/libcad-native", (WORKFLOWS / name).read_text(encoding="utf-8"))
+
+    def test_the_run_links_libcad_s_library_for_every_system_its_jobs_take_it_on(self):
+        # libcad-build links the library once a system, each a leg of its own (`from: here`), and hands it to the run;
+        # a job on a system it has no leg for would find none. The runners a taker names (its own, its matrix's, or
+        # those of the jobs of a workflow it calls that take the library) are among the legs'.
+        build = JOBS["libcad-build"]
+        legs = set(re.findall(r"(?m)^            runner: (\S+)$", build))
+        self.assertTrue({"ubuntu-latest", "macos-latest", "windows-latest"} <= legs, legs)
+        self.assertRegex(build, r"uses: \./\.github/actions/libcad-native\n        with:\n          from: here\n")
+
+        def runners(text: str) -> set[str]:
+            named = set(re.findall(r"(?m)^    runs-on: ([\w.-]+)$", text))
+            for listed in re.findall(r"(?m)^        os: \[([^\]]+)\]$", text):
+                named |= {name.strip() for name in listed.split(",")}
+            return named
+
+        for job in LIBRARY_TAKERS | CALLS_TAKING_LIBRARY:
+            called = re.search(r"(?m)^    uses: \./(\.github/workflows/[\w-]+\.yml)$", JOBS[job])
+            if called:
+                text = (REPO_ROOT / called[1]).read_text(encoding="utf-8")
+                bodies = re.findall(r"^  [a-z][\w-]*:\n(.*?)(?=^  [a-z][\w-]*:\n|\Z)", text.split("\njobs:\n", 1)[1], re.M | re.S)
+                found = set().union(*(runners(body) for body in bodies if "./.github/actions/libcad-native" in body))
+            else:
+                found = runners(JOBS[job])
+            with self.subTest(job=job):
+                self.assertTrue(found)
+                self.assertLessEqual(found, legs)
+
+    def test_libcad_s_scripts_are_linked_by_one_action(self):
+        # OCCT's native build and the library's link (packages/libcad/scripts) run from the one action, in every
+        # workflow that needs the library, cad's wheels included: no workflow's step calls them itself.
+        action = (REPO_ROOT / ".github/actions/libcad-native/action.yml").read_text(encoding="utf-8")
+        for script in ("scripts/occt-native.sh", "scripts/library.sh"):
+            self.assertIn(script, action)
+            for workflow in sorted(WORKFLOWS.glob("*.yml")):
+                with self.subTest(script=script, workflow=workflow.name):
+                    code = [line for line in workflow.read_text(encoding="utf-8").splitlines()
+                            if not line.lstrip().startswith("#")]
+                    self.assertNotIn(script, "\n".join(code))
+        self.assertIn("./.github/actions/libcad-native", (WORKFLOWS / "wheels.yml").read_text(encoding="utf-8"))
 
     def test_no_step_runs_on_a_flag(self):
         # A green job ran all of itself. A step may wait on a list being there to run (a runner
@@ -474,20 +577,20 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
         # The light contracts read them, and static runs those on every change.
         for path in ("README.md", "CONTRIBUTING.md", "AGENTS.md", "docs/contributing/testing.md",
                      "skills/cad/SKILL.md", ".claude-plugin/plugin.json", "models/README.md",
-                     "packages/cad/src/cad_server/engine/README.md",
-                     "packages/cad/src/cad_server/engine/docs/kinematics.md", "apps/api/README.md",
+                     "docs/design/README.md",
+                     "docs/design/kinematics.md", "apps/api/README.md",
                      ".github/workflows/release-publish.yml", "scripts/release/bump-version.sh"):
             with self.subTest(path=path):
                 self.assertEqual(jobs_for(path), set())
                 self.assertEqual(route(path)["full"], "false")
 
     def test_a_test_file_runs_itself_and_a_helper_its_suite(self):
-        test = a_test_in(f"{PACKAGES}/cad_server")
+        test = a_test_in(f"{PACKAGES}/cad/cli")
         selected = route(test)
         self.assertEqual(selected["packages_tests"], test)
         self.assertEqual(jobs_for(test), jobs_on("packages"))
         self.assertEqual(json.loads(selected["linux_shards"]), ["1/1"])  # one job, not a suite's shards
-        self.assertEqual(route(f"{PACKAGES}/cad/engine/formats_golden/stl.png")["packages_tests"], PACKAGES)
+        self.assertEqual(route(f"{PACKAGES}/cad/_engine/formats_golden/stl.png")["packages_tests"], PACKAGES)
         heavy = f"{POLICY}/{sorted(selector.HEAVY_POLICY)[0]}"
         self.assertEqual((route(heavy)["skills_policy"], jobs_for(heavy)), (heavy, jobs_on("skills")))
         self.assertEqual(jobs_for(f"{POLICY}/test_ci_workspace_selection.py"), set())  # light: static's
@@ -497,21 +600,21 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
                 self.assertEqual(jobs_for(a_test_in(f"{PACKAGES}/{suite}")), jobs_on(flag))
 
     def test_a_deleted_test_file_has_nothing_left_to_run(self):
-        self.assertEqual(jobs_for(f"{PACKAGES}/cad_server/test_gone_for_good.py"), set())
+        self.assertEqual(jobs_for(f"{PACKAGES}/cad/cli/test_gone_for_good.py"), set())
 
     def test_mixed_changes_take_the_union(self):
-        test, page = a_test_in(f"{PACKAGES}/cad_mcp"), "apps/docs/src/app/page.tsx"
+        test, page = a_test_in(f"{PACKAGES}/cad/mcp/stdio"), "apps/docs/src/app/page.tsx"
         self.assertEqual(jobs_for(test, page, "README.md"), jobs_for(test) | jobs_for(page))
         self.assertEqual(route("README.md", "some/new/kind/of.file")["full"], "true")
 
     def test_the_tests_a_change_touches_run_first(self):
         # A break in a pull request's own test reports in a minute or two, not at the suite's end.
-        module, first, second = "packages/cad/src/cad/__init__.py", a_test_in(f"{PACKAGES}/cad_mcp"), a_test_in(f"{PACKAGES}/cad_server")
+        module, first, second = "packages/cad/src/cad/__init__.py", a_test_in(f"{PACKAGES}/cad/cli"), a_test_in(f"{PACKAGES}/cad/mcp/stdio")
         self.assertEqual(route(module, first, second)["changed_tests"], f"{first} {second}")
         # ...but not when they are all the suite step runs anyway, nor a file that is gone, nor one
         # of a suite another job owns.
         self.assertEqual(route(first)["changed_tests"], "")
-        self.assertEqual(route(module, f"{PACKAGES}/cad_server/test_gone_for_good.py")["changed_tests"], "")
+        self.assertEqual(route(module, f"{PACKAGES}/cad/cli/test_gone_for_good.py")["changed_tests"], "")
         self.assertEqual(route(module, a_test_in(f"{PACKAGES}/fea"))["changed_tests"], "")
         self.assertEqual(route("VERSION", first)["changed_tests"], first)
         # ...nor more of them than is a quick answer: that many would be the suite run twice.
@@ -523,12 +626,12 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
         self.assertEqual(selector.scope(route(module, first)), selector.scope(route(module)))
 
     def test_each_component_reaches_what_runs_it(self):
-        packages = jobs_on("packages", "skills", "packaging", "web_viewer", "fea", "kicad", "bpy", "routing")
+        packages = jobs_on("packages", "skills", "packaging", "web_viewer", "fea", "kicad", "bpy", "hosted")
         ui = jobs_on("web_ui", "web_client", "web_viewer", "mcp", "packaging")
         cases = {
             # The packages: their suites whole on both platforms, and every job that runs them.
             "packages/cad/src/cad/__init__.py": packages,
-            "packages/cad/src/cad_server/viewer/__init__.py": packages,
+            "packages/cad/src/cad/_viewer/__init__.py": packages,
             "packages/aliases/cad-mcp/pyproject.toml": packages,
             "scripts/bundle/bundle.sh": packages,
             # A distribution's README is its wheel's description; other prose there is no build's.
@@ -538,20 +641,29 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             "apps/web/package.json": jobs_on("web_client", "web_viewer", "packaging"),
             "apps/web/README.md": jobs_on("web_client"),
             "apps/mcp/package.json": jobs_on("mcp", "packaging"),
-            "apps/docs/package.json": jobs_on("docs", "core_js"),
-            # The API's Worker is tested in workerd; its handler's tests are static's, which runs on every change.
-            "apps/api/src/worker.mjs": jobs_on("api"),
-            "apps/api/package.json": jobs_on("api"),
+            "apps/docs/package.json": jobs_on("docs", "core_js", "hosted"),
             # The documentation site sets the install guide, the migration guides and its own pages,
             # and resolves their links: its build is their check. Its copy of the registry runs the
             # registry's test.
-            "docs/install.md": jobs_on("docs"),
+            "docs/install.md": jobs_on("docs", "hosted"),
             "docs/migrations/migrating-0.8-to-0.10.md": jobs_on("docs"),
             "apps/docs/content/skills/render.md": jobs_on("docs"),
             "apps/docs/src/lib/docs/registry.generated.json": jobs_on("docs", "core_js", "packages"),
             "apps/docs/src/lib/docs/cli-reference.generated.json": jobs_on("docs", "core_js", "packages"),
             "apps/docs/src/lib/docs/library-reference.generated.json": jobs_on("docs", "core_js", "packages"),
             "tests/browser/viewer-e2e.mjs": jobs_on("web_viewer"),
+            "apps/hosted/site/pages/page.ts": jobs_on("hosted"),
+            "apps/hosted/site.mjs": jobs_on("hosted"),
+            # The service's front pages are the docs site's components and the palette, rendered by its build.
+            "apps/docs/src/cad-fun/connect.tsx": jobs_on("docs", "core_js", "hosted"),
+            "apps/docs/public/agents/codex.svg": jobs_on("docs", "core_js", "hosted"),
+            "packages/ui/src/styles/palette.css": ui | jobs_on("docs", "hosted"),
+            "tests/python/hosted/test_aws_routes.py": jobs_on("hosted"),
+            # The API's tests are static's, which runs on every change: a change to it starts no other job.
+            "apps/api/src/lambda.mjs": set(),
+            "apps/api/template.yaml": set(),
+            # The verb tools' exchanges are `cad mcp`'s.
+            "tests/mcp/verbs/cad_inspect.json": jobs_on("packages"),
             # The installer rehearsals: the installers, their folder and the workflows; a release.
             "scripts/install/install.sh": jobs_on("installer", "docs"),
             "scripts/install/install.py": jobs_on("installer", "docs"),
@@ -559,19 +671,27 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             ".github/workflows/real-install.yml": jobs_on("installer"),
             "scripts/test/real-install.py": jobs_on("installer"),
             # ...and the code of this build the update rehearsal runs, beside the packages' suites.
-            **{f"packages/cad/src/cad_server/{path}": packages | jobs_on("installer") for path in (
-                "cli/setup.py", "cli/auto_update.py", "_internal/install_script.py", "_internal/arrival.py",
-                "_internal/auto_update.py", "_internal/auto_update_helper.py", "_internal/installations.py",
-                "engine/daemon.py",
+            **{f"packages/cad/src/{path}": packages | jobs_on("installer") for path in (
+                "cad/_compat/bridge/setup.py", "cad/_cli/auto_update.py", "cad/_compat/bridge/install_script.py",
+                "cad/_compat/bridge/arrival.py", "cad/_update/auto.py", "cad/_update/updater.py",
+                "cad/_compat/bridge/installations.py", "cad/_viewer/service.py",
+                # ...the forwarders earlier releases run by name,
+                "cad_server/_internal/auto_update_helper.py", "cad_server/_internal/engine_daemon.py",
+                "cad_server/_internal/proxy.py",
                 # ...and what the install command hands the apps to: `cad plugin install`, its table and its run.
-                "cli/plugin.py", "_internal/plugin_catch_up.py", "plugin/apps.py", "plugin/run.py",
+                "cad/_cli/plugin.py", "cad/_update/plugin_catch_up.py", "cad/_plugin/apps.py", "cad/_plugin/run.py",
                 # ...and what a command says while the update switches releases.
-                "cli/update.py", "cli/server.py", "_internal/cli_errors.py")},
-            "packages/cad/src/cad/engine/client.py": packages | jobs_on("installer"),
+                "cad/_cli/update.py", "cad/_cli/server.py", "cad/_cli/errors.py")},
+            "packages/cad/src/cad/_engine/client.py": packages | jobs_on("installer"),
+            # cad requires libcad: what runs the packages, and libcad's own job. Its suite is that job's alone.
+            "packages/cad/src/cad/_libcad/__init__.py": packages | jobs_on("libcad"),
+            "packages/libcad/src/occt/abi.cpp": packages | jobs_on("libcad"),
+            "tests/python/packages/libcad/test_libcad.py": jobs_on("libcad"),
             # A runner runs what it feeds.
             "scripts/test/test-js.sh": jobs_on("core_js", "web_ui", "web_client", "mcp"),
             "scripts/test/test-floor.sh": jobs_on("floor"),
             "scripts/test/test-installed.sh": jobs_on("packaging"),
+            "scripts/release/distributions.sh": jobs_on("packaging"),
             # The fea skill's own suite needs the kernel.
             "skills/fea/SKILL.md": jobs_on("skills"),
             # The implicits skill's GSL is compiled by the omega extra's gsl, installed in the skills job.
@@ -584,20 +704,21 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
         whole = route("packages/cad/src/cad/__init__.py")
         self.assertEqual(whole["packages_tests"], PACKAGES)
         self.assertEqual(whole["skills_policy"], selector.outputs(selector.EVERYTHING)["skills_policy"])
-        # A fixture one language writes and another asserts is current runs that one test beside its own jobs.
+        # A fixture its own suite holds current runs that suite's jobs alone: the robot renderer's are the page's.
         robot = route("packages/ui/src/renderers/robot/__fixtures__/anything.json")
-        self.assertEqual(robot["packages_tests"], f"{PACKAGES}/cad_server/test_robot_payload.py")
+        self.assertEqual(robot["packages_tests"], route("packages/ui/src/renderers/robot/RobotRenderer.jsx")["packages_tests"])
+        # A fixture one language writes and another asserts is current runs that one test beside its own jobs.
         field = route("packages/ui/src/renderers/field/__fixtures__/ball.gsl")
-        self.assertEqual(field["packages_tests"], f"{PACKAGES}/cad_server/viewer/test_field_fixtures.py")
+        self.assertEqual(field["packages_tests"], f"{PACKAGES}/cad/viewer/test_field_fixtures.py")
         # The site's copies of the references run the tests that hold each to its generator.
-        for copy, test in (("cli-reference", "cad_server/test_cli_reference.py"),
+        for copy, test in (("cli-reference", "cad/cli/test_cli_reference.py"),
                            ("library-reference", "cad/test_library_reference.py")):
             self.assertEqual(route(f"apps/docs/src/lib/docs/{copy}.generated.json")["packages_tests"],
                              f"{PACKAGES}/{test}")
         implicits = route("skills/implicits/SKILL.md")
         self.assertEqual(implicits["skills_policy"], "tests/python/global/test_omega_reference.py")
         # The floor is the release tier's alone: no change to the packages selects it.
-        self.assertFalse(jobs_on("floor") & packages)
+        self.assertFalse((jobs_on("floor") & packages) - {"libcad-build"})
 
 
 if __name__ == "__main__":

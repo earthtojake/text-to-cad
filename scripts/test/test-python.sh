@@ -6,9 +6,9 @@ set -euo pipefail
 #   scripts/test/test-python.sh [--keep-going] [--select GROUP] [--print-weights] [PATH...]
 #
 # --select picks one group instead of all of them:
-#   cadgen   the packages' suites: the library's, the server's (the viewer backend included)
-#            and the shim's (92% of the time)
-#   viewer   the viewer backend alone (tests/python/packages/cad_server/viewer)
+#   packages cad's suite: the library's, the command's, the viewer's (its backend included), the CAD
+#            app's and the rest of cad's (92% of the time)
+#   viewer   the viewer backend alone (tests/python/packages/cad/viewer)
 #   skills   every skill's suite
 #   all      cad + skills (the default)
 #
@@ -46,8 +46,8 @@ while [ "$#" -gt 0 ]; do
 done
 
 case "$SELECT" in
-  all|cadgen|viewer|skills) ;;
-  *) echo "test-python.sh: --select wants all|cadgen|viewer|skills, not '$SELECT'" >&2; exit 2 ;;
+  all|packages|viewer|skills) ;;
+  *) echo "test-python.sh: --select wants all|packages|viewer|skills, not '$SELECT'" >&2; exit 2 ;;
 esac
 
 failed_suites=()
@@ -71,21 +71,19 @@ run_suite() {
 
 cd "$REPO_ROOT"
 
-# The packages' suites, one each: the library's (cad), the server's (cad-server: the CAD
-# Viewer backend, cad_server.viewer, among them) and the shim's (cad-mcp). This is the one
+# cad's suite, its tests in the folders of the packages they test, as its source is: the library's, the
+# command's, the viewer's (cad._viewer, the CAD Viewer backend), the CAD app's and the rest. This is the one
 # runner that reaches every pull request. Windows matters most of all for the viewer: path
 # handling, locks, subprocesses and file URLs are precisely the class of bug that has only ever
 # shown up there.
-if [ "$SELECT" = "all" ] || [ "$SELECT" = "cadgen" ]; then
-  run_suite "cad (the library) Python tests" "tests/python/packages/cad" "${PACKAGE_SOURCES[@]}"
-  run_suite "cad-server Python tests" "tests/python/packages/cad_server" "${PACKAGE_SOURCES[@]}"
-  run_suite "cad-mcp (the shim) Python tests" "tests/python/packages/cad_mcp" "${PACKAGE_SOURCES[@]}"
+if [ "$SELECT" = "all" ] || [ "$SELECT" = "packages" ]; then
+  run_suite "cad Python tests" "tests/python/packages/cad" "${PACKAGE_SOURCES[@]}"
 fi
 
 # The backend alone, for a pull request that only moves the Viewer's client: nothing under
 # apps/web is read by any other package test.
 if [ "$SELECT" = "viewer" ]; then
-  run_suite "Viewer backend Python tests" "tests/python/packages/cad_server/viewer" "${PACKAGE_SOURCES[@]}"
+  run_suite "Viewer backend Python tests" "tests/python/packages/cad/viewer" "${PACKAGE_SOURCES[@]}"
 fi
 
 if [ "$SELECT" = "all" ] || [ "$SELECT" = "skills" ]; then

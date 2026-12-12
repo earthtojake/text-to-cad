@@ -1,4 +1,4 @@
-import { Heart, Info, Languages, Monitor, Moon, Palette, Shield, Sun } from "lucide-react";
+import { Heart, Info, Languages, Monitor, Moon, Palette, RefreshCw, Shield, Sun } from "lucide-react";
 import { VIEWPORT_BACKGROUNDS } from "@cad/core/lib/viewportTheme.js";
 import { LOCALES } from "@cad/ui/i18n";
 
@@ -31,9 +31,10 @@ const SCHEME_ICONS = Object.freeze({ system: Monitor, light: Sun, dark: Moon });
 
 /**
  * Settings' sections, in their list's groups: what the person sees (Appearance, Language), what leaves the computer and
- * what the navbar offers (Privacy, Community), then About. `menu` is what the file viewer hands the navbar:
- * `colorScheme` (the tab's theme), `display` (the person's Background, Navigation and Show grid), `language`,
- * `appSettings` (Telemetry), `community` (navbar visibility) and `links` (the host's About and community links).
+ * what the navbar offers (Privacy, Community), then cad's own (Updates, About). `menu` is what the file viewer hands
+ * the navbar: `colorScheme` (the tab's theme), `display` (the person's Background, Navigation and Show grid),
+ * `language`, `appSettings` (the host's switches, each in its `section`: Privacy unless it says Updates),
+ * `community` (navbar visibility) and `links` (the host's About and community links).
  * `follow` opens a link the host's way (`useFollow`); `used` counts what a change counts (`usage/controls.js`);
  * `feedback`, where the host sends reports (`ViewerHost.feedback`), is About's Send feedback: whether its dialog is
  * open, and how to open it.
@@ -64,14 +65,15 @@ export function settingsSections(menu, { t, follow = undefined, used = () => {},
       options: [{ value: AUTOMATIC, label: t("menu.languageAutomatic", { language: t(`language.${language.inferred}`) }) },
         ...LOCALES.map(id => ({ value: id, label: t(`language.${id}`), lang: id }))],
       onChange: value => { used("language"); language.onChoiceChange(value === AUTOMATIC ? null : value); } } }] : [];
-  const privacy = appSettings.map(setting => ({ id: setting.id, label: setting.label, ...(setting.info ? { description: setting.info } : {}),
-    control: { kind: "switch", value: setting.checked, disabled: setting.disabled === true, onChange: value => setting.onCheckedChange(value) } }));
+  const switchRow = setting => ({ id: setting.id, label: setting.label, ...(setting.info ? { description: setting.info } : {}),
+    control: { kind: "switch", value: setting.checked, disabled: setting.disabled === true, onChange: value => setting.onCheckedChange(value) } });
+  const privacy = appSettings.filter(setting => (setting.section ?? "privacy") === "privacy").map(switchRow);
+  const updates = appSettings.filter(setting => setting.section === "updates").map(switchRow);
   // Community: a switch for each of the navbar's buttons the host links to and keeps a choice of.
   const button = (id, label, description) => (links?.[id] && community?.[id] ? { id: `community-${id}`, label, description,
     control: { kind: "switch", value: community[id].value !== false, onChange: value => { used(`community_${id}`); community[id].onChange(value); } } } : null);
   const communityRows = [button("donate", t("settings.showDonate"), t("settings.showDonateInfo")),
     button("discord", t("settings.showDiscord"), t("settings.showDiscordInfo"))].filter(Boolean);
-  const handle = String(links?.x || "").replace(/\/+$/, "").split("/").pop();
   const about = [
     links?.version ? { id: "version", label: t("settings.version"), description: `v${links.version}`,
       control: links.release ? { kind: "link", label: t("settings.releaseNotes"), href: links.release, onClick: follow } : null } : null,
@@ -80,14 +82,12 @@ export function settingsSections(menu, { t, follow = undefined, used = () => {},
       control: { kind: "dialog", label: t("settings.open"), open: feedback.open, onClick: () => { used("feedback"); feedback.onOpen(); } } } : null,
     links?.github ? { id: "github", label: "GitHub", description: t("settings.githubInfo"),
       control: { kind: "link", label: t("settings.open"), href: links.github, onClick: follow } } : null,
-    links?.x && handle ? { id: "made-by", label: t("menu.madeBy", { handle }), description: t("settings.madeByInfo"),
-      control: { kind: "link", label: t("settings.open"), href: links.x, onClick: follow } } : null,
   ].filter(Boolean);
   const section = (id, label, Icon, groups) => ({ id, label, Icon, groups: groups.filter(group => group.rows.length) });
   return [
     [section("appearance", t("settings.appearance"), Palette, appearance), section("language", t("menu.language"), Languages, [{ rows: languageRows }])],
     [section("privacy", t("settings.privacy"), Shield, [{ rows: privacy }]), section("community", t("settings.community"), Heart, [{ rows: communityRows }])],
-    [section("about", t("settings.about"), Info, [{ rows: about }])],
+    [section("updates", t("settings.updates"), RefreshCw, [{ rows: updates }]), section("about", t("settings.about"), Info, [{ rows: about }])],
   ].map(group => group.filter(found => found.groups.length)).filter(group => group.length);
 }
 

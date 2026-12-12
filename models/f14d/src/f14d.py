@@ -32,7 +32,7 @@ Which skin cutters the airframe applies is decided in ``src/airframe.py``.
 
 Nothing about the aircraft articulates, so it has no mechanism.  The staged
 teardown is the GLB's: ``teardown`` and ``explodedHold`` are animations
-(``cad.gltf``) moving every system (the airframe too) and, on top, the part
+(``cad.build123d.animation``) moving every system (the airframe too) and, on top, the part
 groups the wings' and the aft section's second act separates.  It is one model,
 ``f14d``; STEP, GLB, STL and 3MF are written from its document on demand, and a GLB
 export bakes the two animations into clips.
@@ -43,8 +43,8 @@ from __future__ import annotations
 import math
 import re
 
-from cad import model
-from cad.gltf import animation
+from cad import xbf
+from cad.build123d import animation
 
 import build123d as bd
 
@@ -230,7 +230,7 @@ def _teardown_animation(aircraft, groups: dict, name: str, duration: float, expl
         show.channel(refs, path="translation", keys=keys, interpolation="LINEAR")
 
 
-@model
+@xbf
 def f14d():
     groups = [system() for system in SYSTEMS]
     aircraft = bd.Compound(children=groups, label="f14d_super_tomcat")

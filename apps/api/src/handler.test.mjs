@@ -738,8 +738,8 @@ test('schema 12 reads everything schema 11 does, its rows keyed alike, and a sch
 // Schema 13: schema 12 with why an update did not install a newer cad (`cause`), and two more outcomes.
 const CAUSING = { ...INSTALLING, schema: 13 };
 const ENDED = ['timeout', 'no_program', 'in_use', 'denied', 'disk_full', 'network', 'offline', 'no_release', 'python', 'platform',
-  'config_exclude', 'config_index', 'config_tls', 'cad_running', 'broken', 'start_failed', 'helper_start', 'packaged', 'unknown',
-  'none'];
+  'config_exclude', 'config_index', 'config_tls', 'cad_running', 'broken', 'start_failed', 'helper_start', 'packaged', 'held',
+  'unknown', 'none'];
 
 test('schema 13 says why an update did not install a newer cad, and counts the ones lost and the ones that could not begin', async () => {
   const shapes = [
@@ -869,6 +869,29 @@ test('schema 14 reads everything schema 13 does, its rows keyed alike, and every
   assert.equal((await send(thirteen, 'POST', '/v1/events', { ...PINNED, schema: 13 })).status, 204);
   assert.equal((await send(fourteen, 'POST', '/v1/events', { ...PINNED, schema: 14 })).status, 204);
   assert.deepEqual(fourteen.rows, thirteen.rows);
+});
+
+test('the receiver takes what every release sends: a 0.11 batch with its home filter, and a 0.12 batch with its own words', async () => {
+  // A batch naming one control the receiver does not read is refused whole, so each release's names are all read here.
+  const control = name => ({ name: 'control', control: name, count: 1, seconds: 0 });
+  // 0.11.22: schema 13, its home's filter of All, Models and Files.
+  const eleven = { ...CAUSING, version: '0.11.22', events: [
+    control('home_search'), control('home_filter_all'), control('home_filter_models'), control('home_filter_files'),
+    control('home_layout_grid'), control('models_filter'), control('explorer_filter'),
+    update({ outcome: 'current', cause: 'already' }),
+  ] };
+  // 0.12: schema 14, the home's kind chips, its commands, and an update held back by uv's record of the install.
+  const twelve = { ...COMMANDING, version: '0.12.0', events: [
+    control('home_search'), control('home_kind_all'), control('home_kind_models'), control('home_sort_kind'),
+    control('home_project_more'), control('home_import_folder'),
+    update({ outcome: 'current', cause: 'held' }), command({ command: 'push', flags: '--share' }),
+  ] };
+  for (const batch of [eleven, twelve]) {
+    const store = memory();
+    const reply = await send(store, 'POST', '/v1/events', JSON.parse(JSON.stringify(batch)));
+    assert.equal(reply.status, 204, `${batch.version}: ${await reply.text()}`);
+    assert.deepEqual(store.rows.map(row => row.control ?? row.event), batch.events.map(event => event.control ?? event.name));
+  }
 });
 
 test('a schema newer than the receiver reads is "try later", never refused: the sender keeps it for when it does', async () => {

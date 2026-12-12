@@ -16,24 +16,24 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
-from cad import srdf_source  # noqa: E402
+from cad.srdf import _source as srdf_source  # noqa: E402
 from cad._internal.xml_common import children, display_path, duplicate_values, local_name  # noqa: E402
 
 
 class DisplayPath(unittest.TestCase):
-    def test_a_path_under_the_cwd_is_relative(self):
+    def test_a_path_given_relative_to_the_cwd_is_named_absolute(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp).resolve()
-            target = root / "sub" / "robot.urdf"
             previous = os.getcwd()
             os.chdir(root)
+            named = (root / "sub" / "robot.urdf").as_posix()
             try:
-                self.assertEqual(display_path(target), "sub/robot.urdf")
+                self.assertEqual(display_path(pathlib.Path("sub") / "robot.urdf"), named)
+                self.assertEqual(display_path(root / "sub" / "robot.urdf"), named)
             finally:
                 os.chdir(previous)
 
-    def test_a_path_outside_the_cwd_stays_absolute(self):
-        # A bare basename would be ambiguous, so the absolute form is kept on purpose.
+    def test_a_path_outside_the_cwd_is_absolute(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp).resolve()
             previous = os.getcwd()
@@ -94,16 +94,17 @@ class DuplicateValues(unittest.TestCase):
 
 class InvalidRobotFileText(unittest.TestCase):
     def test_invalid_utf8_is_a_validation_result(self):
-        from cad import srdf, urdf
+        from cad.srdf._check import validate as validate_srdf
+        from cad.urdf._check import validate as validate_urdf
 
         with tempfile.TemporaryDirectory() as tmp:
-            for extension, validate in (("urdf", urdf.validate), ("srdf", srdf.validate)):
+            for extension, validate in (("urdf", validate_urdf), ("srdf", validate_srdf)):
                 with self.subTest(extension=extension):
                     path = pathlib.Path(tmp) / f"invalid.{extension}"
                     path.write_bytes(b"<robot name='sample'>\xff</robot>")
                     result = validate(path)
                     self.assertFalse(result.ok)
-                    self.assertEqual([issue.code for issue in result.issues], ["unreadable_file"])
+                    self.assertEqual([issue.code for issue in result.findings], ["unreadable_file"])
 
 
 if __name__ == "__main__":

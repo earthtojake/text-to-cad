@@ -1,7 +1,7 @@
 /**
  * A KiCad schematic's index on the client: what its references name, and, on a sheet drawn, what a
- * pointer is over. The server reads the files (`cad.engine.formats.kicad.schematic`); its plot payload
- * carries the hierarchy's index (`payload.schematic`, `SchematicIndex.as_json`) beside the sheet on
+ * pointer is over. The page's KiCad reader reads the files (`lib/kicad/schematic.js`); its plot payload
+ * carries the hierarchy's index (`payload.schematic`) beside the sheet on
  * screen, whose drawn items carry `ref` (`#R1`, `#R1.2`, `#sheet:/Load/`), `net` and `id` (the uuid
  * KiCad saved them with). Nothing here parses KiCad's files.
  *

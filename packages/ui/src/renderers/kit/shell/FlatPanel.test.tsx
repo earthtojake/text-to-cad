@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, expect, it, vi } from 'vitest';
 import FlatPanel, { FlatPanelChanged, TAB_FADE_PX, revealTab, tabStripFades, useFlatPanel, useFlatPanelMatches } from './FlatPanel.jsx';
 import { DEFAULT_PANEL_WIDTH } from './sidebars.js';
+import { PanelActions } from '../inspector/PanelActions.jsx';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -259,4 +260,30 @@ it('marks a changed tab with a dot and ", changed" on its name in the row', () =
   rerender(view(false, true));
   const motion = screen.getByRole('tab', { name: 'Animation, changed' });
   expect([screen.queryByRole('tab', { name: 'Params, changed' }), Boolean(motion.querySelector('[data-tool-changed]'))]).toEqual([null, true]);
+});
+
+// The panel ends in its one scroller, pinned, peeking or a phone's page: nothing is pinned under it (Settings and the
+// host's links are the navbar's), and a tab's sticky actions row stays in the scroller, at its bottom edge.
+it("ends in its one scroller, pinned, peeking or a phone's page, a tab's sticky actions row at its bottom edge and nothing under it", () => {
+  const tabs = [{ id: 'parameters', label: 'Params', search: false, content: <><p>arm_length</p><PanelActions><button type="button">Reset</button></PanelActions></> },
+    { id: 'tree', label: 'Model', content: <p>tree</p> }];
+  const panel = (extra: object) => <FlatPanel mode="docked" open onClose={() => {}} label="Panel" searchLabel="Search" tabs={tabs} tab="parameters" onTabChange={() => {}}
+    width={DEFAULT_PANEL_WIDTH} maxWidth={400} onWidthChange={() => {}} focusSearch={0} {...extra} />;
+  const view = render(panel({}));
+  const placed = () => {
+    const aside = document.querySelector<HTMLElement>('aside[data-flat-panel]')!;
+    const scroller = aside.querySelector<HTMLElement>('[data-flat-panel-scroller]')!, sticky = aside.querySelector<HTMLElement>('[data-panel-foot]')!;
+    // What follows the scroller in its own block: nothing but the grip, where there is one.
+    const after = scroller.closest('[data-slot="scroll-area"]')!.nextElementSibling;
+    return {
+      sticky: [scroller.contains(sticky), sticky.className.includes('sticky bottom-0'), aside.querySelector('[data-flat-panel-body]')!.className.includes('[&:has(>section:not([hidden])_[data-panel-foot])]:pb-0')],
+      after: after === null || after.hasAttribute('data-panel-grip'), foot: aside.querySelector('[data-app-foot]'),
+    };
+  };
+  const whole = { sticky: [true, true, true], after: true, foot: null };
+  expect(placed()).toEqual(whole);
+  view.rerender(panel({ peek: true }));
+  expect(placed()).toEqual(whole);
+  view.rerender(panel({ mode: 'page' }));
+  expect(placed()).toEqual(whole);
 });

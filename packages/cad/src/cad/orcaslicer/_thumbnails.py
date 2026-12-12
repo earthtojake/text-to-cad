@@ -18,6 +18,7 @@ import base64
 import io
 import re
 import struct
+from dataclasses import dataclass
 from pathlib import Path
 
 from cad._internal.refused import ArgumentRefused
@@ -184,3 +185,37 @@ def write(path: Path, image: Path, given: tuple[str, ...]) -> tuple[list[tuple[i
     finally:
         temporary.unlink(missing_ok=True)
     return wanted, held
+
+
+@dataclass(frozen=True)
+class Thumbnails:
+    """The thumbnails written into a G-code: the file, each size as ``WxH/FORMAT`` in the order written, and how
+    many thumbnail blocks the file held before, all replaced."""
+
+    path: Path
+    sizes: tuple[str, ...]
+    replaced: int
+
+    def human_lines(self) -> list[str]:
+        return [f"{self.path}: {', '.join(self.sizes)}"
+                + (f" (in place of {self.replaced} held before)" if self.replaced else "")]
+
+
+def thumbnails(path: Path, *, image: Path, size: tuple[str, ...] = ()) -> Thumbnails:
+    """Write a picture into a G-code as the thumbnails its printer's screen shows.
+
+    OrcaSlicer's app draws a G-code's thumbnails from its 3D view; its command line has none, and writes the
+    sizes its printer profile asks for (``; thumbnails = 96x96/PNG, 300x300/PNG``) with no picture, so the
+    printer's file list shows a blank preview. This writes ``image`` at each of those sizes, scaled to fit and
+    centred on a transparent background, in OrcaSlicer's layout: after the header block, in place of any
+    thumbnails the file held, each in the format the setting names (PNG, JPG, or QOI, which Prusa's firmware
+    reads). The file is replaced whole.
+
+    path: the .gcode file, as OrcaSlicer's command line wrote it.
+    image: the picture to show, e.g. a snapshot of the sliced model (cad snapshot part.stl part.png).
+    size: a thumbnail to write in place of the G-code's own setting, WxH or WxH/FORMAT (PNG, JPG or QOI;
+        PNG where none is named); once per size.
+    """
+    source = Path(path).expanduser().resolve()
+    wanted, held = write(source, Path(image).expanduser(), tuple(size))
+    return Thumbnails(source, tuple(f"{width}x{height}/{kind}" for width, height, kind in wanted), held)

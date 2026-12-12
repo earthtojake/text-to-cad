@@ -3,8 +3,8 @@ from bd_materials import FinishedMaterial, metals
 from bd_materials.core import RangeMaterial
 from threejs_materials import PbrProperties
 
-from cad import model
-from cad.ap242 import configuration_sequence, mechanism_state
+from cad import xbf
+from cad.build123d import configuration_sequence, mechanism_state
 
 import math
 
@@ -27,7 +27,7 @@ def _lift(t):
     return {"lift": 8 * math.sin(math.pi * t / 2)}
 
 
-@model
+@xbf
 def annotation_fixture():
     base = bd.Pos(0, 0, 3) * bd.Box(72, 52, 6)
     shaft = bd.Pos(0, 0, 18) * bd.Cylinder(5, 24)
@@ -50,10 +50,10 @@ def annotation_fixture():
     # The mates as joints: the arm swings about the shaft's axis, the shaft lifts.
     bd.RevoluteJoint("swing", base, axis=bd.Axis((0, 0, 10), (0, 0, 1)), angular_range=(-80, 80))
     bd.RigidJoint("swing", arm, bd.Location((0, 0, 10)))
-    base.joints["swing"].connect_to(arm.joints["swing"], angle=0)
+    base.joints["swing"].attach(arm.joints["swing"], angle=0)
     bd.LinearJoint("lift", base, axis=bd.Axis((0, 0, 0), (0, 0, 1)), linear_range=(-8, 8))
     bd.RigidJoint("lift", shaft, bd.Location((0, 0, 0)))
-    base.joints["lift"].connect_to(shaft.joints["lift"], position=0)
+    base.joints["lift"].attach(shaft.joints["lift"], position=0)
 
     fixture = bd.Compound(children=[base, shaft, arm, *pins], label="annotation_fixture")
     mechanism_state(fixture, "open", swing=45)

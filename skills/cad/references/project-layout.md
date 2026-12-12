@@ -30,11 +30,12 @@ default; a one-off part can be one script in a flat folder.
   tmp/                    # ignored scratch: checks, snapshots
 ```
 
-Runs write nothing, so the output folders exist only once someone asks for files.
+Runs write only each model's `<name>.xbf` beside its script, so the output folders exist
+only once someone asks for files.
 `exports.py` ([standing deliverables](exports.md#standing-deliverables-exportspy)) is the
 one script in a project that writes files.
 
-A child model has its own document, id and page, so it can be inspected, drawn and
+A child model has its own document, `.xbf` and page, so it can be inspected, drawn and
 exported alone; a helper runs within its caller and is no document. Separate root scripts
 build at once, each in its own worker, so subsystem scripts let several agents build and
 check their parts before the root assembly takes them in.
@@ -45,7 +46,7 @@ Models use ordinary Python imports. A run puts the script's folder on the module
 path, last, after everything installed: flat scripts import their siblings and `lib/` by
 name, and a sibling named like an installed module is not the one imported. Without an
 `__init__.py`, a script in a subfolder reaches the project's modules through `PYTHONPATH`
-(`PYTHONPATH=src cad run src/chassis/frame.py`), a relative entry read from the folder
+(`PYTHONPATH=src cad build src/chassis/frame.py::frame`), a relative entry read from the folder
 the command runs in.
 
 A script inside a package (`src/chassis/` holds an `__init__.py`) runs as that package's
@@ -53,7 +54,7 @@ module, from the folder above the package: its relative imports work, and that f
 on the path, so `chassis/frame.py` imports `lib.holes` as well:
 
 ```bash
-cad run -m chassis.frame           # in src/
+cad build src/chassis/frame.py::frame
 ```
 
 Run by its path instead (`cad run src/chassis/frame.py`), such a script's relative
@@ -76,4 +77,4 @@ __pycache__/
 ```
 
 Vendor STEP files are irreplaceable inputs: commit them. The xbf converted from one is
-made again by one `cad step export`.
+made again by one `cad export`.

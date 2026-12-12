@@ -1,0 +1,6 @@
+<robot name="m"><link name="base"/><link name="a"/><link name="b"/><link name="c"/><link name="d"/>
+          <joint name="ja" type="revolute"><parent link="base"/><child link="a"/><axis xyz="0 0 1"/><limit lower="-1" upper="1" effort="1" velocity="1"/></joint>
+          <joint name="jb" type="revolute"><parent link="a"/><child link="b"/><axis xyz="0 0 1"/><limit lower="-1.5" upper="2.5" effort="1" velocity="1"/><mimic joint="ja" multiplier="2" offset="0.1"/></joint>
+          <joint name="jc" type="revolute"><parent link="b"/><child link="c"/><axis xyz="0 0 1"/><limit lower="-0.6" upper="0.6" effort="1" velocity="1"/><mimic joint="jb" multiplier="-0.5"/></joint>
+          <joint name="jd" type="prismatic"><parent link="base"/><child link="d"/><axis xyz="0 0 1"/><limit lower="0" upper="0.05" effort="1" velocity="1"/><mimic joint="ja" multiplier="0.02" offset="0.02"/></joint>
+        </robot>

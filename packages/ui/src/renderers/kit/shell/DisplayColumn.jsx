@@ -14,10 +14,10 @@ import { PROJECTION_SHORTCUT } from "../tools/toolShortcuts.js";
 import { VIEWPORT_INSET_PX } from "./viewportLayout.js";
 
 /**
- * The view's **display column** (`docs/viewer-ux.md`, "The corner"): how the picture is drawn, at hand, in the
+ * The view's **display column** (`docs/viewer-ux.md`, "The display column"): how the picture is drawn, at hand, in the
  * vertical centre of the viewport, right-aligned on the
  * chrome's inset. One bare button a row, top to bottom in the order the view hands them (a 3D view's Style, then
- * Projection; a flat view's Side, its 2D/3D, Style, then Projection while it is drawn in 3D), then the model's effects,
+ * Projection; a board's Side, then Style), then the model's effects,
  * the tools that change the model and stay changed, each only where the file offers it.
  *
  * - **A group** (`displayGroup`, `projectionGroup`, a renderer's own) is `{ id, label, value, options, onChange, data,

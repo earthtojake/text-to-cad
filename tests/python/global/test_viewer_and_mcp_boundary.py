@@ -1,10 +1,14 @@
 """The viewer's backend and the CAD app's server are leaves of the server.
 
-Outside `cad_server/viewer/`, `cad_server/mcp/` and the commands that start them (`cli/viewer.py`,
-`cli/mcp.py`, which the CLI registry names by string), no module of the server's
-imports either (the library imports nothing of the server's at all: test_core_imports)
--- except the injected `_internal/engine_host.py` composition root
-and `cad_server.viewer.recents`, the state directory's one definition.
+Outside `cad/_viewer/`'s HTTP application, the API it answers as every service of it does (`cad/_service/`),
+`cad/_mcp/` and what starts them (`cad/_cli/viewer.py`, and the CAD app's
+stdio side, `cad/_mcp/stdio/`, which the CLI registry names by string), no module of the server's imports either (the library imports nothing of the
+server's at all: test_core_imports) -- except the injected `cad/_viewer/host.py` composition root, the name earlier
+releases start the viewer service by (`cad_server/_internal/engine_daemon.py`, a forwarder to it), and `cad/hosted.py`,
+the module the hosted service imports, which names the viewer's own code and the command's catalogue of verbs that
+the service shares with them. A document type's implementation (`cad/_documents/`) is held as the rest of the server
+is, but for the one module of the viewer's each of two runs, where that code is: a robot's files and a KiCad
+project's (`TYPES`).
 """
 from __future__ import annotations
 
@@ -13,24 +17,40 @@ import unittest
 
 from tests.python.support.paths import REPO_ROOT
 
-SERVER = REPO_ROOT / "packages/cad/src/cad_server"
-SHELLS = {"cli/viewer.py"}
-ALLOWED = {"cad_server.viewer.recents"}
+SRC = REPO_ROOT / "packages/cad/src"
+# The server's code: the command's, the viewer's and the CAD app's, and what they run on.
+SERVER = ("cad/_cli", "cad/_viewer", "cad/_service", "cad/_mcp", "cad/_plugin", "cad/_update", "cad/_telemetry",
+          "cad/_share", "cad/_envs", "cad/_state", "cad/_documents", "cad/_compat/bridge", "cad_server")
+SHELLS = {"cad/_cli/viewer.py"}
+# What starts the viewer service by the name earlier releases know: its forwarder.
+STARTS = {"cad_server/_internal/engine_daemon.py"}
+# What a document type's implementation runs of the viewer's, by the module that runs it: the listing of a robot's
+# files and of a KiCad project's, each the viewer's module of that name.
+TYPES = {"cad/_documents/robot.py": {"cad._viewer.robot_files"}, "cad/_documents/kicad.py": {"cad._viewer.kicad_project"}}
 
 
 def inside(relative: str) -> bool:
-    return relative.startswith(("viewer/", "mcp/")) or relative in SHELLS
+    return relative.startswith(("cad/_viewer/", "cad/_service/", "cad/_mcp/")) or relative in SHELLS
+
+
+# What the viewer's folder holds beside its HTTP application, which the commands and the server reach: the viewer
+# service's process and what it reads of live workers, the composition root, opening a file in another program,
+# where its built pages are, a document's page's address (which a command reads a page's link by), what's new, and
+# the home's read of a place and its forgetting (``home``: the library's, the notes' and the folders' alone, with no
+# application, which ``cad list`` and ``cad delete`` run as the page's routes do).
+BESIDE = {"service", "live", "host", "open_in", "open_in_blender", "picker", "assets", "pages", "whats_new", "home"}
 
 
 def leaf(name: str) -> bool:
-    if any(name == allowed or name.startswith(allowed + ".") for allowed in ALLOWED):
-        return False
-    return name in ("cad_server.viewer", "cad_server.mcp") or name.startswith(("cad_server.viewer.", "cad_server.mcp."))
+    if name.startswith("cad._viewer."):
+        return name.split(".")[2] not in BESIDE
+    # The CAD app's server; not its stdio side, which the command starts as the viewer's command starts the viewer.
+    return name == "cad._mcp" or name.startswith("cad._mcp.") and name.split(".")[2] != "stdio"
 
 
 def references(path, relative: str) -> list[str]:
     """Every module the file imports, and every string naming a viewer or MCP module."""
-    package = ["cad_server", *relative.split("/")[:-1]]
+    package = relative.split("/")[:-1]
     found = []
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
@@ -47,11 +67,14 @@ def references(path, relative: str) -> list[str]:
 class ViewerAndMcpAreLeaves(unittest.TestCase):
     def test_nothing_outside_them_imports_them(self):
         offenders = []
-        for path in sorted(SERVER.rglob("*.py")):
-            relative = path.relative_to(SERVER).as_posix()
-            if inside(relative) or relative == "_internal/engine_host.py":
+        files = sorted(path for folder in SERVER for path in (SRC / folder).rglob("*.py"))
+        self.assertGreater(len(files), 100, "the server's code is where this looks")
+        for path in files:
+            relative = path.relative_to(SRC).as_posix()
+            if inside(relative) or relative in STARTS:
                 continue
-            offenders += [f"{relative} -> {name}" for name in references(path, relative) if leaf(name)]
+            offenders += [f"{relative} -> {name}" for name in references(path, relative)
+                          if leaf(name) and name not in TYPES.get(relative, ())]
         self.assertEqual(offenders, [], "only the application composition root may import viewer/MCP leaves")
 
 

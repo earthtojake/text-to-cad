@@ -1,24 +1,41 @@
 """The document types and the integrations: one table, the single source of every layer.
 
 A **document type** is what is in a file. Each has one lowercase underscore id, the same in Python
-(``cad.<id>``), the ``cad`` command (``cad <id> <operation>``), the server, the viewer and the
-JavaScript generated from this table (``python -m cad.registry --js``). The table maps extensions to
-ids (``.step`` and ``.stp`` are both ``step``); 3MF's id is ``threemf`` because an id is a Python name.
+(``cad.<id>``), the ``cad`` command (``cad <verb> FILE`` reads it from the file's suffix), the server, the
+viewer and the JavaScript generated from this table (``python -m cad.registry --js``). The table maps
+extensions to ids (``.step`` and ``.stp`` are both ``step``); 3MF's id is ``threemf`` because an id is a Python
+name.
 
 An **integration** is our support for one third-party tool, named for the tool's own project: one
 extra (``cad[<name>]``) grouping what our code for it needs, our code for it (helpers that take its
 objects, producers and operations), and a process kind. A **producer** is code that makes a document
 type from some input; many integrations may produce one type, each stating which parts of the type's
-content it provides. The **operations** are a closed set (``OPERATIONS``): ``export`` and ``snapshot``,
-shared by every type that has them, ``inspect`` where a type has it, and the rest named for what they do --
+content it provides. The **operations** are a closed set (``OPERATIONS``), what a document type does for a
+verb: ``export``, ``snapshot`` and ``inspect``, each its verb's, and the rest named for what they do --
 ``dfm`` a 3D type's manufacturing check, ``interference`` a B-rep type's check that no two parts share volume,
 ``solve`` a B-rep type's stress study, ``ranges`` a mechanism's joint stops found from its geometry,
-``drc`` a board's design rule check, ``erc`` a schematic's electrical rules check, ``validate`` a robot
-description's conformance check.
+``validate`` a robot description's conformance check, a DXF's drawing checks and a GSL model's mesh checked against
+its field.
 
-``model`` is the one type with no file: a model built from code and held in the engine's memory,
-addressed by its document id or the handle its call returns (``@model`` declares one); ``xbf`` is the
-``.xbf`` file the engine writes of one.
+The **verbs** are what the ``cad`` command names them by (``VERBS``): ``cad <verb> FILE``, each running the
+operation the file's type has for it -- ``cad export`` a type's ``export``, ``cad inspect`` its ``inspect`` (a
+robot description's, a DXF's or a GSL model's ``validate``; with ``--interference`` or ``--ranges``, those checks:
+``MODES``),
+``cad snapshot``, ``cad dfm`` and ``cad fea``, a B-rep type's ``solve`` (``operation_for``). KiCad's design rule
+check of a board and its electrical rules check of a schematic are the kicad integration's operations, ``drc``
+and ``erc`` (``cad kicad drc BOARD``), named for its tool's own checks. What is done to a file is the command's
+alone: the library, which is for writing models, has no function for any of them.
+
+``xbf`` is the engine's own document: a file, its ``.xbf``, which names it (``by_extension(".xbf")`` is
+``xbf``), and, where a model built from code made it, a document the engine also holds in its memory, addressed by
+the handle the model's call returns (``@xbf`` declares a model, and every model writes its
+``.xbf``). ``model``, the earlier id of that document, is an alias of ``xbf`` wherever a type is looked up by id
+(``ALIASES``: ``DOCUMENT_TYPES["model"]`` is ``DOCUMENT_TYPES["xbf"]``), and is listed nowhere.
+
+A **backend** is what keeps documents and answers a page for them (``BACKENDS``): ``local``, a computer's own viewer
+service, and ``hosted``, the service an account's documents are pushed to. Which types each keeps is one table
+(``KEPT``), read by one function (``keeps``): every list of what a remote takes and every line that refuses what it
+does not is made from it, and no type's entry says it.
 
 Kernel-free, the standard library alone: the server imports this module, and so does every page's
 build through the generated JavaScript. A producer's matcher reads a value's type names and modules,
@@ -35,25 +52,34 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
 
-__all__ = ["DOCUMENT_TYPES", "FILE_OPERATIONS", "INTEGRATIONS", "INTEGRATION_OPERATIONS", "OPERATIONS", "PLATFORMS", "PROCESS_KINDS", "VIEWS", "DocumentTypeEntry",
-           "Edit", "Integration", "Operation", "Probe", "Producer", "by_extension", "help_text", "integration_help",
-           "integrations_of",
-           "interference_check", "manufacturing_check", "platform_of", "producer_for", "producers_for",
-           "type_of"]
+__all__ = ["ALIASES", "BACKENDS", "DOCUMENT_TYPES", "FILE_OPERATIONS", "INSTEAD", "INTEGRATIONS",
+           "INTEGRATION_OPERATIONS", "KEPT", "MODES", "OPERATIONS", "PLATFORMS", "PROCESS_KINDS", "VERBS", "VIEWS",
+           "DocumentTypeEntry", "Edit", "Integration", "Operation", "Probe", "Producer", "by_extension", "help_text",
+           "integration_help", "integrations_of",
+           "interference_check", "keeps", "manufacturing_check", "no_longer", "operation_for", "platform_of",
+           "producer_for", "producers_for", "removed", "resolve", "type_of", "types_for"]
 
-#: The operations, a closed set: ``export`` and ``snapshot`` shared by every type that has them, ``inspect``
-#: where a type has it, and the others named for what they do -- each a type implements where it makes sense.
-OPERATIONS = ("export", "snapshot", "inspect", "dfm", "interference", "solve", "ranges", "drc", "erc", "validate")
-#: What an integration does to its tool's own files, which are no document type (files we check or write and
-#: never show): a closed set too. ``check`` takes one file and answers findings, as a type's check does
-#: (``cad.results.CheckResult``); ``presets`` lists the presets of one kind the tool's own folders hold, by name,
-#: and ``complete`` writes chosen ones complete for the tool's command line, answering the files it wrote (the
-#: orcaslicer integration's, whose presets are found by name, never handed over as a file); ``thumbnails`` writes
-#: a picture into one file as the previews its printer's screen shows (the orcaslicer integration's, on a G-code).
-INTEGRATION_OPERATIONS = ("check", "presets", "complete", "thumbnails")
+#: The operations, a closed set: what a document type does for a verb (``VERBS``) -- ``export``, ``snapshot`` and
+#: ``inspect`` each its verb's, and the others named for what they do -- each a type implements where it makes
+#: sense.
+OPERATIONS = ("export", "snapshot", "inspect", "dfm", "interference", "solve", "ranges", "validate")
+#: The verbs on a file, ``cad <verb> FILE``, each with the operations it runs, the first a
+#: file's type has (``operation_for``): ``inspect`` a robot description's or a DXF's ``validate``, ``fea`` the stress
+#: study.
+VERBS: Mapping[str, tuple[str, ...]] = MappingProxyType({
+    "export": ("export",), "inspect": ("inspect", "validate"), "snapshot": ("snapshot",), "dfm": ("dfm",),
+    "fea": ("solve",)})
+#: ``inspect``'s modes, each a flag of ``cad inspect`` (``--interference``, ``--ranges``), and the operation each
+#: runs.
+MODES: Mapping[str, str] = MappingProxyType({"interference": "interference", "ranges": "ranges"})
+#: What an integration does to its tool's own files: a closed set too. ``check`` takes one file and answers
+#: findings, as a type's check does (``cad.results.CheckResult``), as do ``drc`` and ``erc``, KiCad's own checks
+#: of a board and of a schematic, named as KiCad names them; ``thumbnails`` writes a picture into one file as the
+#: previews its printer's screen shows (the orcaslicer integration's, on a G-code).
+INTEGRATION_OPERATIONS = ("check", "drc", "erc", "thumbnails")
 #: The integration operations that take a file of the tool's (``cad <integration> <operation> FILE``), whose
-#: suffixes the integration names (``files``).
-FILE_OPERATIONS = ("check", "thumbnails")
+#: suffixes the operation names (``Operation.files``), else the integration (``files``).
+FILE_OPERATIONS = ("check", "drc", "erc", "thumbnails")
 #: How a type is viewed: an engine document (a B-rep scene the engine serves), a triangle mesh, a 2D
 #: drawing, a robot description, a plot, a field (an implicit model the page marches itself, with no mesh of it).
 VIEWS = ("document", "mesh", "drawing", "robot", "plot", "field")
@@ -75,8 +101,9 @@ def platform_of(system: str, machine: str) -> str:
 @dataclass(frozen=True)
 class Operation:
     """One operation a type implements: what it does, the integration it needs (None: our own code alone), and
-    whether the engine runs it (``engine``: ``cad.engine.api``'s, in the daemon, whose base holds that
-    integration), so a program that calls it needs none of its own; else it runs in the calling process."""
+    whether a program that calls it needs none of its own (``engine``: ``cad._engine.api``'s verbs, which read the
+    file with libcad and run what needs the kernel in a process of the kernel's environment); else it runs in
+    the calling process, with that integration."""
 
     name: str
     summary: str
@@ -84,10 +111,12 @@ class Operation:
     #: ``manufacturing``: the manufacturing check every 3D type shares (``cad._internal.manufacturing``).
     family: str | None = None
     engine: bool = False
-    #: Set where it is deprecated: what to do instead, in a line. It keeps working while skill text of the last
-    #: 30 days uses it (the compatibility law's first tier), ``cad --help`` no longer lists it, and a run says this
-    #: line once on stderr. An integration's alone (``Integration.deprecated``).
-    deprecated: str = ""
+    #: An integration's operation on a file: the suffixes it takes, where they are not all its integration's
+    #: (``drc`` a board's, ``erc`` a schematic's); empty for one that takes them all, or no file.
+    files: tuple[str, ...] = ()
+    #: A manufacturing check's: what it measures of the type's file -- ``brep``, its exact geometry (every
+    #: process); ``mesh``, its triangles (the processes measured from them); ``cut``, a sheet's cut file.
+    measured: str | None = None
 
 
 @dataclass(frozen=True)
@@ -112,10 +141,12 @@ class Integration:
     extra: str | None
     process: str
     probe: Probe | None = None
-    #: What it does to its tool's own files, which are no document type (``INTEGRATION_OPERATIONS``): ``cad
-    #: <integration> <operation>`` and ``cad.<integration>.<operation>``, one to one, as a type's are. A file
-    #: that has a document type has its operations there, never here; ``files`` are the suffixes its operations
-    #: on a file take (``FILE_OPERATIONS``), and an integration with none of those names none.
+    #: What it does to its tool's own files (``INTEGRATION_OPERATIONS``): ``cad <integration> <operation>``, the
+    #: command's alone, as a verb's are. A file of no document type (a MuJoCo
+    #: model) has only these; a document type's file has its verbs, and an integration's check of it only where
+    #: that check is its tool's own, by its tool's name (KiCad's ``drc`` and ``erc``). ``files`` are the suffixes
+    #: its operations on a file take (``FILE_OPERATIONS``; each operation's own, ``Operation.files``, where they
+    #: differ), and an integration with none of those names none.
     operations: tuple[Operation, ...] = ()
     files: tuple[str, ...] = ()
     modules: tuple[str, ...] = ()
@@ -162,21 +193,13 @@ class Integration:
     def operation_names(self) -> tuple[str, ...]:
         return tuple(operation.name for operation in self.operations)
 
-    @property
-    def listed(self) -> tuple[Operation, ...]:
-        """Its operations ``cad --help`` lists: those not deprecated (``Operation.deprecated``)."""
-        return tuple(operation for operation in self.operations if not operation.deprecated)
-
-    @property
-    def deprecated(self) -> str:
-        """What to do instead, where every operation it has is deprecated (an integration with operations and
-        none listed: ``cad --help`` leaves it out); else empty."""
-        if not self.operations or self.listed:
-            return ""
-        return self.operations[0].deprecated
-
     def operation(self, name: str) -> Operation | None:
         return next((operation for operation in self.operations if operation.name == name), None)
+
+    def files_of(self, name: str) -> tuple[str, ...]:
+        """The suffixes its operation ``name`` takes: the operation's own, else the integration's."""
+        found = self.operation(name)
+        return (found.files if found is not None and found.files else self.files) if found is not None else ()
 
 
 @dataclass(frozen=True)
@@ -184,7 +207,7 @@ class Producer:
     """Code that makes ``document_type`` from a value ``matcher`` accepts: the integration it belongs to,
     the values it takes (``accepts``, in words), the code that writes the file (``writer``), and the parts
     of the type's content it provides. A producer regenerates its file from code: the type's decorator is
-    the engine's (``cad.engine.model``), the function a model, and its result is checked against the matchers
+    the engine's (``cad._engine.model``), the function a model, and its result is checked against the matchers
     when it is built."""
 
     document_type: str
@@ -210,13 +233,16 @@ class Edit:
 @dataclass(frozen=True)
 class DocumentTypeEntry:
     """One document type: its id, its name as people write it, its extensions (the first the one a
-    written file takes; none for ``model``, which has no file), its MIME type, how it is viewed, the
-    content it carries, its operations, and whether it has a decorator (``@<id>("out.<ext>")``) and a
-    reader (``<id>.read``).
+    written file takes), its MIME type (the one IANA's registry of media types lists for the format where it lists
+    one, else the plain type of what the file is: bytes, XML or text; a file of the type is sent as it, a
+    document's own and an export written as the type alike), how it is viewed, the content it carries,
+    its operations, whether it has a decorator (``@<id>("out.<ext>")``) and a reader (``<id>.read``), and
+    whether its file is a model's own document (``held``: ``xbf``'s alone), which every run of the model writes and
+    which is the build a live worker holds while that file is the one the build wrote.
 
-    ``wire`` is the spelling the frozen protocols carry for it -- the HTTP API's document kinds
-    (``/api/v1/documents/<kind>/...``) and the analytics schemas -- which is the id but for
-    ``threemf``, whose protocols say ``3mf``: a released page and a released receiver read them."""
+    ``wire`` is the spelling the protocols carry for it -- the HTTP API's document kinds (a document's read, a
+    row of the home) and the analytics schemas -- which is the id but for ``threemf``, whose protocols say ``3mf``:
+    a released receiver reads them."""
 
     id: str
     title: str
@@ -235,6 +261,15 @@ class DocumentTypeEntry:
     #: How a file of it is changed in place (``<id>.edit``, a ``with`` block), where it can be: a KiCad board's
     #: and schematic's, through KiCad's IPC API. None for a type whose files are made or authored alone.
     edit: Edit | None = None
+    #: Its file is a model's own document, written by every run of the model: ``xbf``'s alone.
+    held: bool = False
+    #: What does what cad does of its files -- the files a page reads of one, its picture, what it is exported as --:
+    #: the class that implements the one interface of the commands' side for it (``cad._documents.Type``), as
+    #: ``module:Class``. A name, never an import: this table stays the standard library alone, and
+    #: ``cad._documents.of`` finds it.
+    implementation: str = ""
+    #: A file of it in a line's words, with its article: ``a STEP``, ``a KiCad board``.
+    noun: str = ""
 
     def __post_init__(self) -> None:
         if not self.id.isidentifier() or self.id != self.id.lower():
@@ -246,19 +281,19 @@ class DocumentTypeEntry:
                 raise ValueError(f"{self.id}: {operation.name!r} is not an operation ({', '.join(OPERATIONS)})")
         if self.reader_integration is not None and not self.reader:
             raise ValueError(f"{self.id}: a reader_integration with no reader")
+        module, _, name = self.implementation.partition(":")
+        if not module or not name.isidentifier():
+            raise ValueError(f"{self.id}: its implementation is named module:Class, not {self.implementation!r}")
+        if not self.noun:
+            raise ValueError(f"{self.id}: a type has a noun, a file of it in a line's words")
 
         if not self.wire:
             object.__setattr__(self, "wire", self.id)
 
     @property
     def suffix(self) -> str:
-        """The extension a file of this type is written with ("" for a type with no file: ``model``)."""
+        """The extension a file of this type is written with (``xbf``'s: ``.xbf``)."""
         return self.extensions[0] if self.extensions else ""
-
-    @property
-    def has_file(self) -> bool:
-        """Whether a document of this type is a file (every type's but ``model``'s, held in memory)."""
-        return bool(self.extensions)
 
     def operation(self, name: str) -> Operation | None:
         return next((operation for operation in self.operations if operation.name == name), None)
@@ -287,15 +322,15 @@ _INSPECT_GLB = Operation("inspect", "its nodes, meshes and animations", _KERNEL,
 _DFM_SUMMARY = ("check it can be made: CNC machining (--process cnc), sheet metal (sheet), injection molding "
                   "(molding) or 3D printing (printing), measured and judged against general, cited rules")
 _DFM_EXACT = Operation("dfm", _DFM_SUMMARY + ", each finding at a face's or an edge's ref", "build123d",
-                       "manufacturing")
+                       "manufacturing", measured="brep")
 _DFM_MESH = Operation("dfm", "check it can be 3D printed (--process printing), measured as a mesh and judged "
-                                 "against general, cited rules", "trimesh", "manufacturing")
+                                 "against general, cited rules", "trimesh", "manufacturing", measured="mesh")
 _DFM_CUT = Operation("dfm", "check it as a sheet's cut file (--process sheet): closed contours, nothing cut "
                                 "twice, features against the kerf and the thickness, the sheet's size", "build123d",
-                       "manufacturing")
+                       "manufacturing", measured="cut")
 
-# The interference check a B-rep type shares (``cad._internal.interference``): the engine measures, in a
-# checks process, every pair of parts whose boxes meet, on their own solids.
+# The interference check a B-rep type shares (``cad._internal.interference``): measured from the file in a process
+# of the kernel's environment, every pair of parts whose boxes meet, on their own solids.
 _INTERFERENCE = Operation("interference", "which parts share volume, as built and at each pose asked (--pose: a "
                                           "mechanism state, a configuration sequence at a time, or joint values; "
                                           "--sweep: a joint or a coupling a step at a time): a "
@@ -323,70 +358,75 @@ _RANGES = Operation("ranges", "each joint's stops found from the geometry: the j
 _STEP_CONTENT = ("geometry", "assembly", "names", "colours", "materials", "element names")
 _DOCUMENT_CONTENT = (*_STEP_CONTENT, "mechanism", "configuration sequences")
 
+# The implementations of the commands' side's one interface (``cad._documents.Type``), one a family of types that
+# behave alike, each by its name.
+
 _TYPES = (
     DocumentTypeEntry(
-        "model", "model", "a model built from code and held in the engine's memory, with no file behind it: "
-                          "addressed by its document id (cad run SCRIPT.py prints it) or the handle its call returns",
-        (), "", "document", (*_DOCUMENT_CONTENT, "animations", "build closure", "parameters"),
-        (_EXPORT_DOCUMENT, _SNAPSHOT, _INSPECT_DOCUMENT, _DFM_EXACT, _INTERFERENCE, _SOLVE, _RANGES), decorator=True),
-    DocumentTypeEntry(
-        "xbf", "XBF", "the engine's own document saved as a file: an XCAF document as BinXCAF, with its build "
-                      "closure", (".xbf",), "application/octet-stream", "document",
-        (*_DOCUMENT_CONTENT, "animations", "build closure", "parameters"),
-        (_EXPORT_DOCUMENT, _SNAPSHOT, _INSPECT_DOCUMENT, _DFM_EXACT, _INTERFERENCE, _SOLVE, _RANGES), decorator=True, reader=True,
-        reader_integration=_KERNEL),
+        "xbf", "XBF", "the engine's own document, an XCAF document as BinXCAF with its build closure, saved as a "
+                      "file, its .xbf: every model built from code writes one, and holds it in the engine's memory "
+                      "too, addressed by that .xbf (cad build SCRIPT.py::MODEL prints it) or the handle its call returns",
+        (".xbf",), "application/octet-stream", "document", (*_DOCUMENT_CONTENT, "animations", "build closure", "parameters"),
+        (_EXPORT_DOCUMENT, _SNAPSHOT, _INSPECT_DOCUMENT, _DFM_EXACT, _INTERFERENCE, _SOLVE, _RANGES), decorator=True,
+        # ``xbf.read``: the reader of the .xbf a model is saved as.
+        reader=True, reader_integration=_KERNEL, held=True, implementation="cad._documents.kernel:Model",
+        noun="a model"),
     DocumentTypeEntry(
         "step", "STEP", "an ISO 10303 (AP242) exchange file of exact geometry", (".step", ".stp"),
-        "application/step", "document", _STEP_CONTENT,
+        "model/step", "document", _STEP_CONTENT,
         (_EXPORT_DOCUMENT, _SNAPSHOT, _INSPECT_DOCUMENT, _DFM_EXACT, _INTERFERENCE, _SOLVE, _RANGES), decorator=True, reader=True,
-        reader_integration=_KERNEL),
+        reader_integration=_KERNEL, implementation="cad._documents.kernel:Kernel", noun="a STEP"),
     DocumentTypeEntry(
         "stl", "STL", "a binary STL of one triangle mesh", (".stl",), "model/stl", "mesh", ("triangles",),
-        (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH), decorator=True, reader=True, reader_integration=_KERNEL),
+        (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH), decorator=True, reader=True, reader_integration=_KERNEL,
+        implementation="cad._documents.mesh:Stl", noun="an STL"),
     DocumentTypeEntry(
         "glb", "GLB", "a binary glTF scene of triangle meshes", (".glb",), "model/gltf-binary", "mesh",
         ("triangles", "assembly", "names", "colours", "materials", "animations"),
-        (_EXPORT_MESH, _SNAPSHOT, _INSPECT_GLB, _DFM_MESH), decorator=True),
+        (_EXPORT_MESH, _SNAPSHOT, _INSPECT_GLB, _DFM_MESH), decorator=True, implementation="cad._documents.mesh:Glb",
+        noun="a GLB"),
     DocumentTypeEntry(
         "threemf", "3MF", "a 3D Manufacturing Format package of triangle meshes", (".3mf",), "model/3mf", "mesh",
         ("triangles", "assembly", "names", "colours", "materials"),
-        (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH), decorator=True, wire="3mf"),
+        (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH), decorator=True, wire="3mf",
+        implementation="cad._documents.mesh:MeshFile", noun="a 3MF"),
     DocumentTypeEntry(
-        "dxf", "DXF", "a 2D drawing of a planar document", (".dxf",), "application/dxf", "drawing",
-        ("2D geometry", "layers"), (_SNAPSHOT, _DFM_CUT), decorator=True),
+        "dxf", "DXF", "a 2D drawing of a planar document", (".dxf",), "image/vnd.dxf", "drawing",
+        ("2D geometry", "layers"),
+        (Operation("validate", "check it as a drawing: its units set, nothing of no length or drawn twice, every "
+                               "cut profile closed", _KERNEL), _SNAPSHOT, _DFM_CUT), decorator=True,
+        implementation="cad._documents.drawing:Drawing", noun="a DXF"),
     DocumentTypeEntry(
         "urdf", "URDF", "a robot description (ROS's Unified Robot Description Format)", (".urdf",),
         "application/xml; charset=utf-8", "robot", ("links", "joints", "inertials", "mesh references"),
-        (Operation("validate", "check it for conformance: structure, joints, inertials, mesh references"), _SNAPSHOT)),
+        (Operation("validate", "check it for conformance: structure, joints, inertials, mesh references"), _SNAPSHOT),
+        implementation="cad._documents.robot:Urdf", noun="a URDF"),
     DocumentTypeEntry(
         "srdf", "SRDF", "a MoveIt semantic robot description, read against its URDF", (".srdf",),
         "application/xml; charset=utf-8", "robot",
         ("planning groups", "end effectors", "group states", "disabled collision pairs", "virtual joints"),
-        (Operation("validate", "check it against its URDF: every name, chain, state and disabled pair"), _SNAPSHOT)),
+        (Operation("validate", "check it against its URDF: every name, chain, state and disabled pair"), _SNAPSHOT),
+        implementation="cad._documents.robot:Srdf", noun="an SRDF"),
     DocumentTypeEntry(
         "kicad_pcb", "KiCad PCB", "a KiCad printed circuit board, read with the .kicad_pro beside it", (".kicad_pcb",),
         "text/plain; charset=utf-8", "plot",
         ("board outline", "layers", "footprints", "pads", "nets", "tracks", "vias", "zones", "design rules"),
-        (Operation("export", "write its fabrication and 3D outputs with KiCad into a folder: gerbers, drill, pos, bom, "
-                             "step, glb, odb, ipc2581, pdf or dxf", "kicad"),
-         Operation("snapshot", "draw it flat, as the viewer's board view does, into a PNG"),
-         Operation("inspect", "what the board holds: its format, thickness, size, layers, parts and nets"),
-         Operation("drc", "KiCad's design rule check: errors and unconnected items fail it, warnings are said",
-                   "kicad")), reader=True,
+        (Operation("export", "write its fabrication and 3D outputs with KiCad: a .step, .glb, .dxf (its outline), .xml "
+                             "(IPC-2581) or .csv (--as pos or bom); its gerbers, drill, odb or pdf into a folder or a "
+                             ".zip, --as naming which", "kicad"),),
         edit=Edit("kicad", "board", "the open board, through KiCad's IPC API (kicode's KiPy)",
-                  ("board outline", "layers", "footprints", "pads", "nets", "tracks", "vias", "zones", "design rules"))),
+                  ("board outline", "layers", "footprints", "pads", "nets", "tracks", "vias", "zones", "design rules")),
+        implementation="cad._documents.kicad:Board", noun="a KiCad board"),
     DocumentTypeEntry(
         "kicad_sch", "KiCad schematic", "a KiCad schematic, read with every sheet of its project's hierarchy",
         (".kicad_sch",), "text/plain; charset=utf-8", "plot",
         ("sheets", "symbols", "pins", "fields", "wires", "buses", "labels", "junctions", "no-connects", "nets"),
-        (Operation("export", "write it with KiCad: a pdf, an svg per sheet, the netlist or a BOM, into a folder", "kicad"),
-         Operation("snapshot", "draw one sheet flat, as KiCad's schematic editor shows it, into a PNG"),
-         Operation("inspect", "what the schematic holds: its sheets, parts and nets; with a ref, what that names"),
-         Operation("erc", "KiCad's electrical rules check: errors fail it, warnings are said", "kicad")),
-        reader=True,
+        (Operation("export", "write it with KiCad: a .pdf of every sheet, its .net netlist or a .csv BOM; an SVG a "
+                             "sheet into a folder or a .zip", "kicad"),),
         edit=Edit("kicad", "schematic", "the open schematic, its project's symbol libraries loaded, through KiCad's IPC API "
                            "(kicode's KiPy)",
-                  ("sheets", "symbols", "pins", "fields", "wires", "buses", "labels", "junctions", "no-connects", "nets"))),
+                  ("sheets", "symbols", "pins", "fields", "wires", "buses", "labels", "junctions", "no-connects", "nets")),
+        implementation="cad._documents.kicad:Schematic", noun="a KiCad schematic"),
     # An implicit model: a field, negative inside, which the page draws by marching it and which is meshed only
     # when a file of triangles is wanted. Authored as text, compiled, queried and meshed by the omega integration's
     # gsl (``cad.omega``).
@@ -400,17 +440,69 @@ _TYPES = (
          Operation("export", "write its mesh as a GLB, an STL or a 3MF, with values for its names: the mesh validate "
                              "checks, written only once it has passed, and kept, so the same model and values are "
                              "meshed once", "omega"),
-         Operation("snapshot", "draw its checked mesh, as a GLB's still is drawn, into a PNG", "omega"))),
+         Operation("snapshot", "draw its checked mesh, as a GLB's still is drawn, into a PNG", "omega")),
+        implementation="cad._documents.gsl:Gsl", noun="a GSL model"),
 )
 
-#: Every document type, by id, in the table's order.
-DOCUMENT_TYPES: Mapping[str, DocumentTypeEntry] = MappingProxyType({entry.id: entry for entry in _TYPES})
+#: The other ids of a type, each the type it names: ``model``, the earlier id of the ``.xbf`` document, is ``xbf``'s.
+#: Every lookup of a type by its id takes one (``DOCUMENT_TYPES["model"]``, ``resolve("model")``);
+#: no listing shows one.
+ALIASES: Mapping[str, str] = MappingProxyType({"model": "xbf"})
+
+
+def resolve(document_type: str) -> str:
+    """A type's id: an alias (``ALIASES``) is the type it names, any other as given."""
+    return ALIASES.get(document_type, document_type)
+
+
+class _Types(Mapping):
+    """The document types by id, in the table's order: an alias (``ALIASES``) is looked up as the type it
+    names, and listed nowhere -- not in iteration, ``keys``, ``values``, ``items`` or ``len``."""
+
+    def __init__(self, entries: tuple[DocumentTypeEntry, ...]) -> None:
+        self._entries = {entry.id: entry for entry in entries}
+
+    def __getitem__(self, key: str) -> DocumentTypeEntry:
+        return self._entries[resolve(key)]
+
+    def __iter__(self) -> Any:
+        return iter(self._entries)
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    def __repr__(self) -> str:
+        return f"DOCUMENT_TYPES({', '.join(self._entries)})"
+
+
+#: Every document type, by id, in the table's order (an alias looked up as its type: ``ALIASES``).
+DOCUMENT_TYPES: Mapping[str, DocumentTypeEntry] = _Types(_TYPES)
+
+#: The backends: what keeps documents and answers a page for them. ``local`` is a computer's own viewer service,
+#: ``hosted`` the service an account's documents are pushed to.
+BACKENDS = ("local", "hosted")
+
+#: The document types each backend keeps, by their ids: the one place that says it. A computer's own keeps a file of
+#: every type; the hosted service keeps the six a page draws from the file alone and its reader, and a robot
+#: description, a KiCad file and a GSL model stay on the computer. Every list of what a remote takes, and every line
+#: that refuses what it does not, is read from this (``keeps``).
+KEPT: Mapping[str, tuple[str, ...]] = MappingProxyType({
+    "local": tuple(entry.id for entry in _TYPES),
+    "hosted": ("xbf", "step", "stl", "threemf", "glb", "dxf"),
+})
+if set(KEPT) != set(BACKENDS) or any(kept not in DOCUMENT_TYPES for row in KEPT.values() for kept in row):
+    raise RuntimeError("KEPT names each backend, and document types alone")
+
+
+def keeps(backend: str, document_type: str) -> bool:
+    """Whether ``backend`` (``BACKENDS``) keeps documents of ``document_type`` (its id, or an alias of it): ``KEPT``,
+    read. A ``ValueError`` for what is no backend; False for what is no type."""
+    if backend not in KEPT:
+        raise ValueError(f"{backend!r} is no backend: one of {', '.join(BACKENDS)}")
+    return resolve(document_type) in KEPT[backend]
+
 
 #: Every integration, by name.
-# Why `cad orcaslicer presets` and `complete` are deprecated, and what to do instead.
-_PRESETS_DEPRECATED = ("OrcaSlicer's own command line slices a project saved from the app (File > Save Project) as "
-                       "it is, and from OrcaSlicer 2.5 the built-in presets are binary caches this command cannot read")
-
 INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
     "build123d": Integration(
         "build123d", "build123d and the OCCT kernel under it (OCP): model code builds with it, and the engine "
@@ -434,6 +526,11 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
                                         "cad[kicad] in its header); or set CAD_KICAD_CLI to a kicad-cli of "
                                         "KiCad 9 or newer (a nightly's, 10.99, for kicad_pcb.edit and kicad_sch.edit)",
                     "CAD_KICAD_CLI"),
+        operations=(Operation("drc", "KiCad's design rule check of a board: errors and unconnected items fail it, "
+                                     "warnings are said", "kicad", files=(".kicad_pcb",)),
+                    Operation("erc", "KiCad's electrical rules check of a schematic: errors fail it, warnings are said",
+                              "kicad", files=(".kicad_sch",))),
+        files=(".kicad_pcb", ".kicad_sch"),
         modules=("kicode",), distributions=("kicode",),
         identity=("kicode", "kicode-pcb", "kicode-sch"), commands=("kicad-cli",),
         holds="KiCad's kicad-cli", download_mb=100),
@@ -488,7 +585,8 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
     "omega": Integration(
         "omega", "omega-core's gsl, the compiler and mesher of GSL, Gradient Control Laboratories' language for implicit "
                  "(signed-distance) models, and its client for the field's queries: `cad run gsl ...` is gsl as it "
-                 "is, and a GSL model's own operations (`cad gsl validate`, `export`, `snapshot`) run it",
+                 "is, and what the cad command does to a GSL model (`cad inspect`, `cad export`, `cad snapshot`) "
+                 "runs it",
         extra="omega", process="separate",
         # gsl is the omega-core wheel's (the extra's), or the one CAD_GSL names; one on PATH is never run.
         probe=Probe("gsl", "0.2.0", "gsl comes with cad's omega integration, cad[omega] (the omega-core wheel, macOS "
@@ -517,19 +615,12 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
         "orcaslicer", "OrcaSlicer, the slicer, whose command line writes a G-code with no picture for the printer's "
                       "screen: `cad orcaslicer thumbnails plate_1.gcode --image part.png` writes a picture into it as "
                       "the thumbnails its printer profile asks for, as OrcaSlicer's app does",
-        # The person's own OrcaSlicer: our code never runs it (so no probe), and reads and writes its files, JSON
-        # presets and G-code, with the standard library and Pillow, cad's own dependency (so no extra), in the
-        # process that calls it.
+        # The person's own OrcaSlicer: our code never runs it (so no probe), and writes into its G-code with the
+        # standard library and Pillow, cad's own dependency (so no extra), in the process that calls it.
         extra=None, process="in-process", files=(".gcode",),
         operations=(Operation("thumbnails", "write the thumbnails a printer's screen shows into a G-code: a "
                                             "picture, at the sizes and in the formats its thumbnails setting names",
-                              "orcaslicer"),
-                    Operation("presets", "list the presets of one kind a person can select (machine, process or "
-                                         "filament), from their own OrcaSlicer folders and the app's profiles",
-                              "orcaslicer", deprecated=_PRESETS_DEPRECATED),
-                    Operation("complete", "write a printer, a process and filaments complete for OrcaSlicer's "
-                                          "command line: every parent merged in, the printer named as compatible",
-                              "orcaslicer", deprecated=_PRESETS_DEPRECATED))),
+                              "orcaslicer"),)),
 })
 
 _BY_EXTENSION = MappingProxyType({extension: entry for entry in _TYPES for extension in entry.extensions})
@@ -554,6 +645,61 @@ def type_of(path: Any) -> DocumentTypeEntry | None:
     name = os.path.basename(os.fspath(path)) if path is not None else ""
     dot = name.rfind(".")
     return by_extension(name[dot:]) if dot > 0 else None
+
+
+def operation_for(verb: str, document_type: str, mode: str | None = None) -> str | None:
+    """The operation ``cad <verb> FILE`` (``cad.<verb>``) runs of a file of ``document_type`` -- with ``mode``,
+    ``inspect``'s check of that name (``MODES``) --, or None where the type has none."""
+    entry = DOCUMENT_TYPES[document_type]
+    names = (MODES[mode],) if mode is not None else VERBS[verb]
+    return next((name for name in names if name in entry.operation_names), None)
+
+
+# How a KiCad board or schematic is read since cad reads none for a script (0.12): KiPy, inside the file's edit.
+_KIPY = {"kicad_pcb": "a board is read through KiPy inside its edit (with kicad_pcb.edit(path) as board:)",
+         "kicad_sch": "a schematic is read through KiPy inside its edit (with kicad_sch.edit(path) as schematic:)"}
+#: What does now what cad did of a type's files until 0.12, by type and by what it did -- a verb (``snapshot``,
+#: ``inspect``) or a name of the type's package (``read``) --, in words: KiCad's own plots and reports, run by its
+#: kicad-cli (``cad run kicad-cli``), and KiPy inside the file's edit. Each is answered in one line wherever it is
+#: asked, nothing run (``removed``): the command, the engine's snapshot, the type's package.
+INSTEAD: Mapping[str, Mapping[str, str]] = MappingProxyType({
+    "kicad_pcb": MappingProxyType({
+        "snapshot": "KiCad's own plot of a board is cad run kicad-cli pcb export png ...",
+        "inspect": f"KiCad's own summary of a board is cad run kicad-cli pcb export stats ..., and {_KIPY['kicad_pcb']}",
+        "read": _KIPY["kicad_pcb"]}),
+    "kicad_sch": MappingProxyType({
+        "snapshot": "KiCad's own plot of a schematic is cad run kicad-cli sch export png ...",
+        "inspect": _KIPY["kicad_sch"],
+        "read": _KIPY["kicad_sch"]}),
+})
+# What each verb did of a file, which ``INSTEAD`` says what does now.
+_DID = {"snapshot": "draws", "inspect": "reads"}
+
+
+def no_longer(verb: str, document_type: str) -> str | None:
+    """``no longer draws a board``: what cad does no more of a file of ``document_type`` with ``verb`` (``INSTEAD``);
+    None where it still does, or never did."""
+    entry = DOCUMENT_TYPES[document_type]
+    if verb not in _DID or verb not in INSTEAD.get(entry.id, {}):
+        return None
+    return f"no longer {_DID[verb]} a {entry.edit.noun if entry.edit else entry.title}"
+
+
+def removed(verb: str, document_type: str, source: str, spelled: str) -> str | None:
+    """The one line that refuses ``verb`` of ``source``, a file of ``document_type``, as ``spelled`` asks it (``cad
+    snapshot``): what cad does no more of it (``no_longer``), since when, and what does it now
+    (``INSTEAD``); None where the verb is no such one of the type."""
+    said = no_longer(verb, document_type)
+    if said is None:
+        return None
+    entry = DOCUMENT_TYPES[document_type]
+    return f"{source} is a {entry.id}: {spelled} {said} (removed in 0.12); {INSTEAD[entry.id][verb]}"
+
+
+def types_for(verb: str, mode: str | None = None) -> tuple[str, ...]:
+    """The document types ``cad <verb>`` takes a file of (with ``mode``, ``inspect``'s check of that name), in
+    the table's order."""
+    return tuple(entry.id for entry in _TYPES if operation_for(verb, entry.id, mode) is not None)
 
 
 @cache
@@ -583,7 +729,8 @@ def interference_check() -> Any:
 
 
 def producers_for(document_type: str) -> tuple[Producer, ...]:
-    """The producers of one type, every integration's."""
+    """The producers of one type, every integration's (an alias's: its type's, ``ALIASES``)."""
+    document_type = resolve(document_type)
     return tuple(producer for producer in _producers() if producer.document_type == document_type)
 
 
@@ -614,7 +761,7 @@ def help_text(document_type: str) -> str:
     """A type's help, worked out from this table: what it is, the content it carries, its operations and
     what writes it."""
     entry = DOCUMENT_TYPES[document_type]
-    lines = [f"{entry.id}: {entry.summary}" + (f" ({', '.join(entry.extensions)})" if entry.has_file else ""),
+    lines = [f"{entry.id}: {entry.summary}" + (f" ({', '.join(entry.extensions)})" if entry.extensions else ""),
              f"carries: {', '.join(entry.content)}"]
     lines.append("operations:")
     width = max((len(operation.name) for operation in entry.operations), default=0)
@@ -629,11 +776,11 @@ def help_text(document_type: str) -> str:
         lines.append(f"  with {entry.id}.edit(\"{entry.edit.noun}{entry.suffix}\") as {entry.edit.noun}: {entry.edit.hands}, "
                      f"changed in place, saved at the block's end when changed ({entry.edit.integration}: "
                      f"{', '.join(entry.edit.changes)})")
-    elif producers and not entry.has_file:
+    elif producers and entry.held:
         lines.append("made by:")
         for producer in producers:
-            lines.append(f"  @{entry.id} on a function returning {producer.accepts.removesuffix(' a model returns')} "
-                         f"({producer.integration}: {', '.join(producer.provides)})")
+            lines.append(f"  @{entry.id} on a function returning {producer.accepts.removesuffix(' a model returns')}, "
+                         f"its {entry.suffix} written by every run ({producer.integration}: {', '.join(producer.provides)})")
     elif producers:
         lines.append("written by:")
         for producer in producers:
@@ -651,14 +798,11 @@ def integration_help(name: str) -> str:
     lines = [f"{entry.name}: {entry.summary}",
              "extra: " + (f"cad[{entry.extra}]" if entry.extra else "none (a program the person installs)")]
     if entry.operations:
-        # The deprecated ones still run and are named apart, as `cad --help` leaves them out (``Operation.deprecated``).
-        shown = entry.listed or entry.operations
         lines.append(f"operations (on {', '.join(entry.files)}):" if entry.files else "operations:")
-        width = max(len(operation.name) for operation in shown)
-        lines.extend(f"  {operation.name.ljust(width)}  {operation.summary}" for operation in shown)
-        hidden = [operation.name for operation in entry.operations if operation not in shown]
-        if hidden:
-            lines.append(f"deprecated, and still run: {', '.join(hidden)}")
+        width = max(len(operation.name) for operation in entry.operations)
+        lines.extend(f"  {operation.name.ljust(width)}  {operation.summary}"
+                     + (f" ({', '.join(operation.files)})" if operation.files and len(entry.files) > 1 else "")
+                     for operation in entry.operations)
     else:
         lines.append("operations: none of its own; the document types it serves have them")
     return "\n".join(lines)
@@ -672,9 +816,11 @@ def as_data() -> dict[str, Any]:
         "documentTypes": [
             {"id": entry.id, "title": entry.title, "wire": entry.wire, "extensions": list(entry.extensions),
              "mime": entry.mime, "view": entry.view, "operations": list(entry.operation_names),
-             "decorator": entry.decorator}
+             "decorator": entry.decorator, "held": entry.held}
             for entry in _TYPES
         ],
+        "aliases": dict(ALIASES),
+        "kept": {backend: list(kept) for backend, kept in KEPT.items()},
     }
 
 
@@ -685,16 +831,18 @@ def as_docs() -> dict[str, Any]:
     the site's copy (``--docs``) is held to this by the same parity test."""
     def operations(entry: Any) -> list[dict[str, Any]]:
         return [{"name": operation.name, "summary": operation.summary, "integration": operation.integration,
-                 "engine": operation.engine} for operation in entry.operations]
+                 "engine": operation.engine, "files": list(operation.files)} for operation in entry.operations]
 
     return {
         "operations": list(OPERATIONS),
+        "verbs": {verb: list(names) for verb, names in VERBS.items()},
+        "modes": dict(MODES),
         "integrationOperations": list(INTEGRATION_OPERATIONS),
         "views": list(VIEWS),
         "documentTypes": [
             {"id": entry.id, "title": entry.title, "summary": entry.summary, "extensions": list(entry.extensions),
              "mime": entry.mime, "view": entry.view, "content": list(entry.content),
-             "operations": operations(entry), "decorator": entry.decorator, "reader": entry.reader,
+             "operations": operations(entry), "decorator": entry.decorator, "held": entry.held, "reader": entry.reader,
              "readerIntegration": entry.reader_integration,
              "edit": None if entry.edit is None else {
                  "integration": entry.edit.integration, "noun": entry.edit.noun, "hands": entry.edit.hands,
@@ -703,6 +851,8 @@ def as_docs() -> dict[str, Any]:
                             "provides": list(producer.provides)} for producer in producers_for(entry.id)]}
             for entry in _TYPES
         ],
+        "aliases": dict(ALIASES),
+        "kept": {backend: list(kept) for backend, kept in KEPT.items()},
         "integrations": [
             {"name": entry.name, "summary": entry.summary, "extra": entry.extra, "process": entry.process,
              "operations": operations(entry), "files": list(entry.files), "modules": list(entry.modules),
@@ -744,7 +894,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(as_docs_json())
         return 0
     if len(argv) == 1 and argv[0] in DOCUMENT_TYPES:
-        sys.stdout.write(help_text(argv[0]) + "\n")
+        sys.stdout.write(help_text(resolve(argv[0])) + "\n")
         return 0
     if len(argv) == 1 and argv[0] in INTEGRATIONS:
         sys.stdout.write(integration_help(argv[0]) + "\n")

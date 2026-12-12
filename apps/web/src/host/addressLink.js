@@ -3,7 +3,7 @@
  * another browser on this machine opens the same page there. A link lasts until the token is
  * rotated, so the server leaves the link a page was opened with in its address; a page loaded
  * without one (a bare or bookmarked address reloaded on the session cookie), or with one an earlier
- * release printed that has since expired, is given a fresh one (`GET /api/v1/local/link`), written in
+ * release printed that has since expired, is given a fresh one (`GET /api/local/link`), written in
  * place (`history.replaceState`: the same path, the rest of the query and the hash kept) -- when the
  * page loads, and again whenever it is shown or focused.
  */

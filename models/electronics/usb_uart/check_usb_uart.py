@@ -11,7 +11,13 @@ from pathlib import Path
 
 from cad import kicad_pcb
 
-board = kicad_pcb.read(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).with_name("usb_uart.kicad_pcb"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the samples' shared code (../shared)
+from shared import facts  # noqa: E402
+
+BOARD = sys.argv[1] if len(sys.argv) > 1 else Path(__file__).with_name("usb_uart.kicad_pcb")
+with kicad_pcb.edit(BOARD) as b:  # a read: a block that changes nothing saves nothing
+    board = facts.read(b, BOARD)
+
 # Supply pins: the bridge's VIO (1), VDD5 (3) and V3 (6), the ESD diode's VBUS (5). The bridge's
 # VBUS pin (9) only senses the bus, so it draws nothing to decouple.
 POWER = {"U1": {"1", "3", "6"}, "U2": {"5"}}

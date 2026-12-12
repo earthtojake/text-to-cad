@@ -1,15 +1,14 @@
-"""The operations' shared result types: what every check returns, typed.
+"""The operations' shared result types: what every check of the ``cad`` command answers, typed.
 
-Every check -- ``dfm``, ``solve``, ``drc``, ``erc`` and ``validate`` (``cad.urdf.validate``, ``cad.stl.dfm``,
-``cad.kicad_pcb.drc``, ...) -- answers with a ``CheckResult`` (a stress study's, ``FeaResult``, one with its setup and
+Every check -- ``dfm``, ``solve``, ``drc``, ``erc`` and ``validate`` (``cad dfm``, ``cad fea``, ``cad kicad drc``,
+``cad inspect`` of a URDF, ...) -- answers with a ``CheckResult`` (a stress study's, ``FeaResult``, one with its setup and
 the files its solve wrote) -- whether it passed, the file, its findings, each with a severity, a code
-and a location, and what it measured, where it measures -- rather than a loose dict, so the library call
-and the CLI carry the SAME shape: ``cad <type> dfm --json`` is ``dataclasses.asdict`` of the value the library returned.
+and a location, and what it measured, where it measures -- rather than a loose dict, so every check carries
+the SAME shape: ``cad dfm FILE --json`` is ``dataclasses.asdict`` of the value its function returned.
+No function of the library returns one (what is done to a file is the command's), so the module has no public
+name: a program reads a result as the command's ``--json``.
 A check has three states (``CheckResult.status``): ``ok``, ``failed`` and ``not_checked`` -- it did not judge
 what it was asked to, which is never a pass; ``ok`` is true for the first alone.
-``ValidationResult`` and ``ValidationIssue``, their 0.10 names, are aliases that take the 0.10 call shapes
-(``ValidationIssue(severity, message, element=, code=, hint=)``, ``ValidationResult(ok, path, issues=,
-summary=)``) and make these.
 
 Stdlib only, on purpose: importing a result type must never pull in the CAD kernel.
 """
@@ -20,20 +19,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-__all__ = ["STATES", "CheckFinding", "CheckResult", "ExportResult", "FeaFace", "FeaPair", "FeaPart", "FeaResult"]
+__all__: list[str] = []
 
 #: A check's states (``CheckResult.status``).
 STATES = ("ok", "failed", "not_checked")
-
-
-def _display(path: Path | None) -> str:
-    """Cwd-relative where that is meaningful, else as given. Messages only."""
-    if path is None:
-        return "-"
-    try:
-        return str(Path(path).resolve().relative_to(Path.cwd().resolve()))
-    except (OSError, ValueError):
-        return str(path)
 
 
 @dataclass(frozen=True)
@@ -71,11 +60,6 @@ class CheckFinding:
     #: Every ref the finding names, the most specific first (a corner's edge, then its faces): ``location``
     #: is the first.
     refs: list[str] = field(default_factory=list, compare=False, hash=False)
-
-    @property
-    def element(self) -> str | None:
-        """Its location, by the name it had before checks shared one shape."""
-        return self.location
 
     def human_line(self) -> str:
         code = f"{self.code}" if self.code else ""
@@ -154,32 +138,27 @@ class CheckResult:
             raise ValueError(f"a check's status is one of {', '.join(STATES)} and ok is true for ok alone, "
                              f"not status {self.status!r} with ok {self.ok!r}")
 
-    @property
-    def issues(self) -> tuple[CheckFinding, ...]:
-        """Its findings, by the name they had before checks shared one shape."""
-        return self.findings
-
     def human_lines(self) -> list[str]:
         lines = _finding_lines(self.findings)
         if self.ok:
-            lines.append(self.summary or f"OK {_display(self.path)}")
+            lines.append(self.summary or f"OK {self.path}")
         elif self.summary.startswith(("FAILED ", "NOT CHECKED ")):
             lines.append(self.summary)  # a check that words its own last line (a manufacturing check's)
         elif self.status == "not_checked":
             tail = f"; {self.summary}" if self.summary else ""
-            lines.append(f"NOT CHECKED {_display(self.path)}: {self.reason or 'nothing was judged'}{tail}")
+            lines.append(f"NOT CHECKED {self.path}: {self.reason or 'nothing was judged'}{tail}")
         else:
             blocking = sum(1 for finding in self.findings if finding.severity == "error")
             tail = f"; {self.summary}" if self.summary else ""
-            lines.append(f"FAILED {_display(self.path)}: {blocking or len(self.findings)} blocking finding(s){tail}")
+            lines.append(f"FAILED {self.path}: {blocking or len(self.findings)} blocking finding(s){tail}")
         return lines
 
 
 @dataclass(frozen=True)
 class ExportResult:
-    """The outcome of an ``export`` that writes files of its own kinds (``cad.kicad_pcb.export``): the
-    source, what it was exported as, the files written, and what was said beside (a part without its 3D
-    model), one line each."""
+    """The outcome of an ``export`` that writes files of its own kinds (a KiCad file's, ``cad export BOARD DST
+    --as KIND``): the source, the kind it was exported as (``to``, what ``as_`` names), the files written, and what
+    was said beside (a part without its 3D model), one line each."""
 
     path: Path
     to: str
@@ -192,7 +171,7 @@ class ExportResult:
 
 @dataclass(frozen=True)
 class FeaFace:
-    """One B-rep face of a part, as a stress study's setup lists it (``cad <type> solve`` with no study): the ref a
+    """One B-rep face of a part, as a stress study's setup lists it (``cad fea`` with no study): the ref a
     study names it by, and enough geometry to pick it from a description."""
 
     #: The face's ref (``bracket/face 17``), as the viewer copies it.
@@ -277,7 +256,7 @@ def _check_lines(s: dict) -> list[str]:
 
 @dataclass(frozen=True)
 class FeaResult(CheckResult):
-    """The outcome of a stress study (``cad.<type>.solve``, ``cad <type> solve``; ``result.json`` in the folder a solve
+    """The outcome of a stress study (``cad fea``; ``result.json`` in the folder a solve
     writes holds it): a check, so ``ok``, the document
     (``path``), its findings and ``measurements`` are every check's, and ``--json`` is this whole result.
 
@@ -378,12 +357,12 @@ class FeaResult(CheckResult):
         lines += [finding.human_line() for finding in self.findings]
         if not self.ok:
             blocking = sum(1 for finding in self.findings if finding.severity == "error")
-            lines.append(f"FAILED {_display(self.path)}: {blocking or len(self.findings)} blocking finding(s)")
+            lines.append(f"FAILED {self.path}: {blocking or len(self.findings)} blocking finding(s)")
         return lines
 
     def _setup_lines(self) -> list[str]:
         if not self.parts and not self.faces:
-            return [f"not solved: {_display(self.path)}"]
+            return [f"not solved: {self.path}"]
         overlapping = sum(1 for pair in self.pairs if pair.type == "overlapping")
         near = sum(1 for pair in self.pairs if pair.type == "not_connected")
         touching = (
@@ -391,7 +370,7 @@ class FeaResult(CheckResult):
             + (f", {near} near {'miss' if near == 1 else 'misses'}" if near else "")
             + (f", {overlapping} overlapping" if overlapping else "")
         )
-        lines = [f"{_display(self.path)}: {len(self.parts)} parts, {touching}"]
+        lines = [f"{self.path}: {len(self.parts)} parts, {touching}"]
         for part in self.parts:
             lines.append(f"  {part.ref:<8} {part.name}  {part.volume_mm3:.4g} mm^3")
         for pair in self.pairs:
@@ -421,34 +400,11 @@ class FeaResult(CheckResult):
 
         solver = f"; solver {mesh['solver']}" if mesh.get("solver") else ""
         return [
-            f"solved {self.occurrence} of {_display(self.path)}: {size}{solver}",
+            f"solved {self.occurrence} of {self.path}: {size}{solver}",
             *_stress_lines(s, safety_factor_text),
             *_check_lines(s),
             f"max displacement {s.get('max_displacement_mm')} mm at {s.get('max_displacement_at_mm')}",
             f"applied {s.get('applied_force_N')} N, reactions {s.get('reaction_force_N')} N",
-            f"wrote {', '.join(Path(path).name for path in self.written)} into {_display(self.folder)} "
+            f"wrote {', '.join(Path(path).name for path in self.written)} into {self.folder} "
             f"(deformation x{s.get('deformation_scale')} in result.glb and the pictures)",
         ]
-
-
-class _ValidationIssue(CheckFinding):
-    """``ValidationIssue``, 0.10's name and call shape for a finding: ``(severity, message, element=None,
-    code=None, hint=None)``, its location read as ``element`` as ever."""
-
-    def __init__(self, severity: str, message: str, element: str | None = None, code: str | None = None,
-                 hint: str | None = None) -> None:
-        super().__init__(severity, code, message, element, hint)
-
-
-class _ValidationResult(CheckResult):
-    """``ValidationResult``, 0.10's name and call shape for a result: ``(ok, path, issues=(), summary="")``, its
-    findings read as ``issues`` as ever."""
-
-    def __init__(self, ok: bool, path: Path, issues: tuple[CheckFinding, ...] = (), summary: str = "") -> None:
-        super().__init__(ok, path, tuple(issues), summary)
-
-
-def __getattr__(name: str):
-    from cad._internal.aliases import lookup
-
-    return lookup(__name__, name)

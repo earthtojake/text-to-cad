@@ -16,10 +16,10 @@ import DisplayColumn from "./DisplayColumn.jsx";
  * A FLAT view's frame — a picture on a canvas, head on (a board, a schematic, a drawing) — which is
  * every view's (`ViewFrame.jsx`) with what a flat view puts in it: its strip (`flatViewTools`), its update under the
  * strip, Quick Edit (`useFlatHandover`'s `quickEdit`), its panel's tabs (`panel`), and its corner, at the top-right: the
- * zoom (`ZoomControl.jsx`), the same corner while the picture is shown in 3D, whose zoom it then is. At mid-right is the
- * display column (`viewGroups`, `DisplayColumn.jsx`). The renderer brings the picture (its canvases and layers,
- * `children`, in the box the canvas view measures: `containerRef`). A flat view whose picture can be shown in 3D, lit,
- * offers Preview (`preview`, `usePreviewFrame.jsx`'s result, through `useFlatPreview.jsx`): its button in the navbar,
+ * zoom (`ZoomControl.jsx`). At mid-right is the display column (`viewGroups`, `DisplayColumn.jsx`). The renderer brings
+ * the picture (its canvases and layers, `children`, in the box the canvas view measures: `containerRef`). A flat view
+ * whose picture can be shown in 3D, lit (a board), offers Preview (`preview`, `usePreviewFrame.jsx`'s result, through
+ * `useFlatPreview.jsx`): its button in the navbar,
  * and while it is up the frame's Preview chrome, view and cover, exactly a 3D view's.
  *
  * The panel, the strip at the view's centre, the measure and the loading cover are the
@@ -74,23 +74,23 @@ export function flatViewTools(tools, { colorScheme, shown, selectMenu = null, se
  *   `quickEdit`: null for a view whose picture has nothing a note could carry.
  *   `inspect`: what is picked and how the view describes it: Quick Edit's chips' cards and the frame's hover tip (`ViewFrame.jsx`).
  *   `zoom`: the view's zoom (`ZoomControl.jsx`'s): the corner's one control, at the top-right where a 3D view's cube
- *   stands, and the zoom's keys either way; while the picture is shown in 3D, the 3D view's (`viewportZoom`).
+ *   stands, and the zoom's keys either way.
  *   `viewGroups`: how the picture is drawn, the display column's groups in its order (`DisplayColumn.jsx`: a board's
- *   Side, its 2D/3D, Style, then in 3D Projection); none for a view with none (a drawing, a schematic).
+ *   Side, then Style); none for a view with none (a drawing, a schematic).
  *   `contextMenuItems`: the view's menu on a secondary tap over its canvas (`canvasRef`), every view's
  *   (`ViewportContextMenu.jsx`, its entries `viewMenu.js`'s); a right drag still pans.
  *   `preview`: Preview, for a view that can offer it (`useFlatPreview.jsx`'s result: `offered`, whether this file does;
  *   `frame`, what `ViewFrame` takes while it is up; `navbarButton`, its button, and `navbarRow`, a phone's ⋯ row;
  *   `rootRef`, the frame's root, where its chrome watches the pointer); null or omitted, or not `offered`, the view has no Preview at all.
  */
-export default function FlatViewFrame({ surface, containerRef, busy, children, file, mobile, compact, chromeHidden, failed = undefined, loading, loadingLabel,
+export default function FlatViewFrame({ surface, containerRef, busy, children, file, mobile, compact, chromeHidden, failed = undefined, loading, loadingLabel, loadingProgress = null,
   updating, updateStatus, tools, toolRow = null, panel = null, panelControl = null, toolStack, onToolStackChange, notice = null, quickEdit,
   alert, cardAlert, alertDismissal, shown, onReload, canvasRef = null, contextMenuItems = null, zoom = null, inspect = null, viewport = null,
   viewGroups = null, preview = null }) {
   // The picture catching up: said as every view says it (`ViewFrame.jsx`'s status). A flat view's update
   // has nothing of its own to retry: one that fails is the card's, whose Retry reloads the file.
   const status = { update: updating ? updateStatus : null };
-  // The corner holds zoom at both scales and in both board views.
+  // The corner holds the zoom, on a desktop and a phone alike.
   const previewOffered = Boolean(preview?.offered);
   const navbarNode = shown && previewOffered ? <NavbarViewControls rows={[preview.navbarRow]}>{preview.navbarButton}</NavbarViewControls> : null;
   const cornerNode = shown && zoom ? <ZoomPill zoom={zoom} /> : null;
@@ -103,7 +103,7 @@ export default function FlatViewFrame({ surface, containerRef, busy, children, f
       corner={cornerNode} column={columnNode} navbar={navbarNode} notice={notice}
       quickEdit={quickEdit ? <QuickEdit key={file} className="self-stretch" hidden={chromeHidden} docked={mobile} {...quickEdit} /> : null}
       contextMenu={canvasRef && contextMenuItems ? { viewport: { hostRef: containerRef, canvasRef }, items: contextMenuItems } : null}
-      loading={{ opening: loading && !alert, progress: { label: loadingLabel } }}
+      loading={{ opening: loading && !alert, progress: { ...loadingProgress, label: loadingLabel } }}
       alert={{ alert: cardAlert, hasContent: shown, dismissed: alertDismissal.dismissed, onDismiss: alertDismissal.dismiss, onReload }}>
       {children}
     </ViewFrame>

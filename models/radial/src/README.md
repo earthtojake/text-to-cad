@@ -9,7 +9,7 @@ script, `radial.py`, holds one model:
 | --- | --- | --- |
 | `radial` | `XBF/radial.xbf` | The engine: eighteen systems, their mechanism, the `drive` coupling, two configurations, the `running` motion and the `explode` and `exploded-running` GLB animations |
 
-Build from this folder: `python radial.py`. The model declares its xbf (`@xbf`), this
+Build from this folder: `python radial.py`. The model declares its xbf (`@xbf("….xbf")`), this
 corpus's example of a slow model's result kept across runs and engine restarts: a cold
 build takes most of an hour (52 min on 2026-10-24). Every body replays (20: the root, the
 18 systems and the propeller's blade, `lib/propeller.py`'s `blade_proto`), so a no-op
@@ -19,9 +19,9 @@ engine restart the file spares the cold build.
 
 ```
 python radial.py
-cad model snapshot "$ID" radial.png                      # ID: the id: line the run printed
-cad model snapshot "$ID" bdc.png --pose cylinder1_bdc
-cad model export "$ID" GLB/radial.glb                    # the three clips, baked
+cad snapshot ../XBF/radial.xbf radial.png               # the .xbf the run saved
+cad snapshot ../XBF/radial.xbf bdc.png --pose cylinder1_bdc
+cad export ../XBF/radial.xbf GLB/radial.glb             # the three clips, baked
 ```
 
 ## How it is built
@@ -119,7 +119,7 @@ its own moves after its host's) and the layout `lib/explodedrun.py` made (25 gro
 constant offsets over the running cycle: the cylinders 205 mm out along their bores,
 their rocker covers 60 mm further, the crankcase halves, cam section, nose and
 propeller forward, the blower and accessory case back). `lib/explode.py` plays them as
-GLB animations (`cad.gltf`), exactly:
+GLB animations (`cad.build123d.animation`), exactly:
 
 - **`explode`**: each unit's translation, its whole track (its host's moves and its
   own) sampled every 0.05 s as LINEAR keys, from the rest pose. Every part is a

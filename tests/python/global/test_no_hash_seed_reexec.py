@@ -1,4 +1,4 @@
-"""No cadgen entry point restarts the interpreter to pin ``PYTHONHASHSEED``.
+"""No cad entry point restarts the interpreter to pin ``PYTHONHASHSEED``.
 
 There used to be one, and it cost a whole second interpreter on every cold
 drawing build. Drawing bytes were content-addressed while ezdxf's emitted order
@@ -8,7 +8,7 @@ decorator, and briefly from a ``cadgen dxf build`` engine path. The re-run also
 had a Windows hazard of its own (issue #245: ``os.execv`` does not quote, so an
 interpreter path containing a space arrived as two arguments).
 
-That whole apparatus is deleted. The engine's DXF export (``cad.engine.export.dxf``)
+That whole apparatus is deleted. The engine's DXF export (``cad._engine.export.dxf``)
 makes DXF bytes a function of the drawing's geometry — layers sorted by name, edges
 sorted by geometric content, ezdxf's volatile provenance pinned, and its CLASSES
 registry (the actual seed-sensitive part) sorted — so the seed cannot reach the file.
@@ -32,21 +32,26 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 LIBRARY = REPO_ROOT / "packages/cad/src/cad"
-SERVER = REPO_ROOT / "packages/cad/src/cad_server"
 
 # Named explicitly rather than globbed: a glob over the packages would sweep in modules
-# that legitimately spawn other programs. These are the places a build starts -- the
-# front door, a model script asking the daemon, the engine's commands, its client
-# starting the daemon, the daemon spawning a worker, the worker's build.
+# that legitimately spawn other programs. These are the places a build or the viewer starts -- the
+# front door, a model script reaching its worker, the commands, the client starting the
+# viewer, the viewer service, the worker and the worker's build.
 ENTRY_POINT_SOURCES = [
-    SERVER / "cli/__init__.py",
-    LIBRARY / "engine/model.py",
-    SERVER / "engine/cli.py",
-    LIBRARY / "engine/client.py",
-    SERVER / "engine/daemon.py",
-    LIBRARY / "engine/worker.py",
-    LIBRARY / "engine/build.py",
+    LIBRARY / "_cli/__init__.py",
+    LIBRARY / "_engine/model.py",
+    LIBRARY / "_cli/engine_verbs.py",
+    LIBRARY / "_engine/client.py",
+    LIBRARY / "_viewer/service.py",
+    LIBRARY / "_engine/worker.py",
+    LIBRARY / "_engine/build.py",
 ]
+
+
+# The one re-run an entry point may make, and why: a ``cad`` command that had to wait for cad's own update to replace
+# its files (``cad._cli._in_use``) runs again from its start on macOS and Linux, so none of it runs on files of
+# two releases. It happens only then, never on a build's path, and pins no seed.
+RERUNS = {LIBRARY / "_cli/__init__.py": 1}
 
 
 def _entry_point_sources() -> list[Path]:
@@ -77,7 +82,7 @@ class NoHashSeedReExecTest(unittest.TestCase):
             [],
             offenders,
             "an entry point pins PYTHONHASHSEED again. DXF byte-determinism is "
-            "engineered in cad.engine.export.dxf; a seed re-exec would double "
+            "engineered in cad._engine.export.dxf; a seed re-exec would double "
             "every cold drawing build to hide an ordering bug instead of fixing it.",
         )
 
@@ -85,10 +90,10 @@ class NoHashSeedReExecTest(unittest.TestCase):
         offenders = [
             str(path.relative_to(REPO_ROOT))
             for path in _entry_point_sources()
-            if re.search(
+            if len(re.findall(
                 r"\bos\.execv|subprocess\.run\(\s*\[\s*sys\.executable\s*,\s*\*?sys\.argv",
                 _strip_comments(path.read_text(encoding="utf-8")),
-            )
+            )) > RERUNS.get(path, 0)
         ]
         self.assertEqual([], offenders, "an entry point restarts itself; it should not need to")
 

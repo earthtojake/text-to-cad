@@ -1,11 +1,11 @@
-"""cad names a skill, an agent app and the plugin in one place: ``cad_server/plugin/``, reached by ``cad plugin``.
+"""cad names a skill, an agent app and the plugin in one place: ``cad/_plugin/``, reached by ``cad plugin``.
 
 text-to-cad's distribution (``packages/cad``: the library, the server and the shim) knows the agent apps, the plugin
-and its skills in exactly one package, ``cad_server.plugin``: the table of apps, how the plugin is installed and
+and its skills in exactly one package, ``cad._plugin``: the table of apps, how the plugin is installed and
 updated in each, and which copies of our skills are ours to remove. It is reached only by the ``cad plugin`` command
-(``cad_server.cli.plugin``): ``install`` and ``update`` run it, and ``update auto`` says whether the server runs
+(``cad._cli.plugin``): ``install`` and ``update`` run it, and ``update auto`` says whether the server runs
 ``update`` once where cad is newer than the release the plugin is up to date for. Everything else in cad says what
-cad does without those words (as ``cad_server/mcp/`` is the one place that knows the host:
+cad does without those words (as ``cad/_mcp/`` is the one place that knows the host:
 ``test_host_neutral_packages.py``).
 
 So no string a package can print or return -- every string literal in its sources but a docstring -- says "skill"
@@ -30,34 +30,34 @@ SKILL = re.compile(r"\bskills?\b", re.IGNORECASE)
 NOT_MESSAGES = {
     # BRIDGE-ONLY: the folder 0.10.0 to 0.11.11's setup left in the state folder, which tells a computer its agent apps
     # got text-to-cad from that setup rather than a store alone (``cli.setup.ours``).
-    "cad_server/cli/setup.py": {"plugin"},
+    "cad/_compat/bridge/setup.py": {"plugin"},
     # The command's name, its module and its one-line help in the command table, and the command named among those
     # that reach any release's server and that carry no notice (``cad plugin``).
-    "cad_server/cli/__init__.py": {"plugin", "cad_server.cli.plugin",
+    "cad/_cli/__init__.py": {"plugin", "cad._cli.plugin",
                                    "the plugin in your agent apps: `install` puts it in or updates it; "
                                    "`update auto`: whether cad's updates update it too"},
     # The settings section that keeps the command's switch (``plugin.auto_update``).
-    "cad_server/_internal/auto_update.py": {"plugin"},
+    "cad/_update/auto.py": {"plugin"},
     # The command words of ``cad plugin install``, which the server runs where cad is newer than the release the plugin
     # is up to date for, and the lines of the server's log that say so: the command by its name, and why it runs.
-    "cad_server/_internal/plugin_catch_up.py": {"plugin", "`cad plugin install`",
+    "cad/_update/plugin_catch_up.py": {"plugin", "`cad plugin install`",
                                                 " is newer than the one the plugin is up to date for: "},
     # ``cad doctor`` names the command's switch as it reports it (``cad plugin update auto``), and its record's line:
     # the line's name, and what it says of the release the plugin is up to date for.
-    "cad_server/cli/doctor.py": {"plugin update auto ", "plugin", "the plugin is up to date for cad ",
+    "cad/_cli/doctor.py": {"plugin update auto ", "plugin", "the plugin is up to date for cad ",
                                  "no record of the plugin being up to date on this computer"},
     # The ``update`` event's field that says how the command's run after an update went (``plugin``), a name the
     # receiver reads, never a message.
-    "cad_server/analytics.py": {"plugin"},
+    "cad/_telemetry/recorder.py": {"plugin"},
 }
 # The command's own module: "plugin" anywhere in it (its name, help and lines), "skill" never.
-COMMAND = "cad_server/cli/plugin.py"
+COMMAND = "cad/_cli/plugin.py"
 # The one package that knows the apps, the plugin and its skills: every string of it.
-PACKAGE = "cad_server/plugin/"
+PACKAGE = "cad/_plugin/"
 # How any other module would reach it: an import of the package, or of a module of it, in any spelling.
-IMPORTS_PACKAGE = re.compile(r"^\s*(?:from\s+(?:cad_server\.plugin\b|\.+plugin\b)|import\s+cad_server\.plugin\b"
-                             r"|from\s+(?:cad_server|\.+)\s+import\s+(?:[^#\n]*,\s*)?plugin\b)"
-                             r"|[\"']cad_server\.plugin\b", re.MULTILINE)
+IMPORTS_PACKAGE = re.compile(r"^\s*(?:from\s+(?:cad\._plugin\b|\.+_plugin\b)|import\s+cad\._plugin\b"
+                             r"|from\s+(?:cad|\.+)\s+import\s+(?:[^#\n]*,\s*)?_plugin\b)"
+                             r"|[\"']cad\._plugin\b", re.MULTILINE)
 
 
 def _docstrings(tree: ast.AST) -> set[int]:
@@ -108,17 +108,17 @@ def importers() -> list[str]:
 class CadNamesSkillsAndThePluginInOnePlace(unittest.TestCase):
     def test_no_message_names_a_skill_or_the_plugin_outside_the_package_and_its_command(self) -> None:
         self.assertEqual(offenders(), [], "a cad package's message names a skill, or the plugin outside "
-                                          "`cad_server/plugin/` and `cad plugin`: say what cad does")
+                                          "`cad/_plugin/` and `cad plugin`: say what cad does")
 
     def test_only_the_command_imports_the_package(self) -> None:
         found = importers()
         self.assertTrue(found, "the command no longer reaches the package: this looks in the wrong place")
         self.assertEqual({line.rpartition(":")[0] for line in found}, {COMMAND},
-                         "`cad_server/plugin/` is reached only by `cad plugin`: " + ", ".join(found))
+                         "`cad/_plugin/` is reached only by `cad plugin`: " + ", ".join(found))
 
     def test_the_package_and_the_command_s_module_are_there_to_be_allowed(self) -> None:
         for project in PROJECTS:
-            if (project / "src" / "cad_server").is_dir():
+            if (project / "src" / "cad" / "_plugin").is_dir():
                 self.assertTrue((project / "src" / COMMAND).is_file(), "the allowance names the command's module")
                 self.assertTrue((project / "src" / PACKAGE / "__init__.py").is_file(),
                                 "the allowance names the package")

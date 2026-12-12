@@ -7,7 +7,7 @@
 
 It does what the install command does, with this checkout as the source instead of PyPI and GitHub, by the same code:
 the cad step is scripts/install/install.py's, and the apps are cad's own table of them
-(packages/cad/src/cad_server/plugin, which ``cad plugin install`` runs), loaded here from this checkout's files:
+(packages/cad/src/cad/_plugin, which ``cad plugin install`` runs), loaded here from this checkout's files:
 
 1. installs the checkout's cad as the ``cad`` uv tool, editable (``uv tool install --managed-python --python 3.14
    --editable packages/cad``; the cad command of 0.10.0-0.11.11 removed first, as install.py removes it), and
@@ -52,10 +52,10 @@ def _install_module():
 
 
 def _plugin_package():
-    """cad's table of apps and what installs into them (``cad_server.plugin``), loaded from this checkout's files as a
+    """cad's table of apps and what installs into them (``cad._plugin``), loaded from this checkout's files as a
     package of its own, without cad: the modules it loads here are the standard library alone, and this script runs
     where cad may not be installed. Its ``run`` module, which needs cad, is the ``cad plugin`` command's."""
-    folder = REPO_ROOT / "packages" / "cad" / "src" / "cad_server" / "plugin"
+    folder = REPO_ROOT / "packages" / "cad" / "src" / "cad" / "_plugin"
     spec = importlib.util.spec_from_file_location("text_to_cad_plugin", folder / "__init__.py",
                                                   submodule_search_locations=[str(folder)])
     module = importlib.util.module_from_spec(spec)

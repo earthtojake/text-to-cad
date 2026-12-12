@@ -19,14 +19,14 @@ sources. Where either is missing or uncertain, the row says so instead of passin
 | --- | --- | --- |
 | Review an upload | The order's intent, then the sources, then the file | [Workflow](#workflow) |
 | Find the current requirements | The three official source files, fetched now | [Official sources](references/official-sources.md) |
-| Measure the file | `cad step inspect`, `cad step dfm --process sheet`, `cad dxf dfm` | [Measure the file](#measure-the-file) |
+| Measure the file | `cad inspect part.step`, `cad dfm part.step --process sheet`, `cad dfm part.dxf` | [Measure the file](#measure-the-file) |
 | Write the report | Rows of status, check, evidence, rule source, recommendation | [Report template](references/report-template.md) |
 
 ## Setup
 
-Written for `cad==0.11.25`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
-than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
-`cad update`.
+Written for `cad==0.11.25`. The `cad_*` tools, where your app offers them, need no install. Before your first
+`cad` command in a chat, run `cad --version`. If it fails, or `cad` is missing or older than 0.11.12,
+run `uv tool install --force cad`. If it is older than the release this skill was written for, run `cad update`.
 
 If cad is a major or minor version newer than this skill, tell the person to update the text-to-cad plugin:
 https://github.com/earthtojake/text-to-cad
@@ -56,13 +56,13 @@ https://github.com/earthtojake/text-to-cad/tree/main/docs/migrations
 ## Measure the file
 
 ```bash
-cad step inspect part.step                    # bodies, bounds, volume
-cad step inspect part.step 'face 9'           # one face: a bend's cylinder and its radius, a hole's
-cad step dfm part.step --process sheet --material aluminum --thickness 3 --json
-cad dxf dfm part.dxf --material aluminum --thickness 3 --json
+cad inspect part.step                    # bodies, bounds, volume
+cad inspect part.step 'face 9'           # one face: a bend's cylinder and its radius, a hole's
+cad dfm part.step --process sheet --material aluminum --thickness 3 --json
+cad dfm part.dxf --material aluminum --thickness 3 --json
 ```
 
-A text-to-cad model's upload is the file `cad model export <id> part.step` (or `part.dxf`) wrote.
+A text-to-cad model's upload is the file `cad export part.xbf part.step` (or `part.dxf`) wrote.
 The sheet check gives measurements and general findings (one thickness, bends, the flat pattern, hole
 and feature distances, cut-file defects); give it the SKU's own `--bend-radius` and `--k-factor`
 where the specs list them, the radius converted to millimetres (the specs are in inches). Its rules are general practice, not SendCutSend's: use its
@@ -75,7 +75,7 @@ What to measure depends on the service:
 
 - **DXF**: `$INSUNITS` and extents, layers and entity types, closed and open contours, duplicate or
   overlapping geometry, zero-area contours, text and annotation, holes and slots, and bend lines with
-  what lies near them.
+  what lies near them (cad writes a layer it reads as a bend, such as `BEND_UP` or `BEND_DOWN`, dashed).
 - **STEP**: that it reads as a solid, bounds, thickness, bend radii, and whether it is really a flat
   profile better sent as a DXF. For CNC routing: sharp inside corners, small holes and slots, thin
   walls, islands and pockets, each compared only where the specs give a rule.

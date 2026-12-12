@@ -5,7 +5,7 @@
 // edited, so a program that names no model is three's own.
 //
 // `occt` is OCCT 7.9's PBR raster program (`occt_phong-pbr`), which the engine's look of the
-// regular modes is defined by (`cad/engine/render/look.py`). Where three's physical model
+// regular modes is defined by (`cad/_engine/render/look.py`). Where three's physical model
 // differs from it, the model draws OCCT's:
 //   - the roughness as given (at least 0.01), with no floor of 0.0525 and no roughness added for a
 //     curved surface's screen-space normal change;
@@ -66,7 +66,11 @@ void RE_IndirectSpecular_Occt( const in vec3 radiance, const in vec3 irradiance,
 		// The environment along the mirror direction itself (three bends it toward the normal, and an
 		// anisotropic surface's toward its brushing).
 		vec3 mirror = transformDirectionByInverseViewMatrix( reflect( - geometryViewDir, geometryNormal ), viewMatrix );
-		reflected = textureLod( envMap, envMapRotation * mirror, roughnessToMip( material.roughness ) ).rgb * envMapIntensity;
+		// An isometric view mirrors off an axis-aligned face exactly onto a cube corner (|x| = |y| = |z|), a
+		// three-way tie of the cube's faces that a software rasterizer (SwiftShader) samples wrongly, so the
+		// face shades in wedges where its interpolated normal lands on or off the tie: a nudge far below a
+		// texel breaks it.
+		reflected = textureLod( envMap, envMapRotation * mirror + vec3( 0.0, 1e-4, 0.0 ), roughnessToMip( material.roughness ) ).rgb * envMapIntensity;
 	#endif
 	float dotNV = saturate( dot( geometryNormal, geometryViewDir ) );
 	vec2 scaleBias = texture2D( occtEnvironmentTable, vec2( dotNV, material.roughness ) ).rg;

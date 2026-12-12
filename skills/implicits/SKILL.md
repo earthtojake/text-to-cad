@@ -24,16 +24,16 @@ included, is the cad skill's build123d work.
 | Write or change a model | A `.gsl` file | [Write a model](#write-a-model) |
 | Find a function, or a piece of syntax | `cad run gsl skill` | [Write a model](#write-a-model) |
 | Let the person tune a number | `@range(lo, hi) name = value;` | [Write a model](#write-a-model) |
-| Check a change | `cad gsl validate part.gsl` | [Check each change](#check-each-change) |
+| Check a change | `cad inspect part.gsl` | [Check each change](#check-each-change) |
 | Answer a question about a model: a size, a clearance, a volume | `cad run gsl eval ask.json` | [Check each change](#check-each-change) |
-| Write a mesh file | `cad gsl export part.gsl part.3mf` | [Export a mesh](#export-a-mesh) |
+| Write a mesh file | `cad export part.gsl part.3mf` | [Export a mesh](#export-a-mesh) |
 | Show the model | `cad viewer --json part.gsl` | [Show the model](#show-the-model) |
 
 ## Setup
 
-Written for `cad==0.11.25`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
-than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
-`cad update`.
+Written for `cad==0.11.25`. The `cad_*` tools, where your app offers them, need no install. Before your first
+`cad` command in a chat, run `cad --version`. If it fails, or `cad` is missing or older than 0.11.12,
+run `uv tool install --force cad`. If it is older than the release this skill was written for, run `cad update`.
 
 If cad is a major or minor version newer than this skill, tell the person to update the text-to-cad plugin:
 https://github.com/earthtojake/text-to-cad
@@ -75,12 +75,12 @@ return knob;
 
 | The change | Check it with |
 | --- | --- |
-| Any edit | `cad gsl validate knob.gsl`: the model meshed, and the mesh checked against the field. Exit 1 names each finding |
-| A size or a position the person gave | The size `validate` prints (`OK knob.gsl: 25348 triangles, 8201.79 mm3, 30.36 x 32 x 12 mm, in @scene(60)`); `eval` at points either side of a face; `bounds` |
-| A slider's range | `cad gsl validate knob.gsl --define radius=12` at each end: nothing else holds a model to its ranges |
+| Any edit | `cad inspect knob.gsl`: the model meshed, and the mesh checked against the field. Exit 1 names each finding |
+| A size or a position the person gave | The size `inspect` prints (`OK knob.gsl: 25348 triangles, 8201.79 mm3, 30.36 x 32 x 12 mm, in @scene(60)`); `eval` at points either side of a face; `bounds` |
+| A slider's range | `cad inspect knob.gsl --define radius=12` at each end: nothing else holds a model to its ranges |
 | A clearance, or what must hold over a whole region or at every slider value | `certify` |
-| A volume, for a mass | `volume`, else the volume `validate` prints |
-| Form: a blend, a silhouette | `cad gsl snapshot knob.gsl knob.png`, opened and looked at (`--camera top`, `--define`) |
+| A volume, for a mass | `volume`, else the volume `inspect` prints |
+| Form: a blend, a silhouette | `cad snapshot knob.gsl knob.png`, opened and looked at (`--camera top`, `--define`) |
 
 `eval`, `bounds`, `certify` and `volume` are ops of `cad run gsl eval ask.json`, which asks the field
 itself, with no mesh; `cad run gsl eval --help` lists every op and its fields. `ask.json`:
@@ -103,8 +103,8 @@ itself, with no mesh; `cad run gsl eval --help` lists every op and its fields. `
   one slider value at a time (`"defs": "radius = 22.0;"`).
 - **Read `bounds` only where it answers `"proven": true`, and `volume` where `"converged": true`.**
   Otherwise the box is a coarse fit, out by millimetres, and the bracket is wide: take the size and
-  the volume `validate` prints, and say they are the mesh's.
-- **`warning: volume_unproven`** is `validate` meeting that wide bracket, usual for a blend, a pattern
+  the volume `inspect` prints, and say they are the mesh's.
+- **`warning: volume_unproven`** is `inspect` meeting that wide bracket, usual for a blend, a pattern
   or a lattice. It is no fault in the model: report it.
 - **A lattice can take minutes to mesh.** `non_manifold` or `open_edges` on one: overlap it with its
   skin and join the two with a round blend (`unionRound`), not a sharp union; then mesh finer
@@ -115,7 +115,7 @@ itself, with no mesh; `cad run gsl eval --help` lists every op and its fields. `
 Only when the person wants a file, a `.3mf`, `.stl` or `.glb`:
 
 ```bash
-cad gsl export knob.gsl knob.3mf
+cad export knob.gsl knob.3mf
 ```
 
 Whether the mesh will print is the cad skill's check on that file.
@@ -123,19 +123,27 @@ Whether the mesh will print is the cad skill's check on that file.
 ## Show the model
 
 Show the person each model you create or change as soon as its first run succeeds, and any model
-or file they ask to see. A model's page is the `view:` line its run prints, and a file's is the `url`
-that `cad viewer --json FILE [FILE ...]` prints for it (never guess the port). Show it with
-the first of these you have:
+or file they ask to see. A page, a model's (by its `.xbf`) or a file's, is the `url` that
+`cad viewer --json FILE [FILE ...]` prints for it (never guess the port). Once per project,
+before the first page you show from it, run `cad viewer --json FOLDER` with the project's folder: it
+opens that folder as a project, so the person reaches its other models and files from any one of
+them. Show a page with the first of these you have:
 
-1. `cad_show` among your tools (your host may prefix it): call it with the model's id or the file's
-   absolute path; its description says the rest.
+1. `cad_show` among your tools (your host may prefix it): call it with the absolute path of the model's
+   `.xbf` or of the file; its description says the rest. Where it answers that nothing was shown, use
+   the next way.
 2. A tool that opens a page in the app's own browser pane, not in the person's own browser (in the
    Claude desktop app, the Browser pane's `preview_start` with the page's `url`, or its `navigate`):
    open the page there yourself, and give the person the link as well.
-3. Neither: give the person the link, to open in their browser.
+3. Neither, and the person is at this computer: give them the link, to open in their browser.
+4. They are not (you run in a cloud sandbox, or they are on a phone): share it, `cad push FILE --share`
+   (a model's `.xbf`), and give them the view link it prints; share it
+   again after each change. The first share on a computer is refused until the person agrees: pass on
+   what it says, and run it again with `--yes` once they have. A board, a schematic, a robot
+   description or a GSL model is not shared from `cad`: say so.
 
 The page follows every run of the model. A file you export is a download: give its path. Showing is
-for the person: to check your own work, review with `cad <type> snapshot`, never a screenshot
+for the person: to check your own work, review with `cad snapshot`, never a screenshot
 of the page. If it fails to launch, say so.
 
 A `.gsl` has no run: show it once it validates. Its page is the one `cad viewer --json part.gsl` prints,

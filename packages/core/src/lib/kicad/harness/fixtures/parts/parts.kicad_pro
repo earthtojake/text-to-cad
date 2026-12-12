@@ -1,0 +1,47 @@
+{
+  "meta": {
+    "filename": "parts.kicad_pro",
+    "version": 3
+  },
+  "net_settings": {
+    "classes": [
+      {
+        "name": "Default",
+        "clearance": 0.2,
+        "via_drill": 0.4,
+        "microvia_drill": 0.1
+      },
+      {
+        "name": "Power",
+        "clearance": 0.35,
+        "via_drill": 0.5,
+        "microvia_drill": 0.15
+      },
+      {
+        "name": "Fast",
+        "clearance": 0.15,
+        "via_drill": 0.3
+      }
+    ],
+    "netclass_assignments": {
+      "VCC": "Power",
+      "DATA{slash}CLK": [
+        "Fast"
+      ]
+    },
+    "netclass_patterns": [
+      {
+        "pattern": "GN?",
+        "netclass": "Power"
+      },
+      {
+        "pattern": "^S.G$",
+        "netclass": "Fast"
+      }
+    ]
+  },
+  "text_variables": {
+    "SHOP": "fab-7",
+    "TITLE": "not this one"
+  }
+}

@@ -19,7 +19,8 @@ import numpy as np
 
 from cad._internal import manufacturing
 from cad._internal.dfm import cnc as rules_side
-from cad.build123d import _dfm_cnc_holes, cnc
+from cad.build123d import _dfm_cnc_holes
+from tests.python.support.shape_checks import cnc
 from tests.python.support.dfm_cnc import A, _check, _codes, _judged, _part, _pocket
 
 

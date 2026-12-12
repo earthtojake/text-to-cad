@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""A sheet's cut file checked (``cad.dxf.dfm(path, process="sheet")``, ``cad.build123d._dfm_dxf``): units,
+"""A sheet's cut file checked (``cad dfm PLATE.dxf``, ``cad.build123d._dfm_dxf``): units,
 closed contours, curves cut twice, crossings, degenerate loops, annotation and stray geometry on cut layers,
 curves drawn as chords, islands that fall out, and the features measured against the thickness and the
 kerf -- each planted in a file written here with ezdxf, beside a clean control, with the place it was
@@ -18,6 +18,7 @@ import ezdxf
 
 from cad import dxf
 from cad.build123d import _dfm_dxf
+from tests.python.support import operations
 
 # what every clean cut file says: whose the rules are, and what a flat drawing holds none of (its bends, reliefs,
 # hems and thickness: the bent part's check judges them)
@@ -45,10 +46,25 @@ class CutFileTest(unittest.TestCase):
         return path
 
     def check(self, path: Path, **options):
-        return dxf.dfm(path, process="sheet", **options)
+        return operations.dfm(path, process="sheet", **options)
 
     def codes(self, result) -> set[str]:
         return {finding.code for finding in result.findings}
+
+    def test_a_file_that_does_not_read_is_named_by_its_absolute_path(self) -> None:
+        from cad._internal import dfm
+        from cad.build123d import _dfm_brep
+
+        for name, measure in (("broken.dxf", lambda path: _dfm_dxf.measure("dxf", path, "sheet", {}, False)),
+                              ("broken.step", lambda path: _dfm_brep.read("step", path))):
+            with self.subTest(name=name):
+                path = Path(self.folder.name) / name
+                path.write_text("no such format\n", encoding="utf-8")
+                with self.assertRaises(dfm.Unmeasured) as caught:
+                    measure(path)
+                self.assertEqual(caught.exception.code, "document_unreadable")
+                self.assertTrue(caught.exception.message.startswith(f"failed to read {path.resolve()}: "),
+                                caught.exception.message)
 
     def test_a_clean_plate_passes_and_is_measured(self) -> None:
         def build(msp, _):

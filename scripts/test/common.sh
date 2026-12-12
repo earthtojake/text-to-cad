@@ -16,16 +16,20 @@ export PYTHON_BIN
 
 # A test's engine takes any free HTTP port, never the default (3245) that the person's own engine
 # keeps: one that found it held would move off it for good. A test of the default clears this.
-export CAD_ENGINE_PORT=0
+export CAD_VIEWER_PORT=0
 # Nor does it keep a standby worker (``daemon.standby``): each daemon a test starts would load the
 # kernel twice over (2.4 s and 440 MB a standby) on runners short of memory. Its own tests set it on.
 export CAD_ENGINE_STANDBY=0
+# A script's worker a test's build starts exits after two idle minutes, not twenty: a suite starts hundreds, each in a
+# record folder of its own test (``cad._engine.worker.IDLE_SECONDS``). Its own tests set it.
+export CAD_WORKER_IDLE_SECONDS=120
+export CAD_READER_IDLE_SECONDS=120
 # A test's process that dies in native code (a worker's access violation as it loads the kernel)
 # prints its Python stack before it goes: workers inherit it from the run, so the model log the
 # client prints, and so the failing test's output, says where.
 export PYTHONFAULTHANDLER=1
 # The CAD MCP server's development switch forces how every session a test opens is served
-# (cad_server/mcp/host.py): the tests that want it set it.
+# (cad/_mcp/host.py): the tests that want it set it.
 unset CAD_MCP_PRESENTATION
 
 # The one distribution's source tree (the library, the server and the shim): every suite runs on this

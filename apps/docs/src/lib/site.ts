@@ -1,4 +1,6 @@
-const DEFAULT_SITE_ORIGIN = "https://www.texttocad.dev";
+// The site's address: cad.fun, whose signed-out pages these are (texttocad.dev, the project's earlier address, sends
+// its readers here). A stage's build names its own (NEXT_PUBLIC_SITE_URL), which the service's deploy gives.
+export const DEFAULT_SITE_ORIGIN = "https://cad.fun";
 // The tagline the GitHub repository is found by, as the title's second half and the description's first
 // sentence; then what the project is and does, inside the ~160 characters a search result shows.
 const SITE_TAGLINE = "Design physical products with AI.";

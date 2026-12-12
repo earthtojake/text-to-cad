@@ -28,7 +28,7 @@ job, and the person could pose it in the viewer like any other joint.
 An assembly's mechanism is written in its body, and its document keeps it:
 
 - **Joints** are build123d's: `RevoluteJoint`, `LinearJoint`, `CylindricalJoint`,
-  `BallJoint` and `RigidJoint`, connected with `connect_to`. The values they are
+  `BallJoint` and `RigidJoint`, connected with `attach`. The values they are
   connected at are the **as-built state**, the pose every file of the model shows.
 - **Mechanism states** (named poses), **couplings** (joints that move together by ratio)
   and **configuration sequences** (joint values over time; the viewer calls them motions)
@@ -47,20 +47,20 @@ connected at another value, it moves there, and that value is as built.
 ```python
 # src/hinge.py
 import build123d as bd
-from cad import model
+from cad import xbf
 from cad.build123d import configuration_sequence, mechanism_state
 
 ELBOW = ((40, 0, 20), (0, -1, 0))   # the elbow's origin and direction: +angle lifts the arm
 
 
-@model
+@xbf
 def hinge():
     base = bd.Box(100, 60, 20, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
     arm = bd.Pos(40, 0, 20) * bd.Box(120, 20, 10, align=(bd.Align.MIN, bd.Align.CENTER, bd.Align.MIN))
     base.label, arm.label = "base", "arm"
     elbow = bd.RevoluteJoint("elbow", base, axis=bd.Axis(*ELBOW), angular_range=(-10, 120))
     bd.RigidJoint("elbow", arm, elbow.location)   # the hinge's own frame: at 0 the arm stays put
-    elbow.connect_to(arm.joints["elbow"], angle=30)   # as built: elbow 30
+    elbow.attach(arm.joints["elbow"], angle=30)   # as built: elbow 30
     assembly = bd.Compound(children=[base, arm], label="hinge")
     mechanism_state(assembly, "closed", elbow=0)
     mechanism_state(assembly, "open", elbow=90)
@@ -73,13 +73,13 @@ if __name__ == "__main__":
 
 - **An `Axis` and a `RigidJoint`'s location are in world coordinates**, not the part's
   own frame: an axis written in the part's frame is `axis.located(part.location)`.
-  `connect_to` moves the child onto whatever axis it is given, so the run warns of a
+  `attach` moves the child onto whatever axis it is given, so the run warns of a
   moving joint whose axis passes far from the part that holds it.
 - **A revolute's `RigidJoint` is `hinge.location`, never a `bd.Plane` of the axis.** A
   plane takes its X from its Z, which on a part read turned (a STEP's leaf) or an axis read
   from geometry need not be the hinge's X, and the child then turns at 0: the run fails,
   naming the frame to use. A `RigidJoint` elsewhere, or one whose Z is not the joint's
-  axis, is a placement: `connect_to` puts the child on the joint (a wheel built at the
+  axis, is a placement: `attach` puts the child on the joint (a wheel built at the
   origin with `bd.RigidJoint("axle", wheel, bd.Location())`, put on its axle), and nothing
   is checked.
 - **A slide's `RigidJoint` is the slide's position with no rotation.** build123d's
@@ -93,14 +93,14 @@ if __name__ == "__main__":
   slide = bd.Axis((0, -50, 10), (0, 1, 0))   # +position runs the carriage along +Y
   bd.LinearJoint("slide", rail, axis=slide, linear_range=(0, 100))
   bd.RigidJoint("slide", carriage, bd.Location(slide.position))
-  rail.joints["slide"].connect_to(carriage.joints["slide"], position=20)   # as built: slide 20
+  rail.joints["slide"].attach(carriage.joints["slide"], position=20)   # as built: slide 20
   ```
 
-- **`connect_to` on the joint that stays**:
-  `parent.joints[name].connect_to(child.joints[name], angle=..., position=..., angles=...)`
+- **`attach` on the joint that stays**:
+  `parent.joints[name].attach(child.joints[name], angle=..., position=..., angles=...)`
   moves the child's part, and the document reads each joint's value from where its two
   parts then stand. So connect once both parts are placed and before they go into the
-  compound that holds them: a part moved afterwards fails the run, and a `connect_to`
+  compound that holds them: a part moved afterwards fails the run, and an `attach`
   made after the compound does not move what the compound holds.
 - **Values are degrees and millimetres.** A joint's `angular_range` or `linear_range` is
   its limits, a value on a limit within them. A mechanism state that puts a joint outside
@@ -110,13 +110,13 @@ if __name__ == "__main__":
   `warning:` line (`sequences 0 · warnings 1`).
 - **A pair is named by its moving joint's label** (`elbow`). A label two pairs share
   takes the path of the part that holds it (`hand/left:knuckle`);
-  `cad model inspect "$ID"` lists the names a pose takes.
+  `cad inspect arm.xbf` lists the names a pose takes.
 - **Links are parts that move as one**: parts whose rigid joints are connected are one
   link, and a part below a jointed sub-assembly moves with it. The ground is every link
-  no `connect_to` moved, and every part no joint places.
-- **A nested assembly is paired by label.** build123d's `connect_to` cannot place a part
+  no `attach` moved, and every part no joint places.
+- **A nested assembly is paired by label.** build123d's `attach` cannot place a part
   inside a nested assembly: put each part where it stands and write the two joints there
-  with one label, the `RigidJoint` at the moving joint's frame. The server pairs the
+  with one label, the `RigidJoint` at the moving joint's frame. The engine pairs the
   moving joint with the `RigidJoint` of the same label nearest it in the tree. Two rigid
   joints of one label fasten their parts.
 - **A jointed child brings its mechanism.** An assembly that places a child model's
@@ -140,19 +140,19 @@ motions in the viewer.
 
 ```python
 # src/hinge_poses.py
-from cad import model
+from cad import xbf
 from cad.build123d import posed
 
 from hinge import hinge
 
 
-@model
+@xbf
 def hinge_open():
     return posed(hinge(), "open")
 ```
 
 `posed` takes the handle the model call returns (in a body, an assembly the body built
-too). In a plain script (a check) it poses the document the server holds and returns the
+too). In a plain script (a check) it poses the document its `.xbf` holds and returns the
 tree `.shape` would, at that pose: placed parts, no joints. A plain script's `.shape`
 carries no joints to pose, so pass the handle.
 
@@ -200,7 +200,7 @@ pitch circle's millimetres per degree (`2 * pi * r / 360`):
 for side, x, out in (("left", -30, -1), ("right", 30, 1)):
     slide = bd.LinearJoint(side, palm, axis=bd.Axis((x, 0, 10), (out, 0, 0)), linear_range=(0, 30))
     bd.RigidJoint(side, fingers[side], bd.Location((x, 0, 10)))
-    slide.connect_to(fingers[side].joints[side], position=0)
+    slide.attach(fingers[side].joints[side], position=0)
 bd.RevoluteJoint("pinion", palm, axis=bd.Axis((0, 0, 10), (0, 1, 0)), angular_range=(-360, 360))
 rack_and_pinion_pair(gripper, "grip", pinion=1, left=0.15272, right=0.15272)   # r = 8.75 mm
 ```
@@ -215,7 +215,7 @@ that turns is a pinion like any other: connect it.
 
 A linkage whose pairs close a loop (a four-bar, a slider-crank, a parallel gripper's
 fingers on two links each) is built as any mechanism: every part where it stands. Connect
-the joints that make a tree from the ground, each with `connect_to`, then pair the loop's
+the joints that make a tree from the ground, each with `attach`, then pair the loop's
 last joint by label: a moving joint on one part and a `RigidJoint` of the same label at its
 frame on the other, where both already stand. That joint closes the loop:
 
@@ -224,7 +224,7 @@ def hinge(name, holder, child, at, connect=True):
     joint = bd.RevoluteJoint(name, holder, axis=bd.Axis(at, (0, 1, 0)), angular_range=(-360, 360))
     bd.RigidJoint(name, child, joint.location)
     if connect:
-        joint.connect_to(child.joints[name], angle=0)
+        joint.attach(child.joints[name], angle=0)
 
 hinge("crank", base, crank, A)
 hinge("knee", crank, coupler, B)
@@ -235,7 +235,7 @@ hinge("pin", rocker, coupler, C, connect=False)   # the loop's last joint: the c
 The document keeps every pair, and poses none of a loop's (there is no solver): a
 configuration sequence that moves one is left out with a warning, a pose that moves one
 (a `--pose`, or a mechanism state where it is drawn or checked) is refused, and
-`cad model ranges` sweeps none of them. A robot description follows the pairs from the
+`cad inspect --ranges` sweeps none of them. A robot description follows the pairs from the
 ground and leaves out the pair that reaches a link a second time, the one paired last.
 The MJCF closes the loop there with an equality between two sites, one on each body where
 the joint stands (a hinge is two `connect`s, a ball one), and does not enforce that
@@ -245,16 +245,16 @@ the joint out. The export's log says each.
 
 ## Joint stops
 
-Where a joint's travel is limited by its parts meeting, `cad <type> ranges` (`model`, `xbf`, `step`)
+Where a joint's travel is limited by its parts meeting, `cad inspect FILE --ranges` (an `.xbf`, a STEP)
 finds the stops from the geometry: it moves each joint alone from the as-built pose, the others as
 built, a degree or a millimetre at a time each way, until the parts meet. It writes nothing: write
 the stops into the joint's `angular_range` or `linear_range` in the body, rounded towards zero, and
-run the model again.
+build the model again.
 
 ```bash
-cad model ranges "$ID"
-cad model ranges "$ID" --joint gripper
-cad step ranges arm.step --step 0.5 --json
+cad inspect arm.xbf --ranges
+cad inspect arm.xbf --ranges --joint gripper
+cad inspect arm.step --ranges --step 0.5 --json
 ```
 
 Reading a finding:
@@ -271,7 +271,7 @@ Reading a finding:
   that does not limit the hardware (a vendor's servo cover the jaw clears) is not the joint's range,
   and neither is a stop wider than the actuator's own travel: write the datasheet's travel instead.
   A stop is where surfaces come near, not where solids overlap, so it reads a little short of
-  contact (a lid that folds back flat at 180 reads 174): `cad model interference "$ID" --pose
+  contact (a lid that folds back flat at 180 reads 174): `cad inspect arm.xbf --interference --pose
   '{"hinge": 178}'` at and past it is the exact answer, with the joint's range widened for the test.
 - **No stop.** A turn is swept a full turn each way and a slide the document's extent; a joint clear
   that far has none (`why`: `clear all the way round`). A cylindrical or spherical joint and a joint
@@ -352,7 +352,7 @@ free(root)                                  # the base is not bolted to the worl
   label on the assembly or below it, in SI, from the drive's datasheet: URDF's `<limit>`, MJCF's
   `actuatorfrcrange` (MJCF has no speed bound). Declare it after the joint is made. A joint without
   one is written `effort="0" velocity="0"` in a URDF, which a ROS controller reads literally
-  (`cad urdf validate` warns of it).
+  (`cad inspect` warns of it).
 - **`mass(part_or_assembly, grams)`** is what it weighs in all: its solids keep the ratios their
   materials' densities give and are scaled alike to make up `grams`, so the centre of mass and the
   shape of the inertia stay the geometry's. Where none of them has a material they share one
@@ -429,9 +429,9 @@ waypoints and sweeps like a joint's.
 A pose is drawn on demand:
 
 ```bash
-cad model snapshot "$ID" tmp/open.png --pose open
-cad model snapshot "$ID" tmp/elbow_45.png --pose '{"elbow": 45}'
-cad model snapshot "$ID" tmp/stride.png --pose walk@0.6
+cad snapshot arm.xbf tmp/open.png --pose open
+cad snapshot arm.xbf tmp/elbow_45.png --pose '{"elbow": 45}'
+cad snapshot arm.xbf tmp/stride.png --pose walk@0.6
 ```
 
 `--pose` takes a mechanism state's name, joint and coupling values as JSON (a turn in
@@ -446,12 +446,12 @@ as `--pose` takes it. A preset camera is fitted to each picture:
 how to hold one.
 
 ```bash
-cad model snapshot --job tmp/frames.json
+cad snapshot --job tmp/frames.json
 ```
 
 ```json
-[{"input": "<id>", "camera": "right", "jointValues": "walk@0.0", "outputs": [{"path": "tmp/walk_00.png"}]},
- {"input": "<id>", "camera": "right", "jointValues": "walk@0.2", "outputs": [{"path": "tmp/walk_01.png"}]}]
+[{"input": "arm.xbf", "camera": "right", "jointValues": "walk@0.0", "outputs": [{"path": "tmp/walk_00.png"}]},
+ {"input": "arm.xbf", "camera": "right", "jointValues": "walk@0.2", "outputs": [{"path": "tmp/walk_01.png"}]}]
 ```
 
 The frames stand under the mechanism's fixed link, as the sequence is written: a robot whose
@@ -461,14 +461,14 @@ configuration sequences.
 
 A pose or a motion shows movement; it does not measure it. A check of the model measures
 the parts as built, so a part that clears there can still pass through another
-mid-motion. `cad model interference "$ID" --pose crouch --pose walk@0.6` measures every pair of
+mid-motion. `cad inspect arm.xbf --interference --pose crouch --pose walk@0.6` measures every pair of
 parts at each pose it is given: give it every state, and each sequence at the times that matter
 ([interference](inspection-and-validation.md#interference)). To measure one pair at a pose in a
 check script, pose the model there and take its parts with `find_part`, copied from
 [Opening geometry](inspection-and-validation.md#opening-geometry):
 
 ```python
-from cad.build123d import leaves, overlap_volume, posed
+from cad.build123d import overlap_volume, posed
 
 from hinge import hinge
 

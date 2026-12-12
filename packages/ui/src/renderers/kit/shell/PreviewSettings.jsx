@@ -20,7 +20,7 @@ function displayRow(group) {
  *
  * @param {{ orbit: boolean, onOrbitChange(value: boolean): void, speed: number, onSpeedChange(value: number): void,
  *   onClose(): void, render: object, groups?: object[] | null }} props  `render`: Render's settings and their writes
- *   (`previewRenderSections`); `groups`: `DisplaySettings.jsx`'s shape.
+ *   (`previewRenderSections`); `groups`: the display column's groups (`DisplayColumn.jsx`).
  */
 export default function PreviewSettings({ orbit, onOrbitChange, speed, onSpeedChange, onClose, render, groups = null }) {
   const { t } = useI18n();

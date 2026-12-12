@@ -1,7 +1,7 @@
 import * as React from "react";
 import { cn } from "@cad/ui/utils";
 
-// THE segmented control (`docs/design-system.md`, "The segmented control"): one choice of two (or a few)
+// THE segmented control (`docs/design-system.md`, "Pills and the segmented control"): one choice of two (or a few)
 // ways to show the same thing, its options side by side on one muted track and the chosen one raised on it. Each option
 // is a toggle (`aria-pressed`) in a labelled group, the control tall (28; a phone's 36) so a finger's press is the
 // scale's, its face drawn 2px in from its edges: the track shows 2px round the faces and 4px between them, and the

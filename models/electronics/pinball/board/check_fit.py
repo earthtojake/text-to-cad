@@ -24,6 +24,9 @@ sys.path.insert(0, str(HERE / "scripts"))
 
 import build123d as bd  # noqa: E402
 from cad import kicad_pcb  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # the samples' shared code (models/electronics/shared)
+from shared import facts  # noqa: E402
 from shapely.geometry import MultiPoint, Point, Polygon, box  # noqa: E402
 from shapely.ops import unary_union  # noqa: E402
 
@@ -31,7 +34,8 @@ import geometry as G  # noqa: E402
 import parts as X  # noqa: E402
 
 L, P = G.L, G.P
-board = kicad_pcb.read(str(G.PROJECT / "pinball.kicad_pcb"))
+with kicad_pcb.edit(str(G.PROJECT / "pinball.kicad_pcb")) as _b:  # a read: a block that changes nothing saves nothing
+    board = facts.read(_b, str(G.PROJECT / "pinball.kicad_pcb"))
 fails, notes = [], []
 
 

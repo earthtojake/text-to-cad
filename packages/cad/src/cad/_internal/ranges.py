@@ -1,10 +1,9 @@
-"""The joint stops every document type with a mechanism shares: ``cad.<type>.ranges(source)``.
+"""The joint stops every document type with a mechanism shares: ``cad inspect FILE --ranges``.
 
-``model``, ``xbf`` and ``step`` each answer ``ranges`` with the same function, made for the type here (``ranges_for``):
-its signature takes a source of the type and plain values alone, so it is the type's (the signature rule), and what it
+``xbf`` and ``step`` each answer ``ranges`` with the same function, made for the type here (``ranges_for``):
+its signature takes a file of the type and plain values alone, so it is the type's (the signature rule), and what it
 runs is the kernel's -- the document read and described as a robot (``engine.describe``) and its joints swept against
-its parts' surfaces (``engine.ranges``) -- imported when it runs. A model, which the engine holds with no
-file, is exported by the engine to an ``.xbf`` in a temporary folder first, and the sweep reads that. It never writes
+its parts' surfaces (``engine.ranges``) -- imported when it runs. It never writes
 the model: a model is code, and the person or the agent adopts the numbers into its joints' ranges.
 
 The answer is a check's (``cad.results.CheckResult``; ``StopsResult``, which says it as a table): a finding per joint (``joint_stops``, at the joint) saying its
@@ -18,14 +17,13 @@ from __future__ import annotations
 
 import math
 import sys
-import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from cad._internal.refused import ArgumentRefused
-from cad.results import CheckFinding, CheckResult, _display
+from cad.results import CheckFinding, CheckResult
 
 __all__ = ["INTEGRATION", "StopsResult", "options", "ranges_for"]
 
@@ -90,8 +88,7 @@ def ranges_for(document_type: str) -> Any:
         parts meet past each, every part tested against every other on its own surface. The model is not
         changed: adopt the numbers into its joints' ranges. --json carries every number.
 
-        source: the document: a .step or .xbf, or a model's document id the engine holds (cad model ranges), or
-          the handle its call returns.
+        source: the document: a .xbf, .step or .stp.
         step: the sweep's step: degrees for a turning joint, millimetres for a sliding one; default 1.
         clearance: how near two parts' surfaces come before they count as touching, in millimetres; default 0.3,
           the least (where they all but touch): a larger one stops each joint where its parts first come that near;
@@ -104,13 +101,10 @@ def ranges_for(document_type: str) -> Any:
         """
         joints = (joint,) if isinstance(joint, str) else tuple(joint)
         options(step=step, clearance=clearance, joint=joints)
-        from cad._internal.document_type import refuse_other
-
-        refuse_other(document_type, source)
         try:
-            from cad.engine.describe import describe
-            from cad.engine.export import Source
-            from cad.engine.ranges import sweep, unknown
+            from cad._engine.describe import describe
+            from cad._engine.export import Source
+            from cad._engine.ranges import sweep, unknown
         except ModuleNotFoundError as error:
             _missing(error)
             raise
@@ -120,8 +114,8 @@ def ranges_for(document_type: str) -> Any:
         started = time.perf_counter()
         if verbose:
             say(f"reading {source} and meshing its parts")
-        with _readable(document_type, source) as (target, label):
-            description = describe(Source.read(target).view())
+        target = Path(source).expanduser().resolve()
+        description = describe(Source.read(target).view())
         try:
             unknown(description, joints)
         except ValueError as error:
@@ -129,7 +123,7 @@ def ranges_for(document_type: str) -> Any:
         # A long joint is said as it starts and ends whatever ``verbose`` says: a fine sweep takes minutes.
         stops = sweep(description, step=float(step), clearance=float(clearance), joints=joints,
                       told=say if verbose else None, progress=say)
-        return _result(label or Path(target), stops, step=float(step), clearance=float(clearance),
+        return _result(target, stops, step=float(step), clearance=float(clearance),
                        seconds=time.perf_counter() - started)
 
     ranges.__module__ = f"cad.{document_type}"
@@ -187,7 +181,7 @@ class StopsResult(CheckResult):
         if self.ok:
             lines.append(self.summary)
         else:
-            lines.append(f"FAILED {_display(self.path)}: "
+            lines.append(f"FAILED {self.path}: "
                          f"{sum(1 for f in self.findings if f.severity == 'error') or len(self.findings)} blocking finding(s)")
         return lines
 
@@ -202,7 +196,7 @@ NEAR_SAID = 3
 
 
 def _words(found: Any) -> str:
-    from cad.engine.ranges import closing, volume
+    from cad._engine.ranges import closing, volume
 
     def end(name: str, value: float | None, own: float | None, contact: Any, clash: Any) -> str:
         if contact is None:
@@ -254,30 +248,6 @@ def _words(found: Any) -> str:
                  + ("about its axis (an output, a horn or a bearing, drawn as one solid with its case or apart)"
                     if turning else "along it (a rail, a guide)") + ": contact there stops nothing")
     return said
-
-
-class _readable:
-    """The file the sweep reads for ``source`` and what its result names it as: a file of its own type as it is; a
-    model, exported by the engine to an ``.xbf`` in a temporary folder removed once it is read, named by its id."""
-
-    def __init__(self, document_type: str, source: Any) -> None:
-        self.document_type, self.source = document_type, source
-        self.folder: tempfile.TemporaryDirectory | None = None
-
-    def __enter__(self) -> tuple[Path, Path | None]:
-        if self.document_type != "model":
-            return Path(self.source).expanduser(), None
-        from cad.engine.api import export
-
-        ident = getattr(self.source, "id", None) or str(self.source)
-        self.folder = tempfile.TemporaryDirectory(prefix="cad-ranges-")
-        target = Path(self.folder.name) / "model.xbf"
-        export(self.source, target, progress=False)
-        return target, Path(str(ident))
-
-    def __exit__(self, *_exc: object) -> None:
-        if self.folder is not None:
-            self.folder.cleanup()
 
 
 def _missing(error: ModuleNotFoundError) -> None:

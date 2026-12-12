@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
+import { pressInPreview } from '../../harness/preview.mjs';
 import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { harnessBundle } from '../../harness/bundle.mjs';
+import { documentRoutes } from '../../harness/documents.mjs';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
+import { fixtureDxf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import * as THREE from 'three';
 import { fitRoom, interactiveCameraFrameForBounds } from '../../../../dist/renderers/kit/camera/viewportCameraFit.js';
 import { DEFAULT_VIEW_DIRECTION, WORLD_UP } from '../../../../dist/renderers/kit/camera/viewportCameraKit.js';
@@ -41,26 +44,39 @@ after(async () => {
 
 /**
  * A server for one test: the harness page, and `route(url, root, response)` for the workspace
- * behind it (it answers `true` for what it served). A harness-only renderer's files are its own,
- * so an empty catalog serves it, and the fonts it asks for are not found.
+ * behind it (it answers `true` for what it served), and `upgrade` for its page's event socket (a document's routes'
+ * own). A harness-only renderer's files are its own, so an empty catalog serves it, and the fonts it asks for are not
+ * found.
  */
-async function serve(t, route = () => false) {
+/** A mesh file the engine holds as its document (`/api/documents`, its bytes by name), at `/models/<name>`. */
+const meshDocument = (name, bytes) => documentRoutes([{ path: `/models/${name}`, id: name, version: () => 'v1', size: () => bytes.length, bytes: () => bytes }]);
+
+async function serve(t, route = () => false, upgrade = (_request, socket) => socket.destroy()) {
   const server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
     const root = url.pathname.split('/')[1];
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(compiledCss); }
-    else if (route(url, root, response)) return;
-    else if (url.pathname.endsWith('/api/v1/documents')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ documents: ([]).map(entry => ({ entry, revision: entry.hash })) })); }
-    else if (url.pathname.endsWith('/api/v1/server')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ backend: 'cadgen' })); }
+    else if (route(url, root, response, request)) return;
     else if (/\.(woff2|ttf)$/.test(url.pathname)) { response.statusCode = 404; response.end(); }
     else { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><html><head><title>Host title</title><link rel="stylesheet" href="/styles.css">${HARNESS_SIZE}</head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>`); }
   });
+  // An upgraded socket is the server's no longer (`closeAllConnections` passes it by) but still one of its connections.
+  const sockets = new Set();
+  server.on('upgrade', (request, socket, head) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+    upgrade(request, socket, head);
+  });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
-  // Closed with its connections: a test's after-hooks run in the order they were added, so this runs before the
-  // page's close, and a request the page still has open (a held or long one) kept `close` waiting for ever: the spec
-  // stalled between tests, idle.
-  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+  // Closed with its connections, the page's event socket among them: a test's after-hooks run in the order they were
+  // added, so this runs before the page's close, and a request the page still has open (a held or long one, or the
+  // socket) kept `close` waiting for ever: the spec stalled between tests, idle.
+  t.after(() => new Promise(resolve => {
+    server.close(resolve);
+    server.closeAllConnections();
+    for (const socket of sockets) socket.destroy();
+  }));
   return `http://127.0.0.1:${server.address().port}`;
 }
 
@@ -108,8 +124,9 @@ test('a phone\'s scale: the primitives read the tokens (36px controls, each text
   }, SELECTORS);
   await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-viewer-navbar]').getBoundingClientRect().height === 48);
   // The logo first on the row's 8px, the toggle right after it and the name, 8px apart; the ⋯ the row's last control.
-  // Each button takes 44px square to press.
-  assert.deepEqual(await row(), { left: 8, heights: [36, 36, 36, 36], widths: [36, 36, 36], gaps: [8, 8], centred: true, last: true,
+  // The name is text, no control: its line's height, centred on the row with the controls either side of it. Each
+  // button takes 44px square to press.
+  assert.deepEqual(await row(), { left: 8, heights: [36, 36, 20, 36], widths: [36, 36, 36], gaps: [8, 8], centred: true, last: true,
     presses: ['44px 44px', '44px 44px', '44px 44px'] }, 'the row, regular');
   // What each primitive draws at, read off the page: [height, font size / line height].
   const drawn = selector => page.locator(selector).first().evaluate(element => {
@@ -232,6 +249,37 @@ for (const phone of [true, false]) {
     if (phone) assert.deepEqual([...found.heights.keys()].filter(value => value > 20 && value !== scale.chip).sort(), [scale.control], 'every control on a phone the one control height');
   });
 }
+
+// The logo is the way home, so it stands in one place on every page (`docs/viewer-ux.md`, "The navbar"): first in the
+// row, its drawn mark on the page's 16px line, over the home (its sidebar's toggle after it), over a document with a
+// panel (the panel's toggle after it) and over a page with no toggle (a file no renderer opens) alike.
+test('the logo stands in one place on every page: over the home, over a document with a panel, and over a page with no toggle', async (t) => {
+  const origin = await serve(t);
+  const { page } = await newPage(t);
+  const pane = page.getByTestId('one');
+  const lead = () => pane.locator('[data-viewer-navbar] nav').evaluate(nav => {
+    const mark = nav.querySelector('[data-navbar-logo] img').getBoundingClientRect(), bar = nav.closest('[data-viewer-navbar]').getBoundingClientRect();
+    const toggle = nav.querySelector('[data-navbar-panel="left"]');
+    return { mark: mark.left + 2 - bar.left, first: nav.firstElementChild.hasAttribute('data-navbar-logo'),
+      toggle: toggle ? toggle.getBoundingClientRect().left - bar.left : null };
+  });
+  const seen = {};
+  const pages = [['home', 'home', () => pane.locator('[data-viewer-navbar] [data-navbar-home] input')], ['panel', 'panel.harness', () => pane.locator('[data-viewer-navbar] [data-navbar-panel="left"]')],
+    ['none', 'nothing.unopenable', () => pane.getByText('Could not open that file')]];
+  for (const [name, address, ready] of pages) {
+    await page.goto(`${origin}/?file=${address}&home=1`);
+    await ready().first().waitFor();
+    await settle(page);
+    seen[name] = await lead();
+    // The keyboard goes as the eye does: from the logo to the toggle.
+    if (name === 'panel') {
+      await pane.locator('[data-viewer-navbar] [data-navbar-logo]').focus();
+      await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-navbar-panel')), 'left', 'Tab from the logo is the toggle');
+    }
+  }
+  assert.deepEqual(seen, { home: { mark: 16, first: true, toggle: 40 }, panel: { mark: 16, first: true, toggle: 40 }, none: { mark: 16, first: true, toggle: null } });
+});
 
 // Every popup trigger a finger reaches on a phone (`docs/design-system.md`, "Dropdowns": ONE touch rule, the trigger's): on the
 // view (the navbar, the strip, the display column), in the sidebar sheet and in Preview's Settings, a tap opens its
@@ -467,13 +515,9 @@ test('the display column stays at mid-right through phone resizes and Draw, and 
 // layers): the strip stands on the centre of the WHOLE view however the left panel is opened and shut; the panel stands
 // over the picture, which keeps the whole view, open or shut; and on a phone the strip is centred with no panel.
 const LAYERED = JSON.parse(await readFile(new URL('../../dxf/__fixtures__/layered.drawing.json', import.meta.url), 'utf8'));
-const drawingRoute = (url, root, response) => {
-  if (url.pathname.endsWith('/drawing')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(LAYERED)); return true; }
-  if (!url.pathname.endsWith('/api/v1/documents')) return false;
-  response.setHeader('Content-Type', 'application/json');
-  response.end(JSON.stringify({ id: 'layered.dxf', kind: 'dxf', api: '/api/v1/documents/dxf/layered.dxf',
-    documents: [{ entry: { kind: 'dxf', file: '/models/layered.dxf', url: '/layered.dxf', hash: `${root}-layered`, bytes: 4096 }, revision: `${root}-layered` }] }));
-  return true;
+const layered = documentRoutes([{ path: '/models/layered.dxf', id: 'layered.dxf', version: () => 'v1', bytes: () => Buffer.from(fixtureDxf(LAYERED)) }]);
+const drawingRoute = (url, root, response, request) => {
+  return layered.answer(request, response, url);
 };
 // A 3D view's display column is its Style and Projection; a flat view, with no setting of its own (its Background the
 // viewer's Settings'), has none.
@@ -723,21 +767,11 @@ test('Preview\'s bar is transparent and takes the backdrop\'s ink: dark text on 
 
 test('a shell renderer restores isolated view state on a remount', async (t) => {
   const requests = [];
-  const catalogFiles = [];
-  const origin = await serve(t, (url, root, response) => {
-    requests.push(url.pathname);
-    if (url.pathname.endsWith('/api/v1/documents')) {
-      // The catalog holds the files on screen: asked for one by its absolute path, it lists it.
-      response.setHeader('Content-Type', 'application/json');
-      catalogFiles.push({ root, file: url.searchParams.get('path') });
-      const entries = url.searchParams.get('path') === '/models/part.stl'
-        ? [{ kind: 'stl', file: '/models/part.stl', url: '/mesh.stl', hash: root, bytes: mesh.length }] : [];
-      response.end(JSON.stringify({ documents: entries.map(entry => ({ entry, revision: entry.hash })) }));
-      return true;
-    }
-    if (url.pathname.endsWith('/mesh.stl')) { response.end(mesh); return true; }
-    return false;
-  });
+  const part = meshDocument('part.stl', Buffer.from(mesh));
+  const origin = await serve(t, (url, root, response, request) => {
+    requests.push(`${url.pathname}${url.search}`);
+    return part.answer(request, response, url);
+  }, part.upgrade);
   // A Retina page: the drawing buffer is device pixels, and a quality switch resizes it.
   const { page, errors } = await newPage(t, { deviceScaleFactor: 2, timeout: 10000 });
   await page.addInitScript(() => {
@@ -785,7 +819,7 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   const cameraZoom = id => page.evaluate(pane => window.cadHarness[pane].controller?.readState().camera?.zoom ?? null, id);
   await viewButton(first).waitFor().catch(async (error) => { throw new Error(`${error.message}; page errors: ${errors.join('; ')}; body: ${await page.locator("body").innerText()}; requests: ${requests.join(", ")}`); });
   await page.waitForFunction(() => Object.keys(window.cadHarness.state.renderers || {}).length > 0);
-  assert.ok(catalogFiles.some(({ root, file }) => root === 'one' && file === '/models/part.stl'), 'the file was read by its absolute path');
+  assert.ok(requests.includes('/one/api/documents?path=%2Fmodels%2Fpart.stl'), 'the file was read by its absolute path');
 
   // The camera is moved through the live controller: there is no zoom control in the viewer to press.
   // A view refuses commands until it has drawn its file (`liveBinding.ts`), which a software GL
@@ -804,7 +838,7 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   assert.equal(await page.getByTestId('two').locator('[data-view-cube], [data-zoom-pill]').count(), 0, 'and no cube or zoom');
   await page.waitForFunction(() => window.cadHarness.b.controller?.readState().loading === false);
   assert.equal(await cameraZoom('b'), 1, 'a sibling renderer opens at its own framing');
-  assert.ok(requests.includes('/two/mesh.stl'));
+  assert.ok(requests.includes('/two/api/documents?path=%2Fmodels%2Fpart.stl'), 'the second pane opened the document through its own backend');
   assert.ok(Math.abs(await cameraZoom('a') - 1.1) < 1e-6, 'the first pane kept the camera it was given');
   // A second pane changes the first viewport's dimensions. Let its resize
   // observer and camera event publish before taking the saved snapshot.
@@ -851,7 +885,8 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   await page.waitForFunction(() => Math.abs((window.cadHarness.a.controller.readState().camera?.zoom ?? 0) - 1.1) < 1e-6);
   const after = await page.evaluate(() => window.cadHarness.state);
   assert.deepEqual(structuredClone(after.renderers), structuredClone(before.renderers));
-  assert.equal(requests.filter((path) => path === '/one/mesh.stl').length, 1, 'reopening a file reuses its decoded mesh without another asset request');
+  assert.equal(requests.filter((path) => path === '/one/api/documents/part.stl/file?name=part.stl').length, 1,
+    'reopening a file reuses its decoded mesh: its bytes are not read again');
 
   // The live canvas at Retina: a drag drops the drawing buffer to the interaction pixel ratio
   // and its end restores it. Every buffer that clears is drawn again in the same task.
@@ -874,15 +909,11 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
 });
 
 test('every view draws through the one GPU device: a view that goes leaves it and no listener on the page, and a lost device is recovered for the view on screen', async (t) => {
-  const origin = await serve(t, (url, root, response) => {
-    if (url.pathname.endsWith('/api/v1/documents')) {
-      response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify({ documents: ([{ kind: 'stl', file: '/models/part.stl', url: '/mesh.stl', hash: root, bytes: mesh.length }]).map(entry => ({ entry, revision: entry.hash })) }));
-      return true;
-    }
-    if (url.pathname.endsWith('/mesh.stl')) { response.end(mesh); return true; }
+  const part = meshDocument('part.stl', Buffer.from(mesh));
+  const origin = await serve(t, (url, root, response, request) => {
+    if (part.answer(request, response, url)) return true;
     return false;
-  });
+  }, part.upgrade);
   const { page, errors } = await newPage(t);
   await page.addInitScript(() => {
     window.Worker = undefined;
@@ -967,15 +998,8 @@ test('every view draws through the one GPU device: a view that goes leaves it an
 // restore listener throws on it, uncaught: it reads the context's precision, which a lost context answers null. That is
 // no restoration: the view stays lost, nothing throws, and it draws again once the context is restored for good.
 test('a context lost again as it is restored throws nothing, and the view draws once it is restored for good', async (t) => {
-  const origin = await serve(t, (url, root, response) => {
-    if (url.pathname.endsWith('/api/v1/documents')) {
-      response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify({ documents: [{ entry: { kind: 'stl', file: '/models/part.stl', url: '/mesh.stl', hash: root, bytes: mesh.length }, revision: root }] }));
-      return true;
-    }
-    if (url.pathname.endsWith('/mesh.stl')) { response.end(mesh); return true; }
-    return false;
-  });
+  const part = meshDocument('part.stl', Buffer.from(mesh));
+  const origin = await serve(t, (url, root, response, request) => part.answer(request, response, url), part.upgrade);
   const { page, errors } = await newPage(t);
   await page.addInitScript(() => {
     window.Worker = undefined;
@@ -1047,16 +1071,11 @@ const widePlate = `solid plate\n${WIDE_TRIANGLES.map(triangle =>
 ).join('\n')}\nendsolid plate\n`;
 
 test('a file opens framed at 100% of its own ruler: the open fit is the fit, whatever lens it was taken under', async (t) => {
-  const origin = await serve(t, (url, root, response) => {
-    if (url.pathname.endsWith('/api/v1/documents')) {
-      response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify({ documents: ([
-        { kind: 'stl', file: '/models/plate.stl', url: '/plate.stl', hash: root, bytes: widePlate.length }]).map(entry => ({ entry, revision: entry.hash })) }));
-      return true;
-    }
-    if (url.pathname.endsWith('/plate.stl')) { response.end(widePlate); return true; }
+  const plate = meshDocument('plate.stl', Buffer.from(widePlate));
+  const origin = await serve(t, (url, root, response, request) => {
+    if (plate.answer(request, response, url)) return true;
     return false;
-  });
+  }, plate.upgrade);
   const { page, errors } = await newPage(t);
   await page.addInitScript(() => { window.Worker = undefined; });
   await page.goto(`${origin}/?file=plate.stl`);
@@ -1353,10 +1372,10 @@ test('a renderer says more about its load than a download: finding the file, edi
   assert.match(await overlay.innerText(), /Finding file/);
   assert.equal(await pane.locator('[data-harness-frame-context]').innerText(), 'frame:finding');
 
-  // AN EDIT OF THE PERSON'S OWN is a wait with nothing downloading, and the model it
-  // edits stays on screen: nothing covers it. The corner says the model is catching up.
+  // A NEWER VERSION READ BEHIND THE MODEL ON SCREEN (a rebuild's file): the model it replaces
+  // stays on screen until it is ready, and nothing covers it. The corner says the model is catching up.
   const updating = pane.locator('[data-view-update-status]');
-  await stage('editing');
+  await stage('updating');
   await overlay.waitFor({ state: 'detached' });
   assert.equal(await card.count(), 0);
   await updating.waitFor();
@@ -1369,7 +1388,7 @@ test('a renderer says more about its load than a download: finding the file, edi
   assert.ok(updateBox.y >= toolsBox.y + toolsBox.height && Math.abs(middleX(updateBox) - middleX(toolsBox)) < 1,
     `model update status sits under the tool strip, centred on it: ${JSON.stringify({ updateBox, toolsBox })}`);
 
-  // THE BUILD ENDING ENDS IT: the saved file is on screen, so the wait is over.
+  // THE NEW VERSION DRAWN ENDS IT: the wait is over.
   await stage('idle');
   await updating.waitFor({ state: 'detached' });
   const settled = await stillShot();
@@ -1488,7 +1507,9 @@ test('a renderer says more about its load than a download: finding the file, edi
   await pane.getByRole('button', { name: 'Preview', exact: true }).click();
   await pane.locator('[data-preview-bar]').waitFor();
   assert.equal(await quickEdit.isVisible(), false, 'Quick Edit is away in Preview: nothing of it meets the playbar');
-  await pane.getByRole('button', { name: 'Exit preview', exact: true }).click();
+  // Preview's bar goes while the pointer rests (`usePreviewIdle`): pressed as a person presses it, the bar brought back
+  // first (`harness/preview.mjs`), else the press can land on the view under a bar gone already.
+  await pressInPreview(page, pane, pane.getByRole('button', { name: 'Exit preview', exact: true }));
   await quickEdit.waitFor();
   assert.match(await note.innerText(), /^One line\./, 'its note kept');
   assert.deepEqual(errors, []);

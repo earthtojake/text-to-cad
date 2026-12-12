@@ -1,7 +1,8 @@
 """Kinematics: build123d's joints harvested into the xbf's mechanism (AP242's links, pairs,
 ground and configurations) and read back; a chain's links and a prismatic pair; a pair the
-built tree contradicts refused by name, and a child that ``connect_to`` turned at its joint's zero though
-it was built where it stands; ``posed`` by a configuration's name and by joint values
+built tree contradicts refused by name, a child that ``attach`` turned at its joint's zero though
+it was built where it stands, and a moving joint whose part was mirrored; a connection an edit removes gone
+from the next build in the same process; ``posed`` by a configuration's name and by joint values
 placing a part where the closed form and the sampler say, a model of its own whose STEP carries no
 mechanism and whose xbf keeps it at the asked values; what a pose names wrong refused by name; a
 mechanism state outside its joint's range failing the build in one line, one on a bound built; the structure's ``kinematics`` the same from the file and from the
@@ -20,25 +21,21 @@ import textwrap
 import time
 import unittest
 from typing import Any
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 import numpy as np
 
-from cad.engine import build as engine_build
-from cad.engine import document, mechanism
-from cad.engine.serve import Server
-from tests.python.support.http_listener import listener
-from tests.python.support import opengl
+from cad._engine import build as engine_build
+from cad._engine import document, mechanism
+from tests.python.support.canonical import differences
 
 HINGE = """
 import build123d as bd
 from cad.build123d import mechanism_state
-from cad.engine import step, xbf
+from cad._engine import step, model
 
 
-@xbf("XBF/hinge.xbf")
+@model("XBF/hinge.xbf")
 @step(out="hinge.step")
 def hinge():
     base = bd.Box(100, 60, 20)
@@ -54,15 +51,15 @@ def hinge():
     mechanism_state(root, "flat", {flat})
     return root
 """
-CONNECT = 'base.joints["elbow"].connect_to(arm.joints["mount"], angle=30)'
+CONNECT = 'base.joints["elbow"].attach(arm.joints["mount"], angle=30)'
 
 CHAIN = """
 import build123d as bd
 from cad.build123d import mechanism_state
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/lift.xbf")
+@model("XBF/lift.xbf")
 def lift():
     base = bd.Box(80, 80, 10)
     base.label = "base"
@@ -74,13 +71,13 @@ def lift():
     arm.label = "arm"
     bd.LinearJoint("lift", base, axis=bd.Axis((0, 0, 5), (0, 0, 1)), linear_range=(10, 90))
     bd.RigidJoint("bore", carriage, bd.Location())
-    base.joints["lift"].connect_to(carriage.joints["bore"], position=40)
+    base.joints["lift"].attach(carriage.joints["bore"], position=40)
     bd.RigidJoint("side", carriage, bd.Location((15, 0, 0)))
     bd.RigidJoint("back", clamp, bd.Location())
-    carriage.joints["side"].connect_to(clamp.joints["back"])
+    carriage.joints["side"].attach(clamp.joints["back"])
     bd.RevoluteJoint("wrist", clamp, axis=bd.Axis((10, 0, 0), (1, 0, 0)), angular_range=(-90, 90))
     bd.RigidJoint("hub", arm, bd.Location())
-    clamp.joints["wrist"].connect_to(arm.joints["hub"], angle=0)
+    clamp.joints["wrist"].attach(arm.joints["hub"], angle=0)
     root = bd.Compound(children=[base, carriage, clamp, arm], label="lift")
     mechanism_state(root, "top", lift=90, wrist=45)
     return root
@@ -91,10 +88,10 @@ def lift():
 CAR = """
 import build123d as bd
 from cad.build123d import mechanism_state
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/car.xbf")
+@model("XBF/car.xbf")
 def car():
     body = bd.Box(400, 200, 50)
     body.label = "body"
@@ -103,7 +100,7 @@ def car():
     kingpin = bd.Axis((150, 120, 0), (0, 0, 1))
     bd.RevoluteJoint("steer", body, axis=kingpin, angular_range=(-30, 30))
     bd.RigidJoint("steer", wheel, bd.Plane(origin=kingpin.position, z_dir=kingpin.direction).location)
-    body.joints["steer"].connect_to(wheel.joints["steer"], angle=0)
+    body.joints["steer"].attach(wheel.joints["steer"], angle=0)
     return mechanism_state(bd.Compound(children=[body, wheel], label="car"), "turned_left", steer={turned})
 """
 
@@ -111,10 +108,10 @@ def car():
 # A base built 300 mm out and a rotor on its joint's axis, given in world coordinates ({axis}).
 ROTOR = """
 import build123d as bd
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/rotor.xbf")
+@model("XBF/rotor.xbf")
 def rotor():
     base = bd.Pos(300, 0, 0) * bd.Box(40, 40, 10)
     base.label = "base"
@@ -122,7 +119,7 @@ def rotor():
     disc.label = "disc"
     bd.RevoluteJoint("spin", base, axis={axis})
     bd.RigidJoint("hub", disc, bd.Location(disc.location.position))
-    base.joints["spin"].connect_to(disc.joints["hub"], angle=0)
+    base.joints["spin"].attach(disc.joints["hub"], angle=0)
     return bd.Compound(children=[base, disc], label="rotor")
 """
 
@@ -131,10 +128,10 @@ def rotor():
 # crosses the tube's far end, 162 mm from the servo; in the forearm's own, it lands by the origin.
 WRIST = """
 import build123d as bd
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/forearm.xbf")
+@model("XBF/forearm.xbf")
 def forearm():
     at = bd.Pos(500, 0, 300)
     tube = at * bd.Box(200, 30, 30, align=(bd.Align.MIN, bd.Align.CENTER, bd.Align.CENTER))
@@ -147,12 +144,12 @@ def forearm():
     wrist = {axis}
     bd.RevoluteJoint("wrist", servo, axis=wrist, angular_range=(-90, 90))
     bd.RigidJoint("wrist", hand, bd.Plane(origin=wrist.position, z_dir=wrist.direction).location)
-    servo.joints["wrist"].connect_to(hand.joints["wrist"], angle=0)
+    servo.joints["wrist"].attach(hand.joints["wrist"], angle=0)
     return bd.Compound(children=[tube, servo, hand], label="forearm")
 """
 MOUNT = """bd.RigidJoint("mount", tube, at * bd.Location((20, 0, 15)))
     bd.RigidJoint("mount", servo, at * bd.Location((20, 0, 15)))
-    tube.joints["mount"].connect_to(servo.joints["mount"])"""
+    tube.joints["mount"].attach(servo.joints["mount"])"""
 
 
 def _arm_tip(q: float) -> np.ndarray:
@@ -163,16 +160,17 @@ def _arm_tip(q: float) -> np.ndarray:
     return np.array([40 + 120 * s + 10 * c, 10, 20 + 120 * c - 10 * s])
 
 
-def _vertices(loaded: document.Loaded, name: str, matrices: list | None = None) -> np.ndarray:
-    """Every vertex of the instance named ``name``, where the document places it (or where
-    ``matrices``, the structure's instance matrices at a pose, do)."""
+def _vertices(loaded: document.Loaded, name: str | tuple[str, ...], matrices: list | None = None) -> np.ndarray:
+    """Every vertex of the instance named ``name`` (or whose path ends in the names ``name`` holds),
+    where the document places it (or where ``matrices``, the structure's instance matrices at a pose, do)."""
     from OCP.TopAbs import TopAbs_VERTEX
     from OCP.TopExp import TopExp
     from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
     from OCP.BRep import BRep_Tool
     from OCP.TopoDS import TopoDS
 
-    index, instance = next((at, i) for at, i in enumerate(loaded.instances) if i.path[-1] == name)
+    tail = (name,) if isinstance(name, str) else name
+    index, instance = next((at, i) for at, i in enumerate(loaded.instances) if tuple(i.path[-len(tail):]) == tail)
     shape = loaded.prototypes[instance.prototype].shape
     mapped = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
     TopExp.MapShapes_s(shape, TopAbs_VERTEX, mapped)
@@ -198,11 +196,11 @@ def _sampled(path: Path, pose: Any) -> list:
 # A posed file is a model of its own: the hinge at a state, never an export's option.
 POSED = """
 from cad.build123d import posed
-from cad.engine import step, xbf
+from cad._engine import step, model
 from hinge import hinge
 
 
-@xbf("XBF/{name}.xbf")
+@model("XBF/{name}.xbf")
 @step(out="{name}.step")
 def {name}():
     return posed(hinge().shape, {state})
@@ -252,17 +250,18 @@ class HingeTest(_Folder):
                          "REVOLUTE_PAIR_WITH_RANGE")
         self.assertEqual(mechanism._real(mechanism._named(top.FindChild(2, False).FindChild(1, False)),
                                          "upper_limit_actual_rotation"), 120.0)
-        # The structure carries it, the same from the file as from the build's tree.
+        # The structure carries it, the same from the file as from the build's tree but for the placements the file
+        # holds in their canonical form.
         structure = loaded.structure()
         made = document.tree_structure(document.saved(path), path)
-        self.assertEqual(structure["kinematics"], made["kinematics"])
+        self.assertEqual(differences(structure["kinematics"], made["kinematics"]), [])
         block = structure["kinematics"]
         self.assertEqual([link["instances"] for link in block["links"]], [[0], [1]])
         self.assertEqual(block["pairs"][0]["type"], "revolute")
         self.assertEqual(block["asBuilt"], {"elbow": 30.0})
         self.assertEqual(block["configurations"], {"flat": {"elbow": 0.0}, "raised": {"elbow": 90.0}})
         self.assertIsNone(block["loop"])
-        # As built, the arm stands where connect_to put it.
+        # As built, the arm stands where attach put it.
         self.assertTrue(_has_point(_vertices(loaded, "arm"), _arm_tip(30)))
 
     def test_an_edit_of_a_joint_rewrites_the_xbf(self) -> None:
@@ -315,14 +314,9 @@ class HingeTest(_Folder):
         self.assertFalse((self.folder / "XBF/hinge.xbf").exists())
 
     def test_a_snapshot_draws_a_pose_and_refuses_a_bad_one_before_it_renders(self) -> None:
-        from cad.engine.render import context
-        from cad.engine.snapshot import SnapshotRefused, snapshot
+        from cad._engine.snapshot import SnapshotRefused, snapshot
 
         self.hinge()
-        previous = os.environ.get("CAD_ENGINE_MESH")
-        os.environ["CAD_ENGINE_MESH"] = "inline"  # one part at a time on this thread: no pool
-        self.addCleanup(lambda: os.environ.pop("CAD_ENGINE_MESH") if previous is None
-                        else os.environ.__setitem__("CAD_ENGINE_MESH", previous))
         path = self.folder / "XBF/hinge.xbf"
         out = self.folder / "stale.png"
         for pose, words in (({"elbw": 1}, "names no joint 'elbw'"), ({"elbow": 150}, "'elbow' at 150 deg is outside"),
@@ -331,68 +325,30 @@ class HingeTest(_Folder):
             with self.assertRaisesRegex(SnapshotRefused, words):
                 snapshot(path, out, pose=pose, size=(160, 120), daemon=False)
             self.assertEqual(out.read_bytes(), b"before", "a refused snapshot keeps the picture at OUT")
-        opengl.require(context.available(), "the pose is refused; drawing it needs an OpenGL context")
         rest = snapshot(path, self.folder / "rest.png", camera="front", size=(160, 120), daemon=False)
         raised = snapshot(path, self.folder / "raised.png", camera="front", size=(160, 120), daemon=False, pose="raised")
         self.assertIsNone(rest["pose"])
         self.assertEqual(raised["pose"], {"values": {"elbow": 90.0}, "configuration": "raised"})
         self.assertNotEqual((self.folder / "rest.png").read_bytes(), (self.folder / "raised.png").read_bytes())
 
-    def test_a_document_is_served_at_a_pose_and_a_bad_pose_is_refused(self) -> None:
+    def test_a_document_is_posed_by_its_mechanism_and_a_bad_pose_is_refused(self) -> None:
+        # What a snapshot at a pose draws (``mechanism.posed_structure``, of the structure the document's reader
+        # reads): the instances where the mechanism places them, and a pose that names a joint wrong refused.
+        from cad._engine.mechanism import KinematicsError, posed_structure
+        from cad._engine.render.kept import Kept
+        from cad._engine.serve import MeshCache
+
         self.hinge()
-        server = Server(mesh_mode="inline", http_factory=listener)
-        server.start()
-        self.addCleanup(server.stop)
-        ident = server.add(self.folder / "XBF/hinge.xbf")
-
-        def call(path: str, body: dict | None = None) -> dict:
-            data = None if body is None else json.dumps(body).encode()
-            request = urllib.request.Request(server.url + path, data=data, method="GET" if data is None else "POST")
-            with urllib.request.urlopen(request, timeout=60) as answer:
-                return json.loads(answer.read())
-
-        plain = call(f"/api/doc/{ident}")
+        plain = json.loads(json.dumps(Kept(self.folder / "XBF/hinge.xbf", meshes=MeshCache()).inspected()))
         self.assertEqual(plain["kinematics"]["asBuilt"], {"elbow": 30.0})
-        answer = call(f"/api/doc/{ident}/pose", {"pose": {"elbow": 90}})
-        self.assertEqual((answer["values"], answer["configuration"]), ({"elbow": 90.0}, None))
-        posed = call(f"/api/doc/{answer['id']}")
+        posed = posed_structure(plain, {"elbow": 90})
         self.assertEqual(posed["instances"][0]["matrix"], plain["instances"][0]["matrix"])
         arm = np.array(posed["instances"][1]["matrix"]).reshape(4, 4).T
         np.testing.assert_allclose((arm @ np.array([120.0, 10.0, 10.0, 1.0]))[:3], _arm_tip(90), atol=1e-9)
         self.assertEqual(posed["kinematics"]["pose"], {"values": {"elbow": 90.0}, "configuration": None})
-        with self.assertRaises(urllib.error.HTTPError) as refused:
-            call(f"/api/doc/{ident}/pose", {"pose": {"elbw": 1}})
-        self.assertEqual(refused.exception.code, 400)
-        self.assertIn("'elbw'", json.loads(refused.exception.read())["error"])
-
-    def test_a_pose_body_is_bounded_and_the_engine_keeps_only_its_latest_poses(self) -> None:
-        from unittest import mock
-
-        from cad.engine import serve
-
-        self.hinge()
-        server = Server(mesh_mode="inline", http_factory=listener)
-        server.start()
-        self.addCleanup(server.stop)
-        ident = server.add(self.folder / "XBF/hinge.xbf")
-
-        def call(path: str, body: bytes | None = None) -> dict:
-            request = urllib.request.Request(server.url + path, data=body, method="GET" if body is None else "POST")
-            with urllib.request.urlopen(request, timeout=60) as answer:
-                return json.loads(answer.read())
-
-        with self.assertRaises(urllib.error.HTTPError) as refused:
-            call(f"/api/doc/{ident}/pose", b'{"pose": {"elbow": 90}, "pad": "' + b"x" * serve.POSE_BODY_LIMIT + b'"}')
-        self.assertEqual(refused.exception.code, 400)
-        self.assertIn("at most", json.loads(refused.exception.read())["error"])
-        with mock.patch.object(serve, "POSES_HELD", 2):
-            made = [call(f"/api/doc/{ident}/pose", json.dumps({"pose": {"elbow": angle}}).encode())["id"]
-                    for angle in (40, 60, 90)]
-            self.assertEqual(list(server.poses), made[1:])
-            self.assertEqual(call(f"/api/doc/{made[2]}")["kinematics"]["pose"]["values"], {"elbow": 90.0})
-            with self.assertRaises(urllib.error.HTTPError) as gone:
-                call(f"/api/doc/{made[0]}")
-            self.assertEqual(gone.exception.code, 404)
+        with self.assertRaises(KinematicsError) as refused:
+            posed_structure(plain, {"elbw": 1})
+        self.assertIn("'elbw'", str(refused.exception))
 
 
 class RangeTest(_Folder):
@@ -403,7 +359,7 @@ class RangeTest(_Folder):
         before = xbf.read_bytes()
         report = self.build("car", CAR.format(turned=32), ok=False)
         self.assertEqual(report["error"].splitlines()[-1],
-                         "cad.engine.mechanism.KinematicsError: mechanism state 'turned_left' of car puts joint "
+                         "cad._engine.mechanism.KinematicsError: mechanism state 'turned_left' of car puts joint "
                          "'steer' at 32 deg, outside its range -30 to 30")
         self.assertEqual(xbf.read_bytes(), before, "the refused build leaves the file the build before wrote")
         # Past a bound by less than the six digits a value shows: every digit.
@@ -413,7 +369,7 @@ class RangeTest(_Folder):
         self.assertEqual(document.Loaded(xbf).mechanism.configurations, {"turned_left": {"steer": (-30.0,)}})
 
     def test_a_pose_outside_its_joint_s_range_keeps_its_refusal(self) -> None:
-        from cad.engine.snapshot import SnapshotRefused, snapshot
+        from cad._engine.snapshot import SnapshotRefused, snapshot
 
         self.build("car", CAR.format(turned=30))
         path = self.folder / "XBF/car.xbf"
@@ -421,16 +377,34 @@ class RangeTest(_Folder):
         with self.assertRaises(mechanism.KinematicsError) as refused:
             mechanism.resolve(document.Loaded(path).structure()["kinematics"], {"steer": 32})
         self.assertEqual(str(refused.exception), refusal)
-        previous = os.environ.get("CAD_ENGINE_MESH")
-        os.environ["CAD_ENGINE_MESH"] = "inline"  # one part at a time on this thread: no pool
-        self.addCleanup(lambda: os.environ.pop("CAD_ENGINE_MESH") if previous is None
-                        else os.environ.__setitem__("CAD_ENGINE_MESH", previous))
         out = self.folder / "stale.png"
         out.write_bytes(b"before")
         with self.assertRaises(SnapshotRefused) as refused:
             snapshot(path, out, pose={"steer": 32}, size=(160, 120), daemon=False)
         self.assertEqual(str(refused.exception), f"--pose: {refusal}")
         self.assertEqual(out.read_bytes(), b"before", "a refused snapshot keeps the picture at OUT")
+
+
+# Two parts each with a joint, placed, the hub's joint connected to the arm's or not ({attach}); at hub
+# (12, 2, 4) its joint stands where the arm's does, so the connection moves nothing.
+KIT = """
+import build123d as bd
+from cad._engine import model
+
+
+@model("XBF/kit.xbf")
+def kit():
+    a = bd.Solid.make_box(4, 4, 4)
+    b = bd.Solid.make_cylinder(1, 6)
+    bd.RigidJoint("ja", a, bd.Location((2, 2, 4)))
+    bd.RevoluteJoint("jb", b, bd.Axis.Z)
+    arm = a.moved(bd.Location((10, 0, 0)))
+    hub = b.moved(bd.Location({hub}))
+    arm.label, hub.label = "arm", "hub"
+    {attach}
+    return bd.Compound(children=[hub, arm], label="kit")
+"""
+KIT_ATTACH = 'hub.joints["jb"].attach(arm.joints["ja"], angle=0)'
 
 
 class JointMemoTest(_Folder):
@@ -450,9 +424,9 @@ class JointMemoTest(_Folder):
         # A joint unconnected keys too.
         lone = """
             import build123d as bd
-            from cad.engine import xbf
+            from cad._engine import model
 
-            @xbf("XBF/lone.xbf")
+            @model("XBF/lone.xbf")
             def lone():
                 a = bd.Box(10, 10, 10)
                 bd.RigidJoint("top", a, bd.Location((0, 0, 5)))
@@ -473,22 +447,34 @@ class JointMemoTest(_Folder):
         self.build("hinge", source.replace("(-10, 120)", "(-20, 100)"))
         self.assertEqual(document.Loaded(self.folder / "XBF/hinge.xbf").mechanism.pairs[0].limits, ((-20.0, 100.0),))
 
+    def test_a_connection_an_edit_removes_is_gone_from_the_next_build(self) -> None:
+        # The placed parts are hits of the first build's operations: what its attach left on their joints
+        # is no part of them, so the next build is the one a fresh process makes, without the pair.
+        for hub in ("(12, 2, 4)", "(0, 10, 0)"):  # where the connection moves nothing, and where it moves the arm
+            with self.subTest(hub=hub):
+                self.build("kit", KIT.format(hub=hub, attach=KIT_ATTACH))
+                self.assertEqual([pair.label for pair in document.Loaded(self.folder / "XBF/kit.xbf").mechanism.pairs],
+                                 ["jb"])
+                report = self.build("kit", KIT.format(hub=hub, attach="pass"))
+                self.assertGreater(report["memo"]["hits"], 0, report["memo"])
+                self.assertIsNone(document.Loaded(self.folder / "XBF/kit.xbf").mechanism)
+
     def test_each_placement_of_a_child_holds_its_own_joints(self) -> None:
         self.build("pegs", """
             import build123d as bd
-            from cad.engine import xbf
+            from cad._engine import model
 
             SEEN = {}
 
 
-            @xbf("XBF/peg.xbf")
+            @model("XBF/peg.xbf")
             def peg():
                 peg = bd.Box(2, 2, 6)
                 bd.RigidJoint("base", peg, bd.Location((0, 0, -3)))
                 return peg
 
 
-            @xbf("XBF/pegs.xbf")
+            @model("XBF/pegs.xbf")
             def pegs():
                 first, second, third = peg().shape, bd.Pos(10, 0, 0) * peg().shape, peg().shape
                 bd.RigidJoint("front", first, bd.Location())
@@ -507,15 +493,15 @@ class JointMemoTest(_Folder):
 
 NESTED = """
 import build123d as bd
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/nested.xbf")
+@model("XBF/nested.xbf")
 def nested():
     base = bd.Box(100, 60, 20)
     base.label = "base"
     # The arm sits inside a group the assembly places by a location of its own, at elbow 30: no
-    # connect_to (which composes locations in each part's own compound) places it.
+    # attach (which composes locations in each part's own compound) places it.
     group_at = bd.Location((10, 5, 0), (0, 0, 20))
     joint = bd.Axis((40, 0, 20), (0, 1, 0)).location
     arm = (group_at.inverse() * joint * bd.Rotation(0, 0, 30)) * bd.Box(
@@ -537,10 +523,10 @@ SPARE = """spare = bd.Pos(0, 0, -40) * bd.Box(5, 5, 5)
 
 MOUNTED = """
 import build123d as bd
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/mounted.xbf")
+@model("XBF/mounted.xbf")
 def mounted():
     base = bd.Box(60, 60, 4)
     base.label = "base"
@@ -571,8 +557,8 @@ class NestedTest(_Folder):
         self.assertEqual((pair.label, pair.kind, pair.links), ("elbow", "revolute", (0, 1)))
         self.assertAlmostEqual(found.as_built["elbow"][0], 30.0, places=9)
         self.assertTrue(_has_point(_vertices(loaded, "arm"), _arm_tip(30)))
-        self.assertEqual(loaded.structure()["kinematics"],
-                         document.tree_structure(document.saved(path), path)["kinematics"])
+        self.assertEqual(differences(loaded.structure()["kinematics"],
+                                     document.tree_structure(document.saved(path), path)["kinematics"]), [])
         for pose, q in (({"elbow": 90}, 90.0), ({"elbow": -10}, -10.0)):
             self.assertTrue(_has_point(_vertices(loaded, "arm", _sampled(path, pose)), _arm_tip(q)), pose)
 
@@ -588,11 +574,11 @@ class NestedTest(_Folder):
         # ``posed`` moves the sub-assembly and the plate inside it once, as the sampler does.
         self.build("mounted_up", """
 from cad.build123d import posed
-from cad.engine import xbf
+from cad._engine import model
 from mounted import mounted
 
 
-@xbf("XBF/mounted_up.xbf")
+@model("XBF/mounted_up.xbf")
 def mounted_up():
     return posed(mounted().shape, {"mount": 90})
 """)
@@ -612,7 +598,7 @@ def mounted_up():
         kinematics = document.Loaded(self.folder / "XBF/nested.xbf").structure()["kinematics"]
         self.assertEqual((kinematics["pairs"], kinematics["warnings"]), ([], []))
 
-    def test_connect_to_wins_over_a_label(self) -> None:
+    def test_attach_wins_over_a_label(self) -> None:
         # The hinge connects `elbow` to the arm's `mount`; a spare's rigid `elbow` pairs with nothing.
         self.hinge(connect=CONNECT + "; " + SPARE.replace("\n    ", "; ").replace("more.append(spare)", "pass"),
                    after='root = bd.Compound(children=[base, arm, spare], label="hinge")')
@@ -623,12 +609,12 @@ def mounted_up():
 
 PIVOT = """
 import build123d as bd
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/bike.xbf")
+@model("XBF/bike.xbf")
 def bike():
-    # Two parts placed where they stand, a revolute pair between them by label: no connect_to.
+    # Two parts placed where they stand, a revolute pair between them by label: no attach.
     frame = bd.Box(200, 40, 20)
     frame.label = "frame"
     engine = bd.Pos(60, 0, -40) * bd.Box(60, 30, 30)
@@ -653,10 +639,10 @@ SHOCK = """shock = bd.Pos(100, 0, -10) * bd.Box(10, 10, 30)
 
 TURNED = """
 import build123d as bd
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/bike.xbf")
+@model("XBF/bike.xbf")
 def bike():
     # The pivot's part is turned: build123d makes the revolute's frame of the axis in that part's
     # frame, so its X is not the X a plane of the world datum has.
@@ -675,10 +661,10 @@ def bike():
 # RigidJoint on a Plane of the axis takes its X from the world's Z, the hinge's frame from the link's own.
 ZERO = """
 import build123d as bd
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/elbow.xbf")
+@model("XBF/elbow.xbf")
 def elbow():
     turn = bd.Rot(30, 40, 50)
     upper = turn * bd.Box(100, 20, 20)
@@ -688,7 +674,7 @@ def elbow():
     axis = bd.Axis((50, 0, 0), (0, 1, 0)).located(turn)
     hinge = bd.RevoluteJoint("elbow", upper, axis=axis, angular_range=(-90, 90))
     bd.RigidJoint("elbow", lower, {at})
-    hinge.connect_to(lower.joints["elbow"], angle=0)
+    hinge.attach(lower.joints["elbow"], angle=0)
     return bd.Compound(children=[upper, lower], label="elbow")
 """
 
@@ -697,10 +683,10 @@ def elbow():
 # an arm connected twice: each a placement build123d's joints make, which the zero check leaves alone.
 PLACED = """
 import build123d as bd
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/placed.xbf")
+@model("XBF/placed.xbf")
 def placed():
     base = bd.Box(10, 40, 40)
     base.label = "base"
@@ -708,18 +694,122 @@ def placed():
     wheel.label = "wheel"
     bd.RevoluteJoint("axle", base, axis=bd.Axis.X)
     bd.RigidJoint("axle", wheel, bd.Location())
-    base.joints["axle"].connect_to(wheel.joints["axle"])
+    base.joints["axle"].attach(wheel.joints["axle"])
     arm = bd.Box(120, 20, 10, align=(bd.Align.MIN, bd.Align.CENTER, bd.Align.MIN))
     arm.label = "arm"
     bd.RevoluteJoint("elbow", base, axis=bd.Axis((0, 0, 20), (0, 0, 1)), angular_range=(-10, 120))
     bd.RigidJoint("elbow", arm, bd.Location((0, 0, 20)))
-    base.joints["elbow"].connect_to(arm.joints["elbow"], angle=30)
-    base.joints["elbow"].connect_to(arm.joints["elbow"], angle=60)
+    base.joints["elbow"].attach(arm.joints["elbow"], angle=30)
+    base.joints["elbow"].attach(arm.joints["elbow"], angle=60)
     return bd.Compound(children=[base, wheel, arm], label="placed")
 """
 
 
+# A side of a pair (a base and an arm joined by {joint}) and the other side made of it ({left}), across the
+# plane x = -20.
+MIRRORED = """
+import build123d as bd
+from cad._engine import model
+
+MIRROR = bd.Plane.YZ.offset(-20)
+
+
+@model("XBF/pair.xbf")
+def pair():
+    base = bd.Box(10, 10, 10)
+    base.label = "base"
+    arm = bd.Pos(5, 0, 15) * bd.Box(2, 2, 20)
+    arm.label = "arm"
+    axis = bd.Axis((5, 0, 5), (0, 1, 0))
+    {joint}
+    right = bd.Compound(children=[base, arm], label="right")
+    left = {left}
+    left.label = "left"
+    return bd.Compound(children=[right, left], label="pair")
+"""
+HINGED = ('hinge = bd.RevoluteJoint("elbow", base, axis=axis, angular_range=(0, 90)); '
+          'bd.RigidJoint("elbow", arm, hinge.location); hinge.attach(arm.joints["elbow"], angle={angle})')
+ON_ITS_AXIS = "bd.Plane(origin=axis.position, z_dir=axis.direction).location"
+MOVING = {
+    "revolute": HINGED.format(angle=0),
+    "linear": ('slide = bd.LinearJoint("elbow", base, axis=axis, linear_range=(0, 20)); '
+               f'bd.RigidJoint("elbow", arm, {ON_ITS_AXIS}); slide.attach(arm.joints["elbow"], position=0)'),
+    "cylindrical": ('both = bd.CylindricalJoint("elbow", base, axis=axis, linear_range=(0, 20), angular_range=(0, 90)); '
+                    'bd.RigidJoint("elbow", arm, bd.Plane(origin=axis.position, x_dir=both.angle_reference, '
+                    'z_dir=axis.direction).location); both.attach(arm.joints["elbow"], position=0, angle=0)'),
+    "ball": ('ball = bd.BallJoint("elbow", base, bd.Location((5, 0, 5)), angular_range=((0, 90),) * 3); '
+             'bd.RigidJoint("elbow", arm, ball.location); ball.attach(arm.joints["elbow"], angles=(0, 0, 0))'),
+}
+# The other side mirrored before its parts hold joints, and its joints built where it stands: its axis is
+# the mirror of the first side's, turned end for end, so the same angle is the mirror of the same motion.
+SIDES = """
+import build123d as bd
+from cad._engine import model
+
+MIRROR = bd.Plane.YZ.offset(-20)
+
+
+def side(name, mirrored):
+    base = bd.Box(10, 10, 10)
+    arm = bd.Pos(5, 0, 15) * bd.Box(2, 2, 20)
+    if mirrored:
+        base, arm = base.mirror(MIRROR), arm.mirror(MIRROR)
+    base.label, arm.label = "base", "arm"
+    axis = bd.Axis((-45, 0, 5), (0, -1, 0)) if mirrored else bd.Axis((5, 0, 5), (0, 1, 0))
+    hinge = bd.RevoluteJoint("elbow", base, axis=axis, angular_range=(0, 90))
+    bd.RigidJoint("elbow", arm, hinge.location)
+    hinge.attach(arm.joints["elbow"], angle=0)
+    return bd.Compound(children=[base, arm], label=name)
+
+
+@model("XBF/pair.xbf")
+def pair():
+    return bd.Compound(children=[side("right", False), side("left", True)], label="pair")
+"""
+
+
 class RefusalTest(_Folder):
+    def test_a_moving_joint_whose_part_was_mirrored_is_refused_at_any_value_and_of_every_kind(self) -> None:
+        refusal = ("joint 'pair/left/base:elbow' cannot be kept: pair/left/base, which holds it, was mirrored after "
+                   "the joint was made, and a mirror carries a joint to its mirrored place but not its motion")
+        cases = [(f"{kind}, the assembly mirrored", joint, "right.mirror(MIRROR)") for kind, joint in MOVING.items()]
+        cases += [("connected at 30", HINGED.format(angle=30), "right.mirror(MIRROR)"),
+                  ("each part mirrored", MOVING["revolute"],
+                   'bd.Compound(children=[base.mirror(MIRROR), arm.mirror(MIRROR)])'),
+                  ("mirrored three times", MOVING["revolute"],
+                   "right.mirror(MIRROR).mirror(bd.Plane.YZ).mirror(bd.Plane.YZ.offset(-20))")]
+        for case, joint, left in cases:
+            with self.subTest(case):
+                report = self.build("pair", MIRRORED.format(joint=joint, left=left), ok=False)
+                self.assertIn(refusal, report["error"])
+                self.assertIn("Mirror the parts before they hold joints, and build the mirrored side's joints where "
+                              "that side stands", report["error"])
+                self.assertFalse((self.folder / "XBF/pair.xbf").exists(), "a refused document is not written")
+
+    def test_two_mirrors_make_a_turn_and_a_mirrored_fixed_joint_is_kept(self) -> None:
+        # Two reflections, across parallel planes or a plane and a point, are a move: the joint stays as built.
+        for left in ("right.mirror(MIRROR).mirror(bd.Plane.YZ.offset(-40))", "right.mirror(MIRROR).scale(-1)"):
+            with self.subTest(left):
+                self.build("pair", MIRRORED.format(joint=MOVING["revolute"], left=left))
+                found = document.Loaded(self.folder / "XBF/pair.xbf").mechanism
+                self.assertEqual(found.as_built, {"pair/right/base:elbow": (0.0,), "pair/left/base:elbow": (0.0,)})
+        fixed = ('bd.RigidJoint("fix", base, bd.Location((5, 0, 5))); '
+                 'bd.RigidJoint("fix", arm, bd.Location((5, 0, 5))); base.joints["fix"].attach(arm.joints["fix"])')
+        report = self.build("pair", MIRRORED.format(joint=fixed, left="right.mirror(MIRROR)"))
+        self.assertNotIn("kinematics", report)
+
+    def test_a_side_mirrored_before_its_joints_are_made_moves_as_the_mirror_of_the_other(self) -> None:
+        self.build("pair", SIDES)
+        path = self.folder / "XBF/pair.xbf"
+        loaded = document.Loaded(path)
+        posed = _sampled(path, {"pair/right/base:elbow": 45, "pair/left/base:elbow": 45})
+        centres = {side: _vertices(loaded, ("pair", side, "arm"), posed).mean(axis=0) for side in ("right", "left")}
+        # The arm turned 45 deg about the elbow (5, 0, 5): its centre from (5, 0, 15) to (12.07, 0, 12.07), and
+        # on the other side to that point's mirror across x = -20.
+        np.testing.assert_allclose(centres["right"], [5 + 10 * math.sin(math.pi / 4), 0, 5 + 10 * math.cos(math.pi / 4)],
+                                   atol=1e-9)
+        np.testing.assert_allclose(centres["left"], centres["right"] * [-1, 1, 1] + [-40, 0, 0], atol=1e-9)
+
     def test_a_child_turned_at_its_joint_s_zero_is_refused_and_one_at_the_joint_s_own_frame_stays(self) -> None:
         import build123d as bd
 
@@ -761,18 +851,18 @@ class RefusalTest(_Folder):
         self.assertFalse((self.folder / "XBF/bike.xbf").exists(), "a refused document is not written")
 
     def test_a_joint_axis_far_from_the_part_holding_it_is_warned_as_a_local_axis(self) -> None:
-        # The base's own frame's Z, as if Axis were local: connect_to moves the disc to the origin.
+        # The base's own frame's Z, as if Axis were local: attach moves the disc to the origin.
         report = self.build("rotor", ROTOR.format(axis="bd.Axis((0, 0, 5), (0, 0, 1))"))
         self.assertEqual(report["kinematics"]["warnings"], [
             "joint 'spin''s axis passes 300 mm from rotor/base, which holds it, farther than the part's own size: an "
-            "Axis is in world coordinates, so a local one lands near the origin and connect_to moves the other part "
+            "Axis is in world coordinates, so a local one lands near the origin and attach moves the other part "
             "there; give the world axis, axis.located(part.location)"])
         report = self.build("rotor", ROTOR.format(axis="bd.Axis((0, 0, 5), (0, 0, 1)).located(base.location)"))
         self.assertNotIn("kinematics", report)
 
     def test_a_joint_axis_on_the_body_its_part_is_fixed_to_is_no_local_axis(self) -> None:
         world, local = "bd.Axis((680, 0, 300), (0, 1, 0))", "bd.Axis((180, 0, 0), (0, 1, 0))"
-        warning = ("Axis is in world coordinates, so a local one lands near the origin and connect_to moves the other "
+        warning = ("Axis is in world coordinates, so a local one lands near the origin and attach moves the other "
                    "part there; give the world axis, axis.located(part.location)")
         # The servo alone: the axis passes far from it.
         report = self.build("forearm", WRIST.format(mount="pass", axis=world))
@@ -850,10 +940,10 @@ import math
 
 import build123d as bd
 from cad.build123d import configuration_sequence, gear_pair, mechanism_state, rack_and_pinion_pair, screw_pair
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/bench.xbf")
+@model("XBF/bench.xbf")
 def bench():
     plate = bd.Box(300, 200, 10, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MAX))
     plate.label = "plate"
@@ -861,7 +951,7 @@ def bench():
 
     def mount(joint, part, at, axis, **connect):
         bd.RigidJoint(joint.label, part, bd.Plane(origin=at, z_dir=axis).location)
-        joint.connect_to(part.joints[joint.label], **connect)
+        joint.attach(part.joints[joint.label], **connect)
         parts.append(part)
 
     for name, at, limits in (("pinion", (0, 0, 0), (-360, 360)), ("wheel", (60, 0, 0), (-720, 720)),
@@ -996,8 +1086,12 @@ class ReaderTest(unittest.TestCase):
             {"a": (10.0,), "b": (0.0,)}, {"up": {"a": (45.0,), "b": (30.0,)}},
             motions={"wave": mechanism.Motion("wave", [(0.0, "up", {}), (1.0, None, {"a": (5.0,), "b": (6.0,)})], "linear")},
             couplings={"pair": mechanism.Coupling("pair", {"a": (1.0,), "b": (-2.0,)})})
-        doc = document._new_document()
-        mechanism.write(doc, written, lambda path: [])
+        # Written into a document by libcad, as a build's is (``document.saved_bytes``), and read back by the kernel.
+        import build123d as bd
+
+        tree = document.collect(bd.Box(1, 1, 1), "arm")
+        tree.mechanism = written
+        doc = document.read_bytes(document.saved_bytes(tree, "arm"))
         iterate = List_TDF_Label.__iter__
 
         def refused(_self: Any) -> Any:

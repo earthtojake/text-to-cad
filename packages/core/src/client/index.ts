@@ -1,11 +1,16 @@
-export { createCadClient, cadApiUrl, isMissingFileError, libraryRow } from "./client.js";
-export { createHttpPromptFiles } from "./promptFiles.js";
+export { createCadClient, isMissingFileError } from "./client.js";
+export { createEngineDocuments, DOCUMENT_MISSING, DOCUMENT_MOVED, DOCUMENTS, READ_TIMEOUT_MS } from "./engineDocuments.js";
+export { createDerivedClient, createEngineDerived, DERIVED, readDerivedAnswer } from "../lib/derivedClient.js";
+export { createEventFeed } from "./eventFeed.js";
+export { createEventSocket, eventSocketUrl, KEEPALIVE_MS, SOCKET_RETRY_MS } from "./eventSocket.js";
+export { createFileCache, FILE_CACHE_BYTES } from "./fileCache.js";
+export { createWorkspace } from "./workspace.js";
 export { encodeBase64 } from "./base64.js";
-export { crashOf, createCrashReporter, scriptFileOf } from "./crash.js";
-export * from "./origin.js";
+export { crashOf, createCrashReporter, listenForCrashes, scriptFileOf } from "./crash.js";
+export * from "../lib/origin.js";
 export type * from "./types.js";
-export { requestViewerJson, ViewerRequestError, serverErrorMessage, isEngineGone, isEngineRefused } from "./request.js";
+export { requestViewerJson, ViewerRequestError, serverErrorMessage, isEngineUnreachable, isEngineRefused, fetchViewer } from "./request.js";
 
-export { createHttpCadResourceProvider, cadResourceCacheKey } from './resources.js';
+export { provideXbfLookEnvironment } from '../lib/xbf/xbfLook.js';
 
 export * from './exports.js';

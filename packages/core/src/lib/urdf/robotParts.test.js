@@ -53,7 +53,7 @@ test("named mesh objects become one pickable part each", () => {
   assert.equal(split.parts[1].visualId, "arm:v1");
 });
 
-// Every GLB cadgen writes arrives this way: the writer stamps each node's authored name
+// Every GLB cad writes arrives this way: the writer stamps each node's authored name
 // as its cadOccurrenceId extra, and the reader takes that extra for BOTH the part's id and
 // its name. Reading "name equals id" as unnamed cost a cadgen-built robot every component.
 test("objects named by their own occurrence id are still named", () => {

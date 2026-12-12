@@ -6,9 +6,12 @@ from __future__ import annotations
 
 import math
 import os
+import sys
 import uuid as _uuid
+from pathlib import Path
 
-from cad.engine.formats.kicad.sexpr import Sym, dumps, find, find_all, parse
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))  # the samples' shared code (models/electronics/shared)
+from shared.sexpr import Sym, dumps, find, find_all, parse  # noqa: E402
 
 PROJECT = "pinball"
 NS = _uuid.UUID("3f0c9a4e-2b7f-4c1a-9e55-5c1c0de0ba11")

@@ -10,7 +10,8 @@ it waits for; the server is stopped and its private folder removed either way, a
 KiCad homes are that folder, never the person's. A schematic's project symbol libraries are loaded before
 the block runs, and a placement from a library the project does not list is refused in one line naming it
 and the row that adds it. A board and a schematic of one project edited in one block share one server.
-The real edits, on a KiCad nightly, are ``tests/python/packages/kicad/test_edit.py``.
+The real edits, on a KiCad nightly, are ``tests/python/packages/kicad/test_edit.py``. The router an edit carried
+until 0.12 (``cad.kicad.route``) is gone, and says so in one line naming what makes a board's copper instead.
 """
 
 from __future__ import annotations
@@ -107,6 +108,13 @@ def _kicode(state: _KiCad) -> dict[str, types.ModuleType]:
 
     class Board(Document):
         kind = "pcb"
+
+        # An empty board's copper, as KiPy lists it: the check at the save of the nets KiCad moved (``_drift``)
+        # lists each kind as the block begins and again at its end.
+        def get_tracks(self):
+            return []
+
+        get_vias = get_zones = get_shapes = get_pads = get_tracks
 
     class Schematic(Document):
         kind = "schematic"
@@ -245,7 +253,7 @@ class TheTransaction(EditTest):
         self.assertEqual("--socket", server.command[-2], "the server starts on no file")
         self.assertIn(("create", str(board), "pcb"), self.kicad.calls)
         self.assertEqual((["pcb"], [True]), (self.kicad.saved, folders), "its folder made for KiCad to make it in")
-        self.assertIn(f"made {board}, a new board, and its project fresh.kicad_pro", said)
+        self.assertIn(f"made {board}, a new board, and its project {board.with_suffix('.kicad_pro')}", said)
 
     def test_a_raise_on_a_file_not_there_yet_leaves_no_folder_it_made(self) -> None:
         def broken(opened):
@@ -265,12 +273,15 @@ class TheTransaction(EditTest):
             self.assertTrue(Path(server.env[variable]).is_relative_to(private), variable)
 
     def test_a_file_of_the_other_type_is_refused_by_name_before_anything_starts(self) -> None:
-        with self.assertRaisesRegex(ValueError, r"design.kicad_sch is a kicad_sch, not a kicad_pcb: use cad.kicad_sch.edit"):
+        with self.assertRaises(ValueError) as caught:
             with kicad_pcb.edit(self.schematic):
                 pass
-        with self.assertRaisesRegex(ValueError, "board.step is no KiCad file, not a kicad_sch"):
+        self.assertEqual(str(caught.exception),
+                         f"{self.schematic} is a kicad_sch, not a kicad_pcb: use cad.kicad_sch.edit")
+        with self.assertRaises(ValueError) as caught:
             with kicad_sch.edit(self.folder / "board.step"):
                 pass
+        self.assertEqual(str(caught.exception), f"{self.folder / 'board.step'} is no KiCad file, not a kicad_sch")
         self.assertEqual([], _Server.started)
 
     def test_the_type_has_no_decorator_and_names_its_edit(self) -> None:
@@ -346,7 +357,7 @@ class TheServer(EditTest):
         self.kicad.dialing, self.kicad.loading = 0, 4
         with mock.patch.object(_session, "NOTICE_SECONDS", 0.0), mock.patch.object(_session, "_POLL", 0.0):
             said = self.edit(self.board)
-        self.assertEqual(1, said.count("KiCad is loading design.kicad_pcb"), said)
+        self.assertEqual(1, said.count(f"KiCad is loading {self.board}"), said)
 
     def test_no_kicode_is_refused_before_a_server_starts(self) -> None:
         with mock.patch.dict(sys.modules, {"kicode": None}), self.assertRaisesRegex(ImportError, "cad\\[kicad\\]"):
@@ -481,6 +492,26 @@ class TheLibraries(EditTest):
         self.assertIn("warning: symbol library broken did not load: the file is not there", said)
         with self.assertRaisesRegex(LookupError, "symbol library 'broken' did not load: the file is not there"):
             self.edit(self.schematic, lambda schematic: schematic.place_symbol_from_library("broken:X", (0, 0)))
+
+
+
+class TheRouterIsGone(unittest.TestCase):
+    def test_route_and_routed_say_in_one_line_that_kipy_makes_the_copper(self) -> None:
+        import cad.kicad
+
+        for name in ("route", "Routed"):
+            with self.subTest(name), self.assertRaises(ImportError) as caught:
+                exec(f"from cad.kicad import {name}", {})
+            said = str(caught.exception)
+            self.assertNotIn("\n", said)
+            self.assertIn(f"cad.kicad.{name}", said)
+            self.assertIn("removed in 0.12", said)
+            self.assertIn("board.create_items", said)
+            with self.subTest(f"cad.kicad.{name}"), self.assertRaises(ImportError):
+                getattr(cad.kicad, name)
+        self.assertEqual([], cad.kicad.__all__, "the namespace has no public name: its checks are the command's")
+        with self.assertRaises(AttributeError):
+            cad.kicad.no_such_name  # noqa: B018 - any other name is Python's own AttributeError
 
 
 if __name__ == "__main__":

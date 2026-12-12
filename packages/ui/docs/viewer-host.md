@@ -7,65 +7,64 @@ persistent storage or page navigation. DOM, canvas, workers and layout remain
 shared. Missing optional methods mean an operation is unsupported.
 
 A view shows a file by its absolute path, or a document the engine holds by its id alone (a
-model's: a lower-case UUID, `cad.engine.ids`). A file's metadata may carry `navigationPath`,
-the on-disk file to browse from and act on; null says the document has no file of its own (a
-model's), and then `sourceFile`, where given, is the file it is built from (a model's script, its
-envelope's `source.path`): its file menu's Copy path and file manager act on that; with neither, its file menu has only what needs no file (Browser, Export). `sourceMissing`
-says the source was moved or deleted (the envelope's `source.present` false): the menu keeps Copy path
-and draws what opens the source disabled with its reason, never an error. A model's navbar and Preview's bar name it by its `name`, with no glyph. Python scripts are never documents: no view opens one,
-and the home lists none.
+model's: a lower-case UUID, `cad._engine.ids`). A file's metadata may carry `navigationPath`,
+the on-disk file to act on; null says the document has no file of its own (a
+model's), and its file menu has only what needs no file (Browser, Export). A model's navbar and Preview's bar name it by its `name`, with no glyph.
+A document in a project (`FileViewerProps.project`: a folder a person opened as one, which a document is in by its
+file, a model by its `.xbf`) has the project's name before its own in the navbar, and `[` and `]` move through the
+files of the folder it is in; the search (⌘K) reaches the whole project on screen and every document of the library. Nothing browses the disk outside a project. Python scripts are never
+documents: no view opens one, and no project lists one.
 
 The host contains `files`, optional native `fileActions`, `clipboard`,
-`promptContext`, the optional `promptFiles`, `navigation` (the optional `openFile(path)`, `home()` and
-`homeHref`), the optional `links` (Settings' About and Community, and the navbar's Donate and Discord), the optional
+`promptContext`, the optional
+`promptSubject` (what a prompt names the document on screen by: [Prompt handoff](#prompt-handoff)), `navigation` (the optional `openFile(path)` and
+`home()`), the optional `links` (Settings' About and the navbar's Donate and Discord), the optional
 `feedback` (where a report goes: Send feedback and Report bug, [below](#host-chrome-slots)), the optional `community` (whether the person shows Donate and Discord: [below](#host-chrome-slots)), the optional `navigationGizmo` and `showGrid` (the person's navigation and grid: [below](#host-chrome-slots)), the optional `usage`
 (`used(feature)`: what the person used, for the host's telemetry to count, never what
 they made; absent, nothing is counted; and `controls(counts)`: which of the view's controls a
-person used, counted once by the shared UI for every host — see below), the optional `background` (the model view's
-Background, the person's for every view: the client's live `background`, `getSnapshot()`, `subscribe(listener)` and
-`update(mode)`; absent, a view keeps it in its own preferences) and `environment`. `environment` carries the resolved `colorScheme`,
+person used, counted once by the shared UI for every host — see below), the optional `background` (Settings'
+Background, the person's for every view, `{ value, onChange }`: [below](#host-chrome-slots); absent, System) and
+`environment`. `environment` carries the resolved `colorScheme`,
 the resolved `locale` (the language the view reads in: the person's choice, else what the
 context infers, as `@cad/ui/i18n`'s `useLanguage` resolves it; none, or one the viewer
 does not speak, reads English),
 the keyboard `platform` (`darwin` shows ⌘, anything else Ctrl), the app's own
 `reducedMotion`, honoured beside the system's `prefers-reduced-motion`, and
-`compact`: a view drawn as a picture (the home draws its thumbnails this way, out
-of sight), where a CAD renderer draws the model alone — no tools, view actions,
-axis balls, view cube or Quick Edit — and FileViewer draws no navbar. A view shown small in a
-conversation is not compact: it is the whole viewer under its navbar, and its host hands
-its own way to full size as a navbar action (the CAD app's Full size, `CadViewerProps.fullSize`).
+`compact`: a view drawn small with no chrome (a small inline view), where a CAD renderer draws the model alone — no tools, view actions,
+axis balls, view cube or Quick Edit — and FileViewer draws no navbar.
 
 `fileActions` is what the host can do with the document on screen, each a capability the file
 menu (the navbar's ⋯) offers only where it is given: `copy-path` and `reveal` act on its file on
-disk (a model's: its script, `sourceFile`), and `browser` opens the document's page in the person's
+disk (so `createCadFileActions` gives them, and `copy-link`, only where the service is a computer of the
+asker's: `workspace.computer`), and `browser` opens the document's page in the person's
 browser (its path or a model's id; the CAD app's, where a launch carried the web viewer's page).
 The ⋯ draws them as Copy path, Copy link and Open in › Browser and the file manager by its name; a home
 card's ⋯ offers Copy path, Copy link and Reveal (a model's card, Copy link alone). `copy-link` copies
-the document's page with its link, `<engine origin>/<document id>?token=<link>`; an entry may carry
-its document's `id` (a home card's does). `createCadFileActions({ link: { origin, client } })` makes it
-from a CAD client's `link()` (`GET /api/v1/local/link`) and `entryOf`: the web viewer hands its page's
-origin, the CAD app the engine's origin from its launch (never its tunnel's), its link asked
-through the tunnel. A host that cannot make a link offers no Copy link. A host that can open the document's files in this
+the document's page with its link, `<engine origin>/p/<document id>?token=<link>`; an entry may carry
+its document's `id` (a home card's does). `createCadFileActions({ workspace, clipboard, origin })` makes it from
+the workspace's `computer.link()` (`GET /api/local/link`), where the engine gives one (the member is not null) and the host
+names the origin: the web viewer hands its page's origin, the CAD app the engine's origin from its launch (never its
+tunnel's), its link asked through the tunnel. A host that cannot make a link offers no Copy link. A host that can open the document's files in this
 computer's apps adds `apps(entry, { signal })` — the files (`source`, a model's `export:<format>`s),
-whether each is on disk and the apps that take it (`OpenInFiles`, `GET /api/v1/local/open-in`'s
+whether each is on disk and the apps that take it (`OpenInFiles`, `GET /api/local/open-in`'s
 answer; asked as the menu opens, null or a failure and the menu is as without; an app with `refuses`,
 a KiCad older than the file's format, is drawn disabled with the reason, and a target's `default: false`
 leaves out Default app) — and
 `openApp(entry, target, app)`, which opens one in an app or in `"default"`, the OS's own: both or
-neither, the entry named as the document is (its path, a model's id). `createCadFileActions({ openIn: client })`
-makes both from a CAD client (`openInApps`, `openIn`, a file's id from `entryOf`); the web viewer
-hands its client, the CAD app its tunnel's. A host with neither shows Open in without apps.
+neither, the entry named by its document's id. `createCadFileActions` makes both from the workspace (`openIn.apps`,
+`openIn.open`, where the workspace has an `openIn`), and Reveal where the engine has a file manager to open (`computer.reveal`); both apps take them
+from the shared shell (`@cad/ui/shell`). A host with neither shows Open in without apps.
 CAD is a separate registration supplied with a
-`CadWorkspaceService`; the generic FileViewer does not import CAD. The HTTP CAD
+`CadService`; the generic FileViewer does not import CAD. The HTTP CAD
 adapter serves both apps; the engine owns runtime startup and recovery.
-See [workspace resources](../../core/docs/workspace-resources.md) for resource
-tickets and cache identity.
+See [workspace services](../../core/docs/workspace-services.md) for the service and
+[documents](../../core/docs/documents.md) for how a renderer reads a file through it.
 
 A host passes no tolerance to a renderer: an engine document's parts (an `.xbf`'s, a STEP's)
 are drawn at the meshes the engine made of them.
 
 Apps create services for the workspace lifetime. File tabs borrow them, while
-mounted renderers own scenes, document controllers and temporary resource leases.
+mounted renderers own scenes and their documents' loads.
 Unmounting one view releases its work without disposing another view's services
 or admitted cache writes. Hosts dispose a service when its workspace closes.
 
@@ -81,25 +80,28 @@ are for reading and maintaining the contracts.
 
 | Contract | Definition | Public entry point |
 | --- | --- | --- |
-| `ViewerHost`, `ClipboardPort`, `PromptFiles` (a Quick Edit's views and annotations, saved as JSON), `usage` | [Host types](../src/host/types.ts) | `@cad/ui/host` |
-| `FileSource` (`stat`), `FileActions`, `FileViewerState` | [File viewer types](../src/file-viewer/types.ts) | `@cad/ui/file-viewer` |
-| `PromptContextPort` (`deliver`, `send`), bundles, references, delivery receipts and `formatPromptMessage` (the one message a Quick Edit is) | [Prompt types](../../core/src/prompt/types.ts) | `@cad/core/prompt` |
-| `CadWorkspaceService` (the catalog of the files on screen, `folder`, `search`; `setModelParameters`, the Params tab's Save, and `previewModelParameters`, the model drawn at its drafts before a Save, each optional: a host that cannot carry one leaves it out, and the tab shows values without Save, or a value only once it is saved), `createCadClient` (`{ origin, fetch, … }`), `isMissingFileError`, `CadResourceProvider`, worker tickets | [CAD service types](../../core/src/client/types.ts) | `@cad/core/client` |
-| `createHttpPromptFiles` (the viewer server's `PromptFiles`: `POST /api/v1/local/prompt-files`, writes JSON and returns paths) | [Prompt files](../../core/src/client/promptFiles.js) | `@cad/core/client` |
-| `XbfRendererOptions` (an `.xbf` and a STEP), `LiveViewBinding`, `LiveViewController` | [Engine document registration](../src/renderers/xbf/index.ts) | `@cad/ui/renderers/xbf` |
+| `ViewerHost`, `ClipboardPort`, `usage` | [Host types](../src/host/types.ts) | `@cad/ui/host` |
+| `FileSource` (`stat`, and `list` and `search` where the host has them), `FileActions`, `FileViewerState` | [File viewer types](../src/file-viewer/types.ts) | `@cad/ui/file-viewer` |
+| `PromptContextPort` (`deliver`, `send`), bundles, references, delivery receipts, `formatPromptMessage` (the one message a Quick Edit is) and `snapshotPacket` (its snapshot packet, made in the page) | [Prompt types](../../core/src/prompt/types.ts) | `@cad/core/prompt` |
+| `CadService` (`createCadClient` (`{ origin, fetch, events, store, given, derived }`): `documents`, where a renderer opens a document, `CadDocuments`, each with its exports and, for a kernel document or a drawing, what its backend makes of it for the page), `Workspace` (`createWorkspace` (`{ origin, fetch, server, events, inline, given }`): everything else the engine holds, over its `/api` routes -- its description and `features`, the home's places, a document deleted, the person's settings, and a member for each feature, null where the service has none of it: a computer's Import, Reveal and link, Open in, the projects, cad's update, usage, an account), `isMissingFileError` | [CAD service types](../../core/src/client/types.ts), [workspace services](../../core/docs/workspace-services.md) | `@cad/core/client` |
+| `CadDocuments`, `CadDocument` (one document, whatever holds it: its files, `read`, `watch`, its extras), `CadEventsPort` (how a host hears its engine's events), `CadFileStore` (a host's store of file bytes behind the page's memory of them), `createEventSocket` (the web's port: one WebSocket per tab), `createEventFeed` (the one applier of the engine's events, whichever port carried them) | [Documents](../../core/docs/documents.md) | `@cad/core/client` |
+| `useViewerShell`, `useAppearance`, `ShellHost`, `ViewerShell`, `FollowedUpdateNote` (what every page with an engine does alike, over its `Workspace`: the person's settings as ONE state (`settings`, and `write(change)`, shown at once and kept by the engine; replaced only by the answer of the request started last, a `settings` event a reason to read them again, never a value), Settings' rows, What's new and the project's notices read from it; cad's update; the appearance; the host's ports the engine answers: `host.fileActions`, `host.usage`, and `host.feedback` where the engine offers it to the person (`feedbackOf`); and `viewer`, what `CadViewer`'s `shell` takes: `appSettings`, `colorScheme`, `language`, `update` (the button), `alert`, `whatsNew` (`{ entry, onDismiss }`, none while an update runs)) | [Shell](../src/shell/index.ts) | `@cad/ui/shell` |
+| `createXbfRenderer` and its `XbfRendererOptions` (a model, held or its `.xbf`, and a STEP), `LiveViewBinding`, `LiveViewController` | [Xbf registration](../src/renderers/xbf/index.ts) | `@cad/ui/renderers/xbf` |
 | `TabStore`, `TabRecordStorage`, `createTabStore`, `useTabViewerState` (the tab's one store: its settings, the view of the file on screen, and `FileViewer`'s state from both) | [Tab store](../src/tab-store/tabStore.ts), [the record](../src/tab-store/tabRecord.ts) | `@cad/ui/tab-store` |
 | `CadPreferenceSource`, `createCadPreferences` (the tab's settings as renderers read them) | [Viewer preferences](../src/renderers/workspace/preferences.ts) | `@cad/ui/renderers/workspace` |
 | `DxfRendererOptions` (2D drawings; declines every camera, display and selection command) | [DXF registration](../src/renderers/dxf/index.ts) | `@cad/ui/renderers/dxf` |
-| `BoardRendererOptions` (KiCad boards, drawn flat; declines camera and Display commands), `BoardLiveController`, `BoardLiveState` | [Board registration](../src/renderers/board/index.ts) | `@cad/ui/renderers/board` |
-| `GlbRendererOptions`, `LiveViewBinding`, `LiveViewController` | [GLB registration](../src/renderers/glb/index.ts), [live binding](../src/renderers/kit/shell/liveBinding.ts) | `@cad/ui/renderers/glb` |
-| `MeshRendererOptions` (STL, 3MF), `LiveViewBinding`, `LiveViewController` | [Mesh registration](../src/renderers/mesh/index.ts) | `@cad/ui/renderers/mesh` |
+| `BoardRendererOptions` (KiCad boards, drawn flat; declines camera and Display commands; `kicadPlotter`, a test's stand-in for the page's KiCad reader), `BoardLiveController`, `BoardLiveState` | [Board registration](../src/renderers/board/index.ts) | `@cad/ui/renderers/board` |
+| `MeshRendererOptions` (STL, 3MF, GLB), `LiveViewBinding`, `LiveViewController` | [Mesh registration](../src/renderers/mesh/index.ts), [live binding](../src/renderers/kit/shell/liveBinding.ts) | `@cad/ui/renderers/mesh` |
+| `FieldRendererOptions` (GSL models, `.gsl`: drawn from the field its backend makes, its document's `field` and `texture` pieces (`CadDocument.derived`), a local viewer's alone; declines a command to select: a person picks a body), `LiveViewBinding`, `LiveViewController` | [Field registration](../src/renderers/field/index.ts) | `@cad/ui/renderers/field` |
 | `RobotRendererOptions` (URDF, SRDF), `RobotLiveController`, `RobotLiveState` (`selectedLinks`, `selectedPartIds`) | [Robot registration](../src/renderers/robot/index.ts) | `@cad/ui/renderers/robot` |
 | `ViewerCommands`, `ViewerCommandSource` (the host requests every viewer renderer takes) | [Viewer commands](../src/renderers/workspace/commands.ts) | `@cad/ui/renderers/workspace` |
 | `createLiveRegistry`, `LiveRegistry` (the host's handle on the mounted view: its renderers' `live`) | [Live registry](../src/host/liveRegistry.ts) | `@cad/ui/host` |
-| `ModelLibrary`, `ModelLibrarySource`, `useModelThumbnail`, `ageLabel`, `lastActivity` (a host's home, under the navbar, the library alone: Recent and its count, the search and, where `pick` is given (a computer with a file chooser), Open in the navbar on the grid's column; a light 28px row over the grid, the type filter ("All ▾": All, Models, Files, where both are listed) at its left and the grid/list switch at its right — then the documents opened or built before, pinned first, then by last activity (the later of a row's `opened` and `updated`), as framed cards (the picture, the light viewport's on the model area's gradient, with its format's badge; its kind's glyph, its name, a file's `size` and its age with its verb) or as a table's rows (Name, Kind, Size, then `updated` and `created` as ages); every model a card and a row of its own, never tied to its script (the library's `script` is not read); on each a pin toggle and one ⋯ menu: Open, a file's Copy path and Reveal where `fileActions` can (a model has neither), Pin or Unpin, then Delete, which asks first (`change("delete")` for a model, `change("remove")` for a file) and takes the card off at once; placeholder cards or rows while the list is read (again every two seconds while the home is up and seen, so a model rebuilt meanwhile is pictured again; a hidden home asks nothing), and a spinner over the model being opened, which takes no second press until `open` settles) | [Model library](../src/library/ModelLibrary.tsx), [thumbnails](../src/library/thumbnails.ts) | `@cad/ui/library` |
-| `CadViewer` (FileViewer over a CAD client, one file by absolute path or the home: the six CAD renderers, catalog following, the home, the "File does not exist" and "Could not open that file" pages, the library's pictures) | [viewer](../src/cad-viewer/CadViewer.tsx) | `@cad/ui/cad-viewer` |
-| `createCadFileSource` (a CAD client as a read-only `FileSource`: `stat` through the client's `resolveEntry`), `createCadFileActions` (the file menu's Copy path, the absolute path, and Reveal, Open in's file manager), `normalizePath`, `baseName`, `contentRevision` | [Catalog](../src/cad-viewer/catalog.ts) | `@cad/ui/catalog` |
-| `ViewerLinks`, `viewerLinks` (the version, X, GitHub, Discord, and how a link is followed) | [Host types](../src/host/types.ts), [links](../src/file-viewer/navigation/links.js) | `@cad/ui/links` |
+| `documentTarget`, `folderPlace` (the one place a link, Open in new tab and the search name a document, by its id, and a project's folder, as a place on the home; `navigation.hrefOf` turns each into the host's address) | [Addresses](../src/host/addresses.ts) | `@cad/ui/host` |
+| `ModelLibrary`, `usePlace`, `placeOf`, `isDocument`, `importer`, `ImportedProject`, `ImportedFileOrProject`, `LibraryRow` (a `HomeRow`), `LibraryNavigation`, `LibraryOrigin`, `LibraryPanel`, `LibraryFrame`, `samePlace`, `sortDocuments`, `useModelThumbnail`, `ageLabel`, `lastActivity` (a host's home, under the navbar, laid out as [the home](viewer-ux.md#the-home) says, over the engine's `Workspace` (`workspace`) and opened through `onOpen(ref, name)`: in the navbar's slots the search and, where the engine has a chooser (`capabilities.pick`), Import: one button opening the chooser of either where `capabilities.pickAny` says one takes both (a Mac's), else File… and Folder… (`importer`); one place at a time (`place`, a `HomeLocation`; `onPlaceChange` as the person goes to one; `onPlaceShown`, its name as the person reads it) -- Recents, Starred or one folder of a project, each ONE read of the engine's home (`usePlace`: `workspace.home(placeOf(place), { q })`, read again only when the engine says a revision of that place other than the one of the read on screen -- one heard while its own read is out is asked for once that read lands -- and a failed read asked again when the place's news, the engine's return or the page shown come; its watch lives as long as the place is on screen, the words reaching it by a ref) -- chosen in its sidebar, the viewer's panel over the home (`panel`, `onPanelChange`, a `LibraryPanel`), its projects (the read's `projects`) under a "+" that is Import's Folder; a project's ⋯ with Remove from CAD (`workspace.projects.remove`); Sort (`sort`, `onSortChange`) and grid or list (`layout`, `onLayoutChange`); each document a card or a row (the engine's `HomeRow`), opened by `onOpen` with its id, starred by `workspace.star`, its picture `workspace.picture(row)`, its ⋯ from `fileActions`; a folder (`folder: true`) a tile before the files; a file that is no document (`kind: null`) a tile after the cards or a row after the documents', opened in an app through `fileActions`; a file that is not there (`gone`) listed and said unavailable; a place the engine listed only in part (`truncated`) says so; `navigation` (`hrefOf`, `openBeside`): real links, and Open in new tab or Open in browser; `from` (a `LibraryOrigin`: the document just left) rings its card, with "Back to <name>" and Escape calling `onBack`; after a folder is imported the home goes to that project's page with a line saying what came of it) | [Model library](../src/library/ModelLibrary.tsx), [its places](../src/library/home.ts), [thumbnails](../src/library/thumbnails.ts) | `@cad/ui/library` |
+| `CadViewer` (FileViewer over a CAD service and its engine's workspace, where it is in its host's history (`history`): one document by its id, or the home at a place: the seven CAD renderers, the home, the "File does not exist" and "Could not open that file" pages, the home's pictures; `shell`: what the host's shell shows, `ViewerShell`), `ViewerShown` | [viewer](../src/cad-viewer/CadViewer.tsx) | `@cad/ui/cad-viewer` |
+| `HistoryPort`, `ViewStep`, `createMemoryHistory`, `useViewerHistory`, `sameStep`, `RECENTS_PLACE` (where a view is -- a document by its id, or the home at a place -- and how it goes elsewhere and back: the browser's address on the web, memory in an app's frame) | [History](../src/host/history.ts) | `@cad/ui/host` |
+| `createCadFileSource` (a document's `FileSource` over the CAD service's `documents`: `stat` is the document's ONE read, kept for its view), `createCadFileActions` (the file menu's Copy path, Reveal, Copy link and Open in, over the workspace), `normalizePath`, `baseName`, `joinPath` | [Catalog](../src/cad-viewer/catalog.ts) | `@cad/ui/catalog` |
+| `ViewerLinks`, `viewerLinks` (the version, GitHub, Discord, and how a link is followed) | [Host types](../src/host/types.ts), [links](../src/file-viewer/navigation/links.js) | `@cad/ui/links` |
 | `FeedbackPort` (`ViewerHost.feedback`: `send(report)`, answering the report's id, and `context()`, what the sender adds to it) | [Host types](../src/host/types.ts), [the dialog](../src/feedback/FeedbackDialog.tsx) | `@cad/ui/host` |
 | `buildId` (for an app's Vite config: which build this is, "" for the release's own, whose environment names its version in `CAD_RELEASE`, else the checkout's commit) | [Build id](../scripts/build-id.mjs) | `@cad/ui/build-id` |
 
@@ -112,42 +114,39 @@ use the [explicit fake host](../src/host/testing/host.ts).
 
 ## Export destinations and jobs
 
-`ViewerHost.downloads` is an optional `DownloadPort`: `save(url, filename)` hands the
-browser a ready job's same-origin file URL (`ExportService.fileUrl`) as a plain download,
-so the browser's own download setting decides where it goes. Optional `remember`/`restore`
-persist the page's export records (request, filename, whether the file was handed over),
-never a file, handle or server path. A request names the session's epoch
-(`ExportService.epoch`, asked as its export starts), so a record restored after the server
-restarted is refused, never run again. No shared UI detects a browser or writes to the host
-filesystem.
+`ViewerHost.downloads` is an optional `DownloadPort`: `save(url, filename)` hands the browser a written export's
+file URL (`ExportService.fileUrl`, a blob of the page) as a plain download, so the browser's own download setting
+decides where it goes. No shared UI detects a browser or writes to the host filesystem.
 
-`CadViewer` combines that port with `CadWorkspaceService.exports` (`ExportService`).
-Both are required to show Export. A host whose page cannot make a browser download
-omits the port: the MCP host has no HTTP origin (every request is a `cad_http` call), so
-it has no Export. The XBF renderer publishes only the displayed document and revision:
-Export writes the document as its code built it, so the menu offers formats alone, never a
-selection or a pose, and the formats follow from the file's kind (`export/formats.ts`), so it
-has nothing to load; it says too whether its scene lies flat on z=0 (`planar`), which adds DXF. The GLB and mesh renderers publish the file shown: its path as the
-document and the catalog hash of the bytes on screen as the revision, which the server checks
-before it converts the file to the other mesh kinds. `FileViewer.navbarActions`, `fileMenuItems` and `overlay` are named
-composition slots: the first is the navbar's right group, outermost (the CAD app's Full size, its one control now; kept as the host's slot); the second is the end of the file's ⋯ menu,
+`CadViewer` combines that port with the displayed document's own exports (`CadDocument.exports`, which a renderer
+that reads a `CadDocument` publishes in its export view: the formats it is written as, each written by the document's
+backend, an engine's, as `cad export` writes it). Both are required
+to show Export. A host whose page cannot make a browser download omits the
+port: the MCP host has no HTTP origin (every request is a `cad_http` call), so it has no Export. The XBF renderer
+publishes only the displayed document, its version and its exports: Export writes the document as its code built it,
+so the menu offers formats alone, never a selection or a pose, and the formats follow from the file's kind
+(`export/formats.ts`) and the document's own, so it has nothing to load. The mesh renderer publishes the file shown
+and its exports, the other two mesh kinds. A board, a schematic and a drawing publish none, and have no Export.
+`FileViewer.navbarActions`, `fileMenuItems` and `overlay` are named
+composition slots: the first is the navbar's right group, outermost (no host fills it now; kept as the host's slot); the second is the end of the file's ⋯ menu,
 after Copy path and Open in (`CadViewer` puts Export's submenu there); the third is in the
 relative viewport below it. The generic FileViewer knows nothing about export jobs.
 
 ## A CAD renderer's controls
 
-The controls of every view (an engine document's, GLB, mesh, robot, and a DXF's, a board's and a schematic's alike)
+The controls of every view (an engine document's, GLB, mesh, a GSL model's, robot, and a DXF's, a board's and a schematic's alike)
 are its own, over the viewport, in the one frame (`kit/shell/ViewFrame.jsx`): its
 tool strip, the tool in hand's sub-toolbar and its docked panel (a phone's sheet), the corner's control, Quick Edit,
-the file's display column and, for a 3D view or board, Preview in the navbar. In Preview the renderer draws its own
-bar ([Camera, animation and Preview](viewer-ux.md#camera-animation-and-preview)). The layout a person gives the tool stack's panels is one
+its view's settings (the file's display column at the viewport's right edge, and, for a 3D view or a board, Preview
+in the navbar, the same on a phone) and, in Preview, Preview's own bar
+([Camera, animation and Preview](viewer-ux.md#camera-animation-and-preview)). The layout a person gives the tool stack's panels is one
 of the tab's settings (`settings.toolStack` of the tab record, `@cad/ui/tab-store`),
 beside the appearance and the home's layout; the panel — open or collapsed by the person (a choice that then holds on
 that file at any window width; what the view's width does is not kept, nor a peek), its width (200 to 480px) and its
 tab — is the file's, kept in its view as its camera is (`file-viewer/filePanel.js`, merged
 into the renderer's record by `FileViewer`).
-The model area is drawn in **the viewport's theme**. The server keeps the Model view Background alongside Language.
-System follows the viewer's `environment.colorScheme`. The choice is resolved by
+The model area is drawn in **the viewport's theme**: the person's Background (`background`, kept by the engine
+beside their Language), System by default, which follows the viewer's `environment.colorScheme`. The choice is resolved by
 `kit/look/useViewportTheme.js` over `@cad/core/lib/viewportTheme.js`; a renderer draws its scene and its picture in
 its `scheme` and hands it to its frame, which scopes the canvas box and the corner to it
 ([the viewport's scheme](design-system.md#the-viewports-scheme)). A host's appearance still themes the chrome.
@@ -162,14 +161,13 @@ renderer's list adds a prop or a slot to those, never a row of its own
 Preview is the shared shell's own state (`previewing`); there is no host
 prop for it and a host cannot start or observe it. It is a 3D view's, and each
 renderer says whether its view is one: it declares `previewable` to the shell
-(`useRendererShell`), as an engine document (an `.xbf`, a STEP), GLB, STL/3MF and URDF/SRDF do. A KiCad board has it
+(`useRendererShell`), as an engine document (an `.xbf`, a STEP), GLB, STL/3MF, a GSL model and URDF/SRDF do. A KiCad board has it
 too, the board shown in 3D as it is made, lit (`kit/shell/useFlatPreview.jsx`): the same state, button, bar and
 settings, with nothing more for a host to do. A view that does
 not — a DXF's 2D drawing or a schematic, which draw their own surface without the shell — has no
 Preview at all, no control and not a disabled one, and nothing that asks for it
 (a link or a host request, should either come to) takes it there: it keeps
-the normal view. The CAD app's Full size, inline, is the host's display mode, not
-Preview: it shows the normal view, of any file. Preview hides the navbar, in every host:
+the normal view. Preview hides the navbar, in every host:
 the renderer tells FileViewer (`RendererViewProps.onPreviewChange`), never the host, which
 is not told it is on. In its place Preview draws its own bar — the file's name, Preview
 settings and Exit preview — and leaving gives the host's chrome back as it was.
@@ -209,36 +207,90 @@ Preview into the navbar's view slot. Preview has its own bar with Display and Ex
 command is the same capture: to a composer destination it delivers the view and
 the selection through `promptContext.deliver`. Neither route detects the platform.
 
-`navigation.openFile(path)` shows a file, by its absolute path (or a document by its id), in this view: a pick
-on the home, a renderer's link. `navigation.home()`, where the host has a home,
-shows it in this view: from a file, the navbar's logo (Home) leads to it; over the home the same logo goes back to
-Recents, the home as it first opens, which is FileViewer's own and asks the host nothing. `navigation.homeHref`, where
-the home has an address (the web viewer's bare URL), makes the logo a real link to it, so a ⌘ or Ctrl click or a
-middle click opens the home in a new tab, as a link does; a plain click still calls `home()`. Without it (the CAD
-app) the logo is a button. `CadViewer` implements both
-over the host's `onShow(path)` (`''` is the home), passes its `homeHref` on, and gives a host a home only with a
-`library`: a host whose own navigation shows one file (Codex's file handler) passes none,
-and its view shows that file and nothing else — no home (its logo opens Settings instead), and no `openFile`, so a
-renderer's link to another file (a robot's mesh) is plain text there. A host that keeps a view's own history,
-where no browser does (the CAD app's views), hands it as `history` (`ViewerHistory`:
-`canGoBack`, `canGoForward`, `back()`, `forward()`; `CadViewerProps.history`): the navbar
-draws Back and Forward over it, over a file and over the home alike. What the history holds is
-the host's (the CAD app's: every file the view showed and the home, a step like a file, the
-agent's shows and the person's moves alike); the web hands none, its page having the
-browser's, where the home is a step too. `onShown(path | null, id | null)` says which file the
-catalog has on screen, by its own path (a model by its id), and its document's id (null for the
-home, or a file still resolving or missing), for a host that names its page after it or records
-it. The navbar names a file by its catalog row's name (`CadViewerProps.name`, `FileViewerProps.name`: the host's
-name for it where it knows one first) while it opens, then by the name its source read; a file with none, by its
-path's last segment; a document named by its id, never by the id: its name's place is empty until a name is known. `CadViewer` joins the catalog's rows by that id (`client.entryOf`), not by the path the host
-asked for, so a symlinked or case-variant spelling of one file is one row. The host decides what
-showing a file means, because only the host knows which view shows it: the web viewer is one
-page per engine and addresses every document by path, `/<id>` (a file opened by its path is asked
-for its id first; a new history entry, so the browser's back and forward move between documents,
-and `/` is the home), and the CAD app, which
-renders in Codex (the sidebar, a tab beside each thread and a file handler) and inline in
-Claude Desktop and other MCP Apps hosts, shows it in the view that asked or, from the
-home, launches it.
+`navigation.openFile(ref)` shows a document, by its id (or a file by its absolute path, which the view asks its id
+of), in this view: the project's previous or next (`[`, `]` and the file menu), a renderer's link.
+`navigation.home(location?)`, where the view has a home, shows it in this view, at a place on it where one is named (a
+`HomeLocation`: `{ view: "recents" | "pinned" }`, or `{ view: "project", project, path? }`, a project's folder;
+Recents with none): the navbar's logo leads to it, from a document, from a page still loading or that failed, and
+over the home itself (Recents). `CadViewer` implements both itself, over its host's history.
+
+**Where am I, go there, back: the history port.** A host hands `CadViewer` where it keeps the view's history
+(`history`, a `HistoryPort`): the step on screen (`current()`: a `ViewStep`, `{ document, place }`, a document by its
+id, or with none, `''`, the home at `place`), its moves (`subscribe`), and `go(step, 'push' | 'replace')`. It is the
+one way a view goes anywhere and back, on every host: the web page's is the browser's address and its own Back and
+Forward (`/p/<id>`, the home's places in its query: `createAddressHistory`), with each step's own address
+(`hrefOf`); a page in an app's frame has no address, and keeps it in memory (`createMemoryHistory`), whose Back and
+Forward the view draws in its navbar (`controls`). `useViewerHistory(port)` is the one implementation the view reads
+it through: a step that is the one on screen is no step at all (`sameStep`). What the history holds is the host's
+(the CAD app's: every document the view showed and each place of the home the person went to, the agent's shows and
+the person's moves alike). `home` (default true) says whether the view has a home at all: a host whose own navigation
+shows one file (Codex's file handler) passes `false`, and its view shows that document and nothing else -- no home,
+its logo the button that opens Settings (below), no project, no Back or Forward, and no `openFile`, so a renderer's link to
+another file (a robot's mesh) is plain text there.
+
+A document is opened by ONE read: the view's file source (`createCadFileSource`) opens it through the documents
+(`documents.open(ref, { keep: true })`), and the renderer that draws it takes that same read. The view does not
+rename a step: a host handed a document by its path (a launch naming a model, a developer's default file) opens it
+through the documents itself and steps to the id that read gives in place of the path, so every step and every address
+names a document by its id.
+`onShown(shown)` says what is on screen for a host that names its page after it or tells an agent (`ViewerShown`:
+`{ document }`, the `CadDocument` read; or `{ home, name }`, the place by its name as the person reads it). The navbar
+names a document by the name its read gives (the name of the home's row it was opened from while it opens), never by
+its id. The view records the document opened (`workspace.opened(id)`); the host does not. Its count of parts is the
+engine's, and so is its picture, drawn as it serves the page the document, but a board's or a schematic's, which the
+view keeps (`workspace.keepPicture(id, png, version)`). The navbar's project name, pressed over a
+document, shows that project's folder (the document's `local.project`) with the document remembered: the home rings
+its card and offers the way back (`ModelLibrary`'s `from` and `onBack`), until another document is shown or the home
+is at another place.
+
+Two things only a host knows, it hands in its ports (`CadViewerProps.host.navigation`, both optional), and `CadViewer`
+passes them on in the viewer's `navigation` and to the home:
+
+- `hrefOf(target)`: a target's own address, for a real link (the history's `hrefOf` where the host's pages have
+  addresses). A `NavigationTarget` is `{ document }` (its id) or `{ home: HomeLocation }`. Null for a target with no
+  address. With it, the home's cards, rows and sidebar rows are `<a href>` and the navbar's project name is a link
+  (`FileProject.href`): a plain click shows the target in this view, and the browser's own ways open it in a new tab.
+  A host whose pages have no address (a page in an app's frame) leaves it out, and every one of them is a button.
+- `openBeside`: `{ kind, open(target), places? }`, a target opened beside this view, which stays as it is. `kind` is
+  the item's words: `"tab"` (Open in new tab) or `"browser"` (Open in browser). `places: false`: documents alone, and
+  a project's menu has no such item. The web viewer is one page per engine, a document's at `/p/<id>` and the home at
+  `/`; the CAD app, which renders in Codex (the sidebar, a tab beside each thread and a file handler) and inline in
+  Claude Desktop and other MCP Apps hosts, shows what the agent shows in the view it names, and opens a document
+  beside it in the person's browser where a launch carried a page.
+
+## A host's documents: events and stored files
+
+A renderer opens its file through the CAD service's `documents` and never knows what holds it
+([documents](../../core/docs/documents.md)). An engine's documents change: a host hands the client the port it hears
+its engine's events on (`events`, `CadEventsPort`: `subscribe({ documents, places, exports }, onEvent)`), without
+which a document has no `watch`, an export is followed by its status route and the home is read again only when
+the person asks; and, where its page can keep bytes
+across opens, a store behind the page's memory of files (`store`, `CadFileStore`: `get` and `put` by document id,
+file name and file version). What each host gives:
+
+| Host | `events` | `store` |
+| --- | --- | --- |
+| The web page | ONE WebSocket per tab (`createEventSocket`), for its documents, the home's places, the engine and the settings: closed while the page is hidden and opened again with its cursor when it is shown; tried again, longer each time, while the engine is away, and says so (`connection`); a name the engine refuses is told to who names it (`refused`) | none: the page reads a file's bytes again on a new open |
+| The CAD app | its view's once-a-second sync while it is seen (`subscribe`: the same events, by the cursor the last answer gave, `connection` when its server is gone and back, `refused` by name), which also hands over a launch's document read (`given`), taken by the first open | the frame's IndexedDB (its store of the documents' files; a preview's files are never kept) |
+| A share | none: the document never changes | none: the files are the page's for its life |
+
+## A hosted service's host
+
+A hosted service's page is the engine's page, unchanged (`apps/web`: the home at `/home`, a document at `/p/<id>`;
+[apps/web](../../../apps/web/README.md#on-a-hosted-service)): `CadViewer` over the same `Workspace`, read over the
+same wire, whose `server.features` name what the service has: the workspace's `account` is there (its documents an
+account's) and its `computer`, `projects`, `openIn`, `update` and `usage` are null, and that is all that differs.
+What the account adds the host makes from that member: the home's rows' own `actions` and
+`note` (`library`, a `LibraryOptions`: a row that says it is an account's, carrying `shared`, has Share, Copy share
+link and Stop sharing, before the home's own Delete), its `welcome`, which stands for the whole home while the account has nothing (no title,
+no search and no controls over it; the service's is its Get started screen, `apps/web/src/GetStarted.tsx`, the guide
+to connecting an agent it reads from the service's static site), the account in the navbar, just before Settings (`account`),
+and its prompts' subject (`promptSubject`): a document's link, `<origin>/p/<id>`, so a prompt says
+`File: <origin>/p/<id>`, each reference `<origin>/p/<id>#<selectors>` (which Copy Reference and a chip copy too) and
+its snapshot packet's `input` the link, and nothing else of it differs from a computer's page's for the same views,
+selection, ink and words. A visitor of a shared document reads it with the same reads and no event socket (the
+service admits the account alone), or, signed in to another account, with its own socket and no watch of the share:
+the page shows it as it was read, not live.
 
 ## Adding a shared feature
 
@@ -286,25 +338,28 @@ one) is where it is already saved: `resolveAttachmentPaths(context)` waits for
 them all. Producers freeze resource and selection identity before
 asynchronous capture. Blob URLs are delivery leases, never portable identity.
 
-A reference contains a workspace-file identity (the file's absolute path,
-`/`-separated: `/a/b.step`, `C:/a/b.step`; validation rejects any other spelling), a
-`cad-model` identity (a document the engine holds by its id alone: `path` is the id), or an
-HTTP(S) URL plus a tagged
+A reference contains a workspace-file identity (the file's absolute path, a model's its `.xbf`,
+`/`-separated: `/a/b.step`, `C:/a/b.step`; validation rejects any other spelling), or an
+HTTP(S) URL (a document by its link, a shared model's page) plus a tagged
 selection: `whole-resource`, `text-range`, or `cad-selector`. Text positions are
 zero-based UTF-16 with an exclusive end. CAD selectors use the engine's
-grammar, validated by core, not STEP entity numbers. Preserve a revision when available;
-references do not promise to survive edits. Shared serialization handles quoting.
+grammar, validated by core, not STEP entity numbers; a link's are either the engine's or a renderer's labels (its
+file's kind is not in it), written as the engine writes them, which leaves a label as it is. Preserve a revision when
+available; references do not promise to survive edits. Shared serialization handles quoting.
 
-`formatPromptMessage(context, { attachmentPath, folders })` is the one
+Where an agent reading a prompt could not reach the document as the view names it, the host says what its prompts
+name it by (`promptSubject`): `resource` stands for the document on screen in a Quick Edit's and a screenshot's
+prompt, as their file, in each reference into it, whose target it keeps, and as a Quick Edit's snapshot packet's
+`input`, and in what Copy Reference and a chip copy (a pick still named in its file's own grammar, or not at all).
+Without it a prompt names the document as the view does. A hosted service's page names a document by its link
+([above](#a-hosted-services-host)).
+
+`formatPromptMessage(context, { attachmentText, attachmentPath })` is the one
 message a Quick Edit is, whether sent, queued or copied: what the person wrote;
 then `File: <path>`; then `References:` and one reference per line; then each
-JSON file by its label and path (the views' `.snapshot.json`, an
-`.annotation.json`), where `attachmentPath` says where it was saved. Every path in it is
-named by the context's `folders` (`displayPath`): relative to the workspace the agent
-works in (`start`), else from `~/`, else as it is, so an agent app that shows the message
-verbatim never shows the person's home. Quick Edit asks `host.promptFiles.folders()` at
-the press (the viewer server's `start` and `home`: a CAD app card's workspace is the folder its
-agent app started the server's transport in); a host without it names every file whole.
+attachment, inline where `attachmentText` gives its text (a Quick Edit's snapshot packet), else by its label and
+path, where `attachmentPath` says where it was saved. Every file in it is
+named by its absolute path, so the message means the same file wherever the agent reading it works.
 No pictures are rendered, attached or sent.
 
 
@@ -331,27 +386,26 @@ they do not transfer Promise or Blob values across native IPC.
 
 Quick Edit is the shared, host-neutral note to the agent
 ([Quick Edit](viewer-ux.md#quick-edit)), and its buttons are what the host can carry out.
-Copy, Queue and Send carry the words and references, with a snapshot packet captured
+Copy, Queue and Send carry the words and references, with a snapshot packet made
 at the press when the displayed revision matches the saved input. If the viewer
 retains a previous revision, Quick Edit keeps the note and
 references available and explicitly says they describe that displayed revision; the
 saved file may differ. It omits replay jobs rather than naming that saved file as the
-picture on screen. The packet, when available, includes the current view plus distinct drawn views
+picture on screen. The packet includes the current view plus distinct drawn views
 with remaining ink; an equivalent drawn entry uses the exact current framing.
-Shared input and inline annotation ([annotation](annotation.md)) appear once; measurements
-are the person's and never go. Each job may override shared fields. Projection and lens are preserved.
-Packets up to 1024 bytes of compact UTF-8 JSON are inlined; larger packets are
-written as one temporary `.snapshot.json` and named by path. Hosts use
-`resolvePromptMessage` to resolve an attachment's optional `inlineText` before its
-path, keeping destination binding inside the gesture. Drawing, selecting and typing
-keep data in memory. Nothing renders at the press. The agent saves inline JSON to
-a temporary file, then draws a view the ink was drawn in with
-`cad <type> snapshot <document> <out.png> --annotation <file> --camera authored`.
+The input and the annotation ([annotation](annotation.md)) appear once; measurements
+are the person's and never go. Projection and lens are preserved. The page makes it, the same code for every
+host (`snapshotPacket`, `@cad/core/prompt`: a job per view, its picture named by its label alone, shortened to
+what each view could show), and the message carries it inline and whole, whatever its size, after the
+references: ``Snapshot JSON (`cad snapshot --job`):`` over its compact JSON in a `json` block. Nothing is
+written and no path is named. Hosts use `resolvePromptMessage` to resolve the message, keeping destination binding
+inside the gesture. Drawing, selecting and typing
+keep data in memory. Nothing renders at the press. The agent hands the packet to `cad snapshot --job` as
+it is (or on standard input, `-`), which draws each view with the ink over it.
 **Copy Prompt** is always there: the message goes through
 `ClipboardPort.writeText`, which takes a `Promise<string>` so the write starts
-inside the gesture while the files are still being made; its references name their
-files by absolute path, as copied references do (below), and every file is named by
-its path, since text carries no file (without `promptFiles`, a prompt carries none). **Queue** is there where the
+inside the gesture; its references name their
+files by absolute path, as copied references do (below). **Queue** is there where the
 destination is a composer (`destination.kind === "composer"`): `deliver`, the
 context for the person's next message. **Send** is there where the prompt port
 has `send`. The context is built at the press, from what is live then; a changed
@@ -370,22 +424,8 @@ the page is hidden and as the view goes, `[{ control, count, seconds }]`: a name
 closed list that the server and the receiver hold too (a name not on it is dropped here), and two whole
 numbers. Never a value typed, a setting's value (unless it is itself a name on the list: a render
 mode, an axis), a file's or a part's name. Only a person's act counts: what a renderer, a host command
-or the agent does through the live surface is not, nor anything a picture drawn out of sight does (it
-is outside the provider). Both apps hand it to their server (`reportActivity({ controls })`), which
+or the agent does through the live surface is not. Both apps hand it to their engine (`workspace.activity({ controls })`, the shared shell's), which
 sends it with the rest of its telemetry, only with the person's yes.
-
-`ViewerHost.promptFiles` is a `PromptFiles`: `create({ name, input, views, annotation })`
-answers `{ inline: compactJson }` or `{ snapshot: absolutePath }`, and `read(path)` fetches JSON. `createHttpPromptFiles({ origin, fetch })` from
-`@cad/core/client` posts to `POST /api/v1/local/prompt-files`, which validates the packet in memory and returns inline JSON or writes the larger
-snapshot and returns its path with HTTP 200. The client advertises `acceptInline: true`;
-requests without it always receive a saved path, so already-open clients remain compatible. There is no render worker
-or polling endpoint. Guarded `GET /api/v1/local/prompt-files/<name>` serves JSON only.
-The files
-are scratch in the system's temporary directory and outlive the viewer until the
-system clears them. The response and persisted snapshot name input and output
-files by absolute path; annotation data is inline, so replay works from another
-working folder. Both apps pass one; the MCP app's
-reaches the server through its tunnel.
 
 ## App-specific interfaces
 
@@ -403,28 +443,22 @@ command, and every renderer declines `select` in words.
 `thumbnail({ width, height })` is a library card's picture: it waits for the view
 to settle — the renderer's own live state saying the whole file is loaded and
 drawn, never a timer — then draws the model framed whole from the default
-direction at the card's aspect, on its own (no floor, grid or axes, whatever the
+direction at the card's own 3:2 (`THUMBNAIL_SIZE`, 480 × 320), on its own (no floor, grid or axes, whatever the
 person turned on) and on transparency, so it suits either scheme, off to the side of the view, so
 the person's camera, panels and window never show in it and nothing on screen
 changes (`kit/viewport/thumbnail.js`; a DXF paints its fitted drawing on a canvas
 of its own, and a KiCad board its fitted board, its area in the canvas colour and nothing round it,
-`drawPlot`'s `backdrop: "board"`, in the light theme's colours). The host keeps it
-(`CadClient.keepThumbnail`), and the home's card shows it in both themes, never turned. A view that
-goes before it settles rejects it. `useModelThumbnail`
-keeps one per revision of a file per mounted view (a model rebuilt while it is
-open is pictured again once its new revision is drawn), and only for the file the
-view still shows. A model's document is pictured as a file is, by its id: its catalog
-row's revision is the build the engine holds, so a rebuild is a new revision.
-On the home, a card on screen with no picture, or one taken before its file last
-changed (`pictured` against `updated`), is pictured out of sight wherever the host
-keeps pictures (`onThumbnail`): `CadViewer` mounts a viewer of its own for it, over
-its own client — its own renderers and live binding, compact, behind the page at the
-picture's size — one model at a time, each once per visit, and a STEP or a model's
-document (by its id) only once the engine holds it (`client.engineHolds`), and
-keeps the picture through `onThumbnail` as it keeps the file on screen's. The home never
-starts the engine's read of a STEP (a large one's is long) nor a model's build: one it
-does not hold — a model that is `unsaved` or `detached` among them — keeps its
-placeholder until a view shows it.
+`drawPlot`'s `backdrop: "board"`, in the light theme's colours). A view that
+goes before it settles rejects it. `useModelThumbnail` hands a host one per revision of a file per mounted view (a model
+rebuilt while it is open is pictured again once its new revision is drawn), and only for the file the view still
+shows. One maker per kind: whoever draws a kind makes its picture. The engine pictures what it reads, drawn of the
+file as it is when a page shows it (the same framing, 480 × 320, on transparency; a drawing on its paper); a KiCad
+board or schematic is drawn by the page's own reader, so `CadViewer` takes that one's and hands it to
+`workspace.keepPicture`, by the version of the document's own file, and only where the version drawn is the one
+shown. A picture kept at the old 4:3 still draws: a card fits it whole in its 3:2 box
+(`object-contain`, bars either side) until the file is pictured again. The home draws none. A card shows the picture
+its row names (`picture`, the file as it now is), else its format's tile, so the home never reads a file nobody
+opened.
 `readState().display` and `setDisplaySettings(patch)` use the same sparse display
 schema as snapshots: `mode` selects `solid`, `shaded`, `parts`, `xray`, `hidden-line`,
 `wireframe` or the viewer's own `scribble` (each a look at its own defaults), `grid` switches the measuring grid,
@@ -458,12 +492,12 @@ file on the machine by its absolute path, through the viewer server, and a reque
 
 FileViewer opens a file's document when the file is shown, and again only on `reload`: a
 renderer follows its file itself. A CAD renderer (its document from
-`prepareWorkspaceEntry`) reads the live catalog entry, so a content change — or a write
-that briefly empties the file — loads the next revision behind the model on screen, under
-"Updating model…" (a drawing's: "Updating drawing…"); an engine document's rebuild says the
-build's own stage while it runs ("Building geometry…", "Writing files 1/5…": the engine's
-progress event, [view-updates](view-updates.md#status-placement)). Once a model has been shown,
-a rebuild is an update, never the loading screen.
+`useDocument`) hears its document's versions (`watch`), so a content change — or a write
+that briefly empties the file — loads the next version behind the model on screen, under
+"Updating model…" (a drawing's: "Updating drawing…"). The page says only its own loading: a
+build is nothing to it until the file it writes is read, and a build that fails writes nothing, so
+the model on screen stays and nothing is said. Once a model has been shown, a rebuild is an
+update, never the loading screen.
 
 State remains controlled through FileViewer props, and everything the viewer keeps
 is the tab's (`@cad/ui/tab-store`): one record per tab, `{ version, settings,
@@ -472,8 +506,9 @@ the defaults), thrown out with the tab and kept across a reload. The host suppli
 lives through one adapter, `TabRecordStorage` — a synchronous read and write of the
 whole record: the web over `sessionStorage`, the CAD app over memory
 (`memoryTabRecord`) — and the package owns the record's shape, version and normalization. `settings` is
-`{ toolStack, appearance, library }`: tab-wide (the tool stack's layout, the
-appearance, the home's layout), and what every renderer reads as its preferences;
+`{ toolStack, appearance, library }`: tab-wide (the tool stack's layout, the appearance, the home's layout, its Sort
+and its sidebar: `library: { layout, sort, panel? }`), and what every renderer reads as its preferences (the Background
+is the person's, the host's `background`, not the tab's);
 `files` holds the view of the file on screen, under `[absolute path, renderer id]`, and no
 other: a write keeps the newest alone (`TAB_FILE_LIMIT`), and `CadViewer` sets the view
 of a file it leaves — for another file or for the home — aside for the page once the
@@ -518,7 +553,7 @@ receives Escape, copy or orbit keys on its behalf
 ([viewer-ux.md](viewer-ux.md#keyboard)). Undo and Redo (the view's one history: Draw's ink, Measure's rulers)
 take ⌘ or Ctrl alike; the host's
 keyboard `platform` (`environment.platform`) names the keys the hints show (⌘C or Ctrl+C, the zoom's, the panel's
-`⌘\` or `Ctrl+\`).
+`⌘\` or `Ctrl+\`), and which of ⌘K and Ctrl+K opens the search, the one key the page binds wherever the focus is.
 
 The navbar's Settings cog opens with ⌘, on macOS and Ctrl+, on Windows and Linux. The same shortcut works on Home and in a file view with keyboard focus. Text editors and open dialogs keep their own keyboard input.
 
@@ -527,9 +562,11 @@ The navbar's Settings cog opens with ⌘, on macOS and Ctrl+, on Windows and Lin
 FileViewer draws one navbar, the same in every host, over every file and over a host's
 home (the web viewer, and every view of the CAD app's: its sidebar, tabs, cards and file handler); only Preview, which
 draws its own bar, and a `compact` view are without it. What a host adds over the view is its own, as its notice at the
-viewport's top-right (`notice`). **The view's
-panel toggle is the navbar's** (`file-viewer/panelToggles.js`): the view's frame says it (`usePanelToggles`), and the
-navbar draws it after the logo, the same neutral button open or shut (`aria-expanded` says which, pinned or
+viewport's top-right (`notice`). **The
+panel's toggle is the navbar's** (`file-viewer/panelToggles.js`): the panel's frame says it (`usePanelToggles`,
+through `file-viewer/panelFrame.jsx`: a view's frame for a file's panel, and the home for its sidebar, which is the
+same panel), and the
+navbar draws it right after the logo (the logo leads on every page, the way home in one place), the same neutral button open or shut (`aria-expanded` says which, pinned or
 not). Before the view is up (its file being read, its chunk loading, or its frame mounted but its toggle not said yet)
 `FileViewer` draws the toggle the view will have, from a document page's first frame, by the view's own rule
 (`panelToggles.js`'s `sidebarLayout`, which `sidebars.js` re-exports): the file's choice kept for this session (its view
@@ -548,113 +585,174 @@ one block (a bar where a lone title's name will stand) over its rule, then the p
 the model as a floating card until the pointer leaves both (only the toggle's click, or ⌘\, pins it);
 otherwise a collapsed panel leaves nothing over the model.
 In Preview, in
-every host, the navbar steps aside for Preview's own bar. Over the home the navbar has the logo, Back and Forward where the host hands a `history`, then the home's own controls on the grid's column —
-**Recent** and its count where a file shows its name, the search and Open at the right (`ModelLibrary` portals them
-into the navbar's slots, `file-viewer/navbarSlots.js`) — and the host's actions, outermost; no panel toggles. The
-home's type filter and layout switch stand in a light row over its grid, and its links are the navbar's. Left: the text-to-cad
-logo (the "C" mark, 16px, over the home and over a document alike), Home: a link to `navigation.homeHref` or a
-button calling `navigation.home()`, its hint "Home" (over the home it goes back to Recents; where the host has no home
-it opens Settings, its hint "Settings"); then, over a file with a panel, the panel's toggle; then Back and
-Forward where the host hands a `history`, then the open file's name, plain text with no glyph, and its ⋯ menu. The
-logo, Back and Forward and the ⋯ share one style (`NAV_ITEM_CLASS`):
+every host, the navbar steps aside for Preview's own bar. Over the home the navbar has the logo (which goes to
+Recents), the sidebar's toggle (said by the home before its first paint, so nothing after it moves), Back and Forward where
+the host hands a `history`, then the home's own controls — the search and
+Import at the right (`ModelLibrary` portals them into the navbar's slots, `file-viewer/navbarSlots.js`) — and the
+right end as over a document, less the view's (Donate, Discord, the account, Settings, the host's actions, the update
+button). The home's Sort and layout control stand at the right of its place's one heading row,
+and its links are Settings' and the navbar's. Left: the text-to-cad
+logo (the "C" mark, 16px, over the home and over a document alike; a host's own `mark` in its place where it hands one),
+the way home where the host has a home (a link where the home has an address, a button otherwise, its hint "Home")
+and the button that opens Settings where it has none (`SettingsDialog`, `file-viewer/navigation/SettingsDialog.jsx`), then the panel's
+toggle where the page has a panel, then Back and Forward where the host hands a `history`, then, for a document in a project, the project's name and a slash (a
+press shows that project's page on the home, with the document just left remembered; a link where the host gives
+places an address: `FileProject.href`), then the open file's name, with no
+glyph and no menu of its own, and its ⋯ menu. The
+logo, Back and Forward, the project's name and the ⋯ share one style (`NAV_ITEM_CLASS`):
 transparent at rest, the same accent background while the pointer is on them or their menu
-is open, and a pointer cursor; of them only the logo has a tooltip. The ⋯ offers Copy path and Reveal in Finder / Show in Explorer / Show in file
-manager, each where `fileActions` can do it, and is absent where it can do none (no
-right-click on the name). Right, left to right: the file's own actions first (the renderer's navigation actions, a
-dismissed alert's icon), only where there are some; then **Donate** and **Discord** (`CommunityButtons.jsx`) on desktop layouts, where
-the host links to them (`links.donate`, `links.discord`) and the person has not hidden them (`community`, below);
-then **Feedback** (`FeedbackButton.jsx`), where the host takes reports (`feedback`, below), which opens the feedback dialog, on Bug while an error's card shows; then the **Settings** cog (`SettingsButton.jsx`), which opens the person's settings; then Preview where supported, which the view portals into the navbar's view slot (below); then the host's actions (`navbarActions`:
-`CadViewer` hands it the host's `fullSize`, the CAD app's Full size); and the update button outermost, while it
-shows. Over the home the same, without the view's: Donate, Discord, Feedback, Settings, Full size, the update.
-On a phone the row has no Preview, Donate, Discord, Feedback or Settings: the ⋯ moves to its right end, last but the update
-button, and holds them as rows, Preview first (the view hands it over, `navbarSlots.js`'s `NavbarViewRowsContext`), then
-the file's actions, then the rest (Discord and Donate where the host links to them, whatever `community` says);
-over the home it holds those rows alone.
+is open, a pointer cursor, and no tooltip but the logo's ("Home", or "Settings" where there is no home). The ⋯ offers Copy path and Reveal in Finder / Show in Explorer / Show in file
+manager, each where `fileActions` can do it; Search documents with its key, where the host has the search
+(`FileViewerProps.onSearch`); and for a document in no project, Import its folder as a project (the
+home's Import Folder, its chooser starting at the document's folder, a model's script's); it is absent where it
+can do none (no right-click on the name). `CadViewer` finds the project from the document's read
+(`local.project`, with the `folder` the document is in) and reads that folder as the home reads a place
+(`usePlace`), again only when the engine says it changed: its files, in the home's Sort, are what `[` and `]` step through. Right, left to right: the file's own actions first (the renderer's navigation actions, a dismissed alert's icon), only
+where there are some; then **Donate** and **Discord** (`navigation/CommunityButtons.jsx`) on desktop layouts, where the
+host links to them (`links.donate`, `links.discord`) and the person has not hidden them (`community`, below); then
+**Feedback** (`navigation/FeedbackButton.jsx`), on desktop layouts, where the host takes reports (`feedback`, below),
+which opens the feedback dialog, on Bug while an error's card shows; then the account, where the host gives one (`account`, an `AccountPort`: `name`, `email`, `username` where it has one, `usage` (each
+`{id: "time" | "storage", used, limit}`, seconds or bytes), `manage` (the account's page) and `signOut()`), a tile
+whose menu says who is signed in, what it used against its limits, the account's page and Sign out
+(`file-viewer/AccountMenu.jsx`); then the **Settings** cog (`navigation/SettingsButton.jsx`, ⌘, or Ctrl+,), which
+opens the person's settings; then the view's own Preview, which the view portals into the navbar's view slot (below);
+then the host's actions (`navbarActions`: `CadViewer` puts the "Not live" mark there while its host says it does not
+hear its backend, `connected={false}`); and the update button outermost, while it shows. Over the home the same,
+without the view's. On a phone the row has no Preview, Donate, Discord, Feedback or Settings: the ⋯ moves to its right
+end, after the account, last but the update button, and holds them as rows, Preview first (the view hands it over,
+`navbarSlots.js`'s `NavbarViewRowsContext`), then the file's actions, then the rest (Discord and Donate where the host
+links to them, whatever `community` says); over the home it holds those rows alone. Where the host has no home the navbar's logo opens Settings too; a host with no home and nothing
+for Settings to show has no logo. There is no foot under the panel: the sidebar on the home and a document's panel
+end in their scroller.
 
-A host with no home and nothing for Settings to show has no logo.
-
-**Settings** (`SettingsDialog.jsx`, its sections `settingsSections.js`) is FileViewer's too, the dialog the navbar's
-cog opens, built from the person's `FileViewerProps.appSettings`, `colorScheme` and `language` (which `CadViewer`
-passes on) and the host's `background`, `navigationGizmo`, `showGrid`, `community` and `links`: **Appearance**
-(Theme, then the model view's Background, Navigation and Show grid),
-**Language**, **Privacy** (the host's on/off settings), **Community** (whether Donate and Discord show, where the host
-links to them) and **About**: the version, a link to its release notes (`links.release`); where the host sends
-reports (`feedback`), **Send feedback**, which opens the feedback dialog over Settings (Feedback, below); **GitHub**, where the host links to the source
-(`links.github`); and "Made by @<handle>", the host's X account. The version is the release's own build's
-as it is (`v0.10.0`), and any other build's with its id (`v0.10.0-dev.b80844940`, the commit
-it was built from, `-dirty` with uncommitted changes): `viewerLinks({ version, build })`,
-where each app's Vite config names the build through `@cad/ui/build-id`. The home has no links of its own: they are
+**Settings** is FileViewer's (`file-viewer/navigation/SettingsDialog.jsx`, its rows as data in `settingsSections.js`),
+the dialog the navbar's cog opens, the same over a file and over the home, built from the host's `links`, `community`
+and `environment.platform`, the person's `FileViewerProps.appSettings`, `colorScheme` and `language` (which `CadViewer`
+passes on), and the host's `background`, `navigationGizmo` and `showGrid`. It is a large dialog of sections
+([viewer-ux.md](viewer-ux.md#settings)), in three groups: **Appearance** (Theme, `colorScheme`; then the Model
+view's Background, Navigation and Show grid, each where the host hands it) and **Language** (`language`); **Privacy**
+(the host's switches, `appSettings` whose `section` is `"privacy"` or absent) and **Community** (Show Donate button,
+Show Discord button, each where the host links to it and hands `community`); **Updates** (`appSettings` whose
+`section` is `"updates"`) and **About**: the version, "v<version>" with a link to its release notes
+(`links.release`), where the host sends
+reports (`feedback`), **Send feedback**, which opens the feedback dialog over Settings (Feedback, below); then
+**GitHub** (`links.github`). A section with no rows is left out; a search finds rows across every section. A change
+is made at once, the dialog kept open. The version is the release's own build's as it is
+(`v0.10.0`), and any other build's with its id (`v0.10.0-dev.b80844940`, the commit it was built from, `-dirty` with
+uncommitted changes): `viewerLinks({ version, build })`, where each app's Vite config names the build through
+`@cad/ui/build-id`. The home has no links of its own: they are Settings' and
 the navbar's, over the home as over a file.
 
+**The home's sidebar is the viewer's panel** (`viewer-ux.md`, "The panel"): the same toggle, pinned and collapsed
+states, peek, key, grip and phone's sheet, from the same modules. What the person chose of it (`{ open?, width? }`:
+opened or closed, and the width they dragged it to; nothing until they choose) is the host's to keep:
+`ModelLibrary`'s `panel` and `onPanelChange`, which `CadViewer` keeps in the tab's settings (`settings.library.panel`,
+beside the home's layout and Sort), so it lasts as long as the tab and comes back after a reload. A host that keeps
+nothing gets a sidebar that remembers for as long as the home is mounted. A page drawn before its app takes over
+draws the same frame with `LibraryFrame` (`@cad/ui/library`, `places` null: placeholder rows).
+
 **Feedback** (`feedback/FeedbackDialog.tsx`) is the one dialog a person tells the project
-something in, opened by Settings' Send feedback and by an alert card's Report bug (on Bug, with the card attached),
-each only where the host has `feedback`. It sends the report through the host's `feedback.send`, never to the network
-itself: both apps hand it their CAD client's `feedback`, which posts it to their own server (`POST /api/v1/feedback`,
-through the tunnel in the CAD app, whose frame reaches nothing else), and the server sends it on to the project's API,
-adding its version, platform and agent app where the person leaves diagnostics in. `feedback.context()` (the
-client's `feedbackContext`) answers what it would add, which the dialog shows under What's sent before it goes. A
-refused report rejects with a `CadFeedbackError` (`status`, `error`, a 429's `retryAfter`; status 0, or 502
-`unreachable`, where the API was not reached). What an alert attaches is `kit/status/bugReport.js`'s `alertReport`:
-its title, message, failure and Details, and the file's name, each cut to the API's limits. No path of the machine
-goes with it: the file's path is its name wherever the card writes it, and a home directory in anything else is
-`~/`. The dialog's Take screenshot takes a picture of the page (`feedback/pageShot.ts`, with `modern-screenshot`), the
-dialog standing aside while it is read (`DialogContent`'s `overlayClassName` hides its overlay with it), and it reads
-only the page: no font is fetched and an image from another origin is drawn blank, so it works in a
-sandboxed frame. Where there is a view on screen, `CadViewer` gives it the view's own picture (`ViewCaptureContext`:
-the live view's `capture`, as a copy of the view makes it), put in where the view's canvas (`data-cad-view`, which
-`useViewerRuntime.js` marks) stands, since a rasteriser reads a WebGL canvas as blank. Nor does the picture show a
-path of the machine: its copy of the page is scrubbed as the report is (`feedback/paths.js`), an alert card's words as
-`alertReport` has them (the card names its file, `data-alert-file`) and any other path as its name, while the page
-itself is untouched. What the person sees and does is
-[viewer-ux.md](viewer-ux.md#feedback)'s. A link opens the ordinary way unless the host supplies
-`links.open` (a page in a sandboxed frame hands it to its host), which every link of the
-menu, of Settings and of the navbar follows. The colour scheme is Settings' Theme (`colorScheme`, a `CadViewer`
-prop), over a file and on the home alike; no host has a light/dark button of its own, and
-Display holds no appearance control. `language` (`{ locale, inferred, choice, onChoiceChange }`, a `CadViewer` prop) is the person's
-language for Settings' Language: `choice` null is Automatic, `inferred` what Automatic
-means; both apps keep the choice in the person's settings (`/api/v1/settings`' `language`, the
+something in, opened by Settings' Send feedback, the navbar's Feedback and an alert card's Report bug (on Bug, with the
+card attached), each only where the host has `feedback`. It sends the report through the host's `feedback.send`, never
+to the network itself: both apps take it from the shared shell (`@cad/ui/shell`), which hands it the workspace's
+`feedback` (`@cad/core/client`) only where the service names the feature for this person (`GET /api/server`'s
+`features.feedback`: a computer's service always, the hosted one to a signed-in account on a stage that names its API;
+`feedbackOf`), so a visitor of a shared document is offered none of the three; the workspace posts it to the viewer service (`POST /api/feedback`, through the tunnel in the
+CAD app, whose frame reaches nothing else), and the service sends it on to the project's API, adding its version,
+platform and agent app where the person leaves diagnostics in. `feedback.context()` answers what it would add, which
+the dialog shows under What's sent before it goes. A refused report rejects with a `CadFeedbackError` (`status`,
+`error`, a 429's `retryAfter`; status 0, or 502 `unreachable`, where the API was not reached). What an alert attaches
+is `kit/status/bugReport.js`'s `alertReport`: its title, message, failure and Details, and the file's name, each cut
+to the API's limits. No path of the machine goes with it: the file's path is its name wherever the card writes it,
+and so is every other path of this machine (POSIX, a drive's with either slash, a share's, a file URL's, one quoted
+with spaces, one encoded in a request's URL: `feedback/paths.js`); a URL, a version, a fraction and words joined by a
+slash stay. The dialog's Take screenshot takes a picture of the page (`feedback/pageShot.ts`, with
+`modern-screenshot`), the dialog standing aside while it is read (`DialogContent`'s `overlayClassName` hides its
+overlay with it), and it reads only the page: no font is fetched and an image from another origin is drawn blank, so
+it works in a sandboxed frame. Where there is a view on screen, `CadViewer` gives it the view's own picture
+(`ViewCaptureContext`: the live view's `capture`, as a copy of the view makes it), put in where the view's canvas
+(`data-cad-view`, which `useViewerRuntime.js` marks) stands, since a rasteriser reads a WebGL canvas as blank. Nor
+does the picture show a path of the machine: its copy of the page is scrubbed as the report is (`feedback/paths.js`),
+an alert card's words as `alertReport` has them (the card names its file, `data-alert-file`) and any other path as
+its name, while the page itself is untouched. What the person sees and does is
+[viewer-ux.md](viewer-ux.md#feedback)'s. A link opens
+the ordinary way unless the host supplies
+`links.open` (a page in a sandboxed frame hands it to its host), which every link of
+Settings and the navbar follows. The colour scheme is Settings' Theme row (`colorScheme`, of `CadViewer`'s
+`shell`: `@cad/ui/shell`'s `useAppearance`, the person's theme in `/api/settings`' `theme`, the `theme` section of
+`settings.json`, the tab's record keeping a copy for the first paint; a tab's choice an earlier release kept there is
+carried over once where the person has none, and an engine that keeps no theme leaves it the tab's); no host has a
+light/dark button of its own, and the display column holds no appearance control. `language` (`{ locale, inferred, choice, onChoiceChange }`, of `CadViewer`'s `shell`) is the person's
+language for Settings' Language row: `choice` null is Automatic, `inferred` what Automatic
+means; both apps keep the choice in the person's settings (`/api/settings`' `language`, the
 `language` section of `settings.json`), so it holds for every CAD view. `navigationGizmo` (`{ value, onChange }`, a
 `ViewerHost` field: `"axes"`, the axis balls, the default, or `"cube"`) is the person's navigation, the control every 3D
-view's corner turns the camera with, and Settings' Navigation row that changes it; `CadViewer` reads and keeps it
-through its client's `navigation` (`useNavigationGizmo` over the client's live store, `@cad/core/client/personSetting.js`:
-`/api/v1/settings`' `navigation`, the `navigation` section of `settings.json`, read as the view starts and when the
-person comes back to the page, in the one read that brings the Background too), so both apps share one choice;
-a host that keeps it itself hands its own, and one with neither gets the axis balls and no row. `showGrid` (`{ value, onChange }`) is the person's Show
-grid the same way (the client's `grid` store: `/api/v1/settings`' `grid`, the `grid` section of `settings.json`, on by
-default). Settings → Appearance offers the host's Background, Navigation and Show grid choices.
-`community` (`{ donate, discord }`, each `{ value, onChange }` or
-null) is whether the person shows the navbar's Donate and Discord: `CadViewer` reads and keeps it through its client's
-`community` (`/api/v1/settings`' `community`, the `community` section of `settings.json`: both shown by default), so
-both apps share one choice; Settings' Community switches change it. A host with none shows both. `appSettings` (`{ id, label, checked, info?, disabled?, onCheckedChange }[]`, `info` the
-hint of an info icon beside the name; a `CadViewer` prop) are the host's own on/off settings: switches in Settings'
-Privacy, in the order they come (Telemetry, in both apps), the same over a file and the home; nothing of them reaches a renderer, and Display holds none. The
+view's corner turns the camera with, and Settings' Navigation row that changes it; `CadViewer` takes it from its
+`shell`'s `display` (`@cad/ui/shell`'s `useViewerShell`: `/api/settings`' `navigation`, the `navigation` section of
+`settings.json`, read with the rest of the settings and again when the engine says they changed), so both apps share
+one choice; a host that keeps it itself hands its own, and one with neither gets the axis balls and no row. `showGrid`
+(`{ value, onChange }`) is the person's Show grid the same way (`/api/settings`' `grid`, the `grid` section of
+`settings.json`, on by default): every 3D view's grid follows it; a host with neither
+keeps the grid per file. The Background is the same (`background`, `{ value, onChange }`: `/api/settings`'
+`background`, System by default). Settings' Appearance holds these three; the display column holds the file's own
+alone. `community` (`{ donate, discord }`, each `{ value, onChange }` or null) is whether the person shows the
+navbar's Donate and Discord, the same way (`ViewerShell.community`: `/api/settings`' `community`, written as
+`{ community: { donate } }` or `{ community: { discord } }`, both shown by default and where the engine says nothing);
+Settings' Community switches change it, and a host with none shows both, with no Community section. A
+share's page, with no engine to keep them, holds them for the page alone. `appSettings` (`{ id, label, checked, info?, section?, disabled?, onCheckedChange }[]`, `info` the
+row's muted sentence, `section` `"privacy"` (the default) or `"updates"`; of `CadViewer`'s `shell`) are the host's own
+on/off settings: Settings' switches, in the order they come (Telemetry, then Share by link where the engine says
+whether sharing is on, in Privacy; Automatic updates, in Updates, only where cad updates itself), the same wherever
+Settings opens from; nothing of them reaches a renderer, and the display column holds none. The
 host owns what each one does and where it is kept.
 `@cad/ui/consent` is the usage stats toggle both apps share:
-`useAnalyticsConsent(consent, locale)`, which turns the host's consent call into its `appSettings` row
+`useAnalyticsConsent(consent, answer, locale)`, which turns the person's answer as the host holds it, and how it is changed, into its `appSettings` row
 (Telemetry). Nothing asks: the server's telemetry is on by default once a `cad` command
-has said so. The host supplies the call and where the answer is kept.
+has said so. The host holds the answer and keeps a change (the shared shell: the person's settings).
 `@cad/ui/whats-new` is What's new, the dialog both apps show once after a release is installed
 whose notes say what it brought (`notes.js`: by minor version, at most three items, their words the
-locale files'): `useWhatsNew(whatsNew)` reads the host's call (`/api/v1/settings`' `whats_new`,
+locale files'): `useWhatsNew(settings, see)` reads the settings the host holds (`/api/settings`' `whats_new`,
 `{ seen, release }`: the releases whose notes the person has seen, kept in the `whats_new` section of
 `settings.json`, and the one the engine runs) and gives the release to show and `dismiss`, which the
-host hands `CadViewer` as `whatsNew`. CadViewer says it, the stock Dialog with one Got it, over the
+host hands `CadViewer` as its `shell`'s `whatsNew`. CadViewer says it, the stock Dialog with one Got it, over the
 home or a file's view once its renderer is up, never over a loading page; every way it closes keeps
 it seen for every view, and a write that fails still closes it. A new person is shown nothing new: the
-server decides, once, whether a device was updated (`cad_server/whats_new.py`). A host leaves
+server decides, once, whether a device was updated (`cad/_viewer/whats_new.py`). A host leaves
 `whatsNew` out where a dialog has no room (the CAD app's cards) or while its own notice covers the
-view (the engine gone).
+view (a link that no longer works).
 The shell handles placement and hides the toolbar in
 Preview; the host owns callbacks and preferences. None of these imply platform
 detection or move application-specific release/network behavior into shared UI.
 
+There are no document tabs in the page: the browser's tabs are the viewer's. A host says how a document or a project
+opens in one. `navigation.hrefOf(target)` is a target's own address, for a real link: the navbar's project name
+(`project.href`, which the host fills from it) and the search's rows are links where it answers, so ⌘ or Ctrl and a
+click, a middle click and the link's own menu are the browser's, and a plain click stays in this view. A host whose
+pages have no address of their own (the CAD app's, in an app's frame) has none, and they are buttons.
+`navigation.openBeside` is the item that opens a target beside this view: the file menu's Open in new tab (`kind:
+"tab"`) or Open in browser (`"browser"`, left out where Open in's Browser is there already) for the document on
+screen, and the search's ⌘Enter and its rows' small button. Absent, neither is offered.
+
+`CadViewer` mounts the search of every document (`search/DocumentSearch.tsx`; [Search](viewer-ux.md#search)) once,
+over a document and over the home, where the view has a home: it reads the home's Recents and the projects
+(`workspace.home('recents')`), and a project's files with the words typed (`workspace.home('project/<id>', { q })`)
+as it opens, a picture through `workspace.picture(row)` for the rows on screen, and opens a row as the home's cards do
+(`onOpen`), so the navbar keeps the row's name until the document is read. The document on screen and its project
+are `CadViewer`'s own, from the document's read.
+
+A backend that does not answer takes nothing off screen. The host says so (`CadViewer`'s `connected`: false while
+its events are lost), and the navbar shows "Not live" until it says true again; the view, its tools and its settings
+stay. A failure of something a person asked for where nothing answered (`isEngineUnreachable` from `@cad/core/client`:
+a request's `failure.kind` is `network`, as `requestViewerJson` and `fetchViewer` say it) is said in one line beside
+the control used (`file-viewer/unreachable.jsx`: `CadViewer`'s `onError` and the shell's settings writes say it there,
+and hand on any other failure, which `CadViewer` says in its alert card where the host takes none); the home says it in
+its place's line and Export in its toast. A backend that answers
+and refuses the page (`isEngineRefused`) is the host's own notice.
+
 A file that will not open leaves the navbar (where the host draws one) over a page of the host's
 (`presentation.error`). `CadViewer`'s says "File does not exist" and the file's path
-when it is missing (`isMissingFileError`) -- for a document named by its id, the engine's words,
-which name the command that builds it again, under a title of the state the engine names
-(the client's error's `state`, from the catalog's `missingState`): "This model is not saved"
-(`unsaved`), "This model’s script is gone" (`detached`), else "This model is no longer held" --
-and "Could
+when it is missing (`isMissingFileError`) -- for a document named by its id, "This model is no longer held" over the
+engine's words -- and "Could
 not open that file" and the reason otherwise, each with a Go home button where the host has a home.
 
 The viewport's edges and corners are the shell's, never the host's: the tool strip at the
@@ -665,9 +763,14 @@ moving as it opens or shuts (collapsed on its own where under 640px of the view 
 opens or closes it on that file; a mouse resting on its toggle peeks
 it over the model as a floating card, and only the toggle pins it), Quick Edit's bar always at the bottom, one row (its attachments a row above it while something is picked), centred on the window as the strip is
 (the panel never moves either; where they meet it they stand over it), the bottom row Quick Edit's alone, and at the
-top-right the desktop navigation gizmo or a flat view's zoom menu. Models and boards centre their display column on the viewport's right edge. The renderer portals Preview into the navbar's view slot for a 3D view or a board
-(`NavbarViewSlotContext`, `NavbarViewControls.jsx`). On a phone gestures navigate the model,
-and the panel is a sheet from the left (shadcn's Sheet, portalled into the viewer's element:
+top-right the camera's own control alone: the axis balls, their yellow centre ball Home (a 100px box,
+its opening-view balls 12px off the top and right edges) or the view cube (a 6rem box, 2px from the right edge and 8px off the top), as `navigationGizmo` says, or a flat view's
+"100%" zoom dropdown. How the picture is drawn is the display column's (`kit/shell/DisplayColumn.jsx`), centred on
+the viewport's right edge: a 3D view's Style and Projection, then its effects (Clip, Explode); a GSL model's Detail,
+Projection and Clip; a board's Side and Style; a drawing and a schematic have none. A 3D view's or a board's Preview
+is the navbar's: the file viewer draws a view slot at its right end (`file-viewer/navbarSlots.js`'s
+`NavbarViewSlotContext`) and the view portals it in (`NavbarViewControls.jsx`). On a phone the slot holds the same
+Preview, gestures navigate a 3D model (no axis balls or cube), and the panel is a sheet from the left (shadcn's Sheet, portalled into the viewer's element:
 `ViewerElementContext`), so a host keeps the viewer's element round its view. A host's one notice goes through the shell
 too: `notice` is drawn at the top-right, under the corner (an inset under its lowest control), once the
 file is on screen, never while it loads or after it failed to, with Quick Edit stacked under
@@ -695,9 +798,10 @@ view with no host clipboard gets no icon. Each host makes its port copy wherever
 web falls back to the page's copy command when the browser refuses the asynchronous
 clipboard, and so does the CAD app when its host grants its frame no clipboard.
 
-A copied reference names its file by its absolute path (`<path>#<selector>`), a model by its
-document id (`<id>#<selector>`), and so does a copied Quick Edit: every view spells a file the same way, so a reference pasted
-into a chat or a tool says exactly which file it means.
+A copied reference names its file by its absolute path (`<path>#<selector>`), a model's `.xbf` as every other file,
+however its document was opened (by its id, by its path, from a row of the home), and so does a copied Quick Edit, its
+`File:` line and its references by that path. A shared document is named by its link. Every view spells a file the same
+way, so a reference pasted into a chat or a tool says exactly which file it means.
 
 Nothing of the tools view sits at the bottom centre: the bottom row is Quick Edit's, and Preview's playbar stands
 there in Preview alone, for a file with routines. A host whose own control floats over

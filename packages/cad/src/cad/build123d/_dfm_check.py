@@ -1,7 +1,6 @@
-"""The manufacturing check of exact geometry: what ``cad.<type>.dfm(source, process=...)`` runs for a
-STEP, an xbf or a document the engine holds, once its options are resolved (``cad._internal.manufacturing``)
--- in one of the engine's checks processes (``held``), or in this process where no engine can be reached
-(``measure``) -- and what ``cad.build123d.dfm(shape, process=...)`` runs for a live shape.
+"""The manufacturing check of exact geometry: what ``cad dfm FILE --process ...`` runs for a
+STEP or an xbf, once its options are resolved (``cad._internal.manufacturing``) -- in the process its caller
+starts and holds to a check's limits (``held``, ``measure``).
 
 The document is read as the engine reads it (``_dfm_brep.read``); the process's module measures it
 (``_dfm_cnc``, ``_dfm_sheet``, ``_dfm_molding``, ``_dfm_printing``: each ``measure(document, options,
@@ -14,14 +13,13 @@ options resolved for it then (``manufacturing.declared``).
 from __future__ import annotations
 
 import importlib
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from cad.build123d import _dfm_brep
 
-__all__ = ["checked", "dfm", "held", "measure", "measure_declared"]
+__all__ = ["held", "measure", "measure_declared"]
 
 
 #: A solid of less volume than this fraction of its box's diagonal cubed holds no material: zero volume.
@@ -239,7 +237,7 @@ def measure_declared(document_type: str, source: Any, given: dict[str, Any], can
 
 
 def held(source: Any, check: dict[str, Any], read: Any = None) -> dict[str, Any]:
-    """The check one of the engine's checks processes runs of a document it holds (``source``, an
+    """The check a measuring process runs of a document it read (``source``, an
     ``export.Source``: a STEP's or an xbf's file, a held document's bytes), as ``check`` asks it
     (``{"type", "process", "resolved", "candidates", "given"}``, its options resolved by the caller,
     ``manufacturing.options``), measured in memory (``_dfm_brep.of_source``). Plain data, which the caller
@@ -271,101 +269,3 @@ def held(source: Any, check: dict[str, Any], read: Any = None) -> dict[str, Any]
     except ArgumentRefused as refused:
         return {"refused": str(refused)}
     return {"measured": {"process": process, "resolved": resolved, "report": report}}
-
-
-def checked(shape: Any, process: str | None, given: dict[str, Any], *, candidates: bool = False,
-            name: str | None = None, strict: bool = False) -> Any:
-    """The check of a live build123d shape, as a ``CheckResult``: its options resolved as a STEP's are, its
-    findings at refs of the document the engine would make of it. With no ``process``, the one its parts
-    declare (``manufacturing.declared``). ``ArgumentRefused`` naming the parameter for what is no shape, and
-    for an option's value (a Python caller's words: ``manufacturing.parameters``)."""
-    from cad._internal import manufacturing
-    from cad._internal.dfm import Unmeasured, _common
-    from cad._internal.refused import ArgumentRefused
-
-    if not hasattr(getattr(shape, "wrapped", None), "ShapeType"):
-        raise ArgumentRefused(f"shape is a build123d shape (a Part, a Solid, a Compound of labelled parts), not "
-                              f"{'None' if shape is None else 'a ' + type(shape).__name__}")
-    try:
-        _common.require_bool("strict", strict)
-        if process is None:
-            # A live shape keeps its parts' materials, as a model's document does (a STEP does not): read as a
-            # model's.
-            manufacturing.options("model", None, given, candidates=candidates)
-            snapshot = manufacturing.default_printer("model", None, given)
-            document = _dfm_brep.parts_of(shape, name=name)
-            label = Path(document.name or "shape")
-            try:
-                process, resolved, measured = _declared(document, "step", given, candidates, "shape",
-                                                        printer_snapshot=snapshot)
-            except Unmeasured as failure:
-                return manufacturing.not_checked(label, failure.message, failure.code)
-            return manufacturing.finish(label, {"process": process, **measured}, process, resolved, candidates,
-                                        strict)
-        resolved = manufacturing.options("step", process, given, candidates=candidates,
-                                         printer_snapshot=manufacturing.default_printer("step", process, given))
-    except ArgumentRefused as refused:
-        raise ArgumentRefused(manufacturing.parameters(str(refused))) from None
-    assert resolved is not None
-    document = _dfm_brep.parts_of(shape, name=name)
-    label = Path(document.name or "shape")
-    try:
-        report = {"process": process, **_measured(document, "shape", process, resolved, candidates)}
-    except Unmeasured as failure:
-        return manufacturing.not_checked(label, failure.message, failure.code)
-    return manufacturing.finish(label, report, process, resolved, candidates, strict)
-
-
-def dfm(shape: Any, *, process: str | None = None, candidates: bool = False, strict: bool = False,
-        **options: Any) -> Any:
-    """The manufacturing check of a live build123d ``shape`` (a part, or an assembly's every part), as
-    ``cad.step.dfm`` checks a file: ``process`` is ``cnc``, ``sheet``, ``molding`` or ``printing`` -- with
-    none, the one the parts declare (``part.material = metals.aluminum(process=machined())``) -- and the
-    options are that process's, by the names ``cad.step.dfm`` takes (``tools=[3, 6]``, ``pull="z"``,
-    ``technology="sla"``); ``candidates`` ranks molding's pulls or printing's orientations instead, and
-    ``strict`` fails the check on a warning too. A ``CheckResult``: its ``status`` (``ok``, ``failed``,
-    ``not_checked``), its findings at refs (``plate/face 7``), each rule's verdict with its figure and its
-    limit, and its ``measurements``, the report. ``TypeError`` for an option no process takes."""
-    from cad._internal import manufacturing
-
-    unknown = sorted(set(options) - set(manufacturing.KINDS) | ({"units"} & set(options)))
-    if unknown:
-        raise TypeError(f"dfm() got an unexpected keyword argument {unknown[0]!r}")
-    return checked(shape, process, options, candidates=candidates, strict=strict)
-
-
-def cnc(shape: Any, *, material: str | None = None, axes: int | None = None,
-        turning: bool = False, tools: Any = None, stock: Any = None, strict: bool = False) -> Any:
-    """CNC machining's check of ``shape``: ``dfm(shape, process="cnc", ...)``."""
-    return checked(shape, "cnc", {"material": material, "axes": axes, "turning": turning,
-                                  "tools": tools, "stock": stock}, strict=strict)
-
-
-def sheet_metal(shape: Any, *, material: str | None = None,
-                thickness: float | None = None, k_factor: float | None = None, bend_radius: float | None = None,
-                kerf: float | None = None, sheet_size: Any = None, strict: bool = False) -> Any:
-    """Sheet metal's check of ``shape``: ``dfm(shape, process="sheet", ...)``."""
-    return checked(shape, "sheet", {"material": material, "thickness": thickness,
-                                    "k_factor": k_factor, "bend_radius": bend_radius, "kerf": kerf,
-                                    "sheet_size": sheet_size}, strict=strict)
-
-
-def molding(shape: Any, *, material: str | None = None, pull: Any = None,
-            wall_limit: float | None = None, zero_tol: float | None = None, cavities: int | None = None,
-            candidates: bool = False, strict: bool = False) -> Any:
-    """Injection molding's check of ``shape``: ``dfm(shape, process="molding", ...)``."""
-    return checked(shape, "molding", {"material": material, "pull": pull,
-                                      "wall_limit": wall_limit, "zero_tol": zero_tol, "cavities": cavities},
-                   candidates=candidates, strict=strict)
-
-
-def printing(shape: Any, *, material: str | None = None, technology: str | None = None,
-             build_volume: Any = None, angle_limit: float | None = None, layer_height: float | None = None,
-             nozzle: float | None = None, printer: Any = None, candidates: bool = False,
-             strict: bool = False) -> Any:
-    """3D printing's check of ``shape``: ``dfm(shape, process="printing", ...)``."""
-    return checked(shape, "printing", {"material": material, "technology": technology,
-                                       "build_volume": build_volume, "angle_limit": angle_limit,
-                                       "layer_height": layer_height, "nozzle": nozzle,
-                                       "printer": printer}, candidates=candidates,
-                   strict=strict)

@@ -69,7 +69,7 @@ test("a four-bar's crank has no handle and no control: its driver's knob moves i
   const handles = robotJointHandles(THREE, prepareRobotJointHandles(THREE, robot, scene), scene, {}, () => {});
   assert.deepEqual(handles.map(({ id, kind }) => `${id}:${kind}`), ["output_joint:revolute"]);
   assert.deepEqual(robot.articulation.controls.map(({ id }) => id), ["output_joint"]);
-  // At a key of the curve the crank is exactly where cadgen's closed form put it.
+  // At a key of the curve the crank is exactly where cad's closed form put it.
   const { curve } = robot.articulation.joints.find(({ id }) => id === "input_joint").turn;
   const key = Math.floor(curve.input.length / 3);
   scene.setControlValues({ output_joint: curve.input[key] });

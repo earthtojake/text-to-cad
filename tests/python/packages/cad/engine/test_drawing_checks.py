@@ -1,4 +1,4 @@
-"""The DXF drawing checks the engine runs on every drawing it writes (`cad.engine.export.dxf`),
+"""The DXF drawing checks the engine runs on every drawing it writes (`cad._engine.export.dxf`),
 beyond what `test_dxf.DrawingChecksTest` pins: full-circle arcs and open polylines, the file
 round trip, the layer names a drawing's furniture uses, the evidence a file is a drawing,
 malformed splines and the layer table's linetypes."""
@@ -8,8 +8,14 @@ from pathlib import Path
 
 import ezdxf
 
-from cad.engine.export import dxf as drawing_checks
-from cad.engine.export.dxf import (DrawingValidationError, layer_allows_open_geometry, layer_intent, raise_on_error_findings, validate_drawing_document, validate_dxf_file)
+from cad._engine.export import dxf as drawing_checks
+from cad._engine.export.dxf import (
+    DrawingValidationError,
+    layer_allows_open_geometry,
+    layer_intent,
+    raise_on_error_findings,
+    validate_drawing_document,
+)
 from tests.python.support.tmp_root import temporary_directory
 
 
@@ -45,7 +51,7 @@ class PathChecksTest(unittest.TestCase):
         with self.assertRaises(DrawingValidationError):
             raise_on_error_findings(findings, label="empty")
 
-    def test_validate_dxf_file_roundtrip(self) -> None:
+    def test_a_saved_drawing_read_back_passes_the_checks(self) -> None:
         document = _new_document()
         document.modelspace().add_lwpolyline(
             [(0, 0), (40, 0), (40, 20), (0, 20)], close=True, dxfattribs={"layer": "CUT"}
@@ -54,7 +60,7 @@ class PathChecksTest(unittest.TestCase):
             path = Path(root) / "outline.dxf"
             document.saveas(str(path))
 
-            self.assertEqual([], validate_dxf_file(path))
+            self.assertEqual([], validate_drawing_document(ezdxf.readfile(str(path))))
 
 
 class LayerIntentTokenTest(unittest.TestCase):
@@ -147,7 +153,7 @@ class MalformedSplineTests(unittest.TestCase):
     """
 
     def test_unusable_spline_control_points_skip_the_entity(self) -> None:
-        from cad.engine.export.dxf import _open_endpoints
+        from cad._engine.export.dxf import _open_endpoints
 
         _MISSING = object()
 
@@ -171,7 +177,7 @@ class MalformedSplineTests(unittest.TestCase):
         self.assertIsNone(_open_endpoints(_FakeSpline([None, None])))  # TypeError: None points
 
     def test_usable_spline_control_points_give_open_endpoints(self) -> None:
-        from cad.engine.export.dxf import _open_endpoints
+        from cad._engine.export.dxf import _open_endpoints
 
         class _PointySpline:
             closed = False
@@ -189,7 +195,7 @@ class MalformedSplineTests(unittest.TestCase):
         )
 
     def test_a_closed_spline_has_no_endpoints(self) -> None:
-        from cad.engine.export.dxf import _open_endpoints
+        from cad._engine.export.dxf import _open_endpoints
 
         class _ClosedSpline:
             closed = True
@@ -208,12 +214,14 @@ class LayerTableIntentTest(unittest.TestCase):
     """Two standard layer properties say "not a cut path" without naming the layer so."""
 
 
-    def test_a_hidden_or_centre_linetype_is_annotation(self) -> None:
+    def test_a_hidden_dashed_or_centre_linetype_is_annotation(self) -> None:
         document = ezdxf.new("R2010", setup=True)
         document.layers.add("VERDECKT", linetype="HIDDEN")
+        document.layers.add("GESTRICHELT", linetype="DASHED")
         document.layers.add("MITTE", linetype="CENTER")
         intents = drawing_checks.layer_table_intents(document)
         self.assertEqual("reference", intents["VERDECKT"])
+        self.assertEqual("reference", intents["GESTRICHELT"])
         self.assertEqual("reference", intents["MITTE"])
 
     def test_a_dashed_BEND_layer_stays_a_bend(self) -> None:
@@ -221,7 +229,10 @@ class LayerTableIntentTest(unittest.TestCase):
         # the bend checks want to know it is a bend.
         document = ezdxf.new("R2010", setup=True)
         document.layers.add("BEND", linetype="DASHED")
-        self.assertEqual("bend", drawing_checks.layer_table_intents(document).get("BEND", "bend"))
+        document.layers.add("FALZ", linetype="DASHED")
+        intents = drawing_checks.layer_table_intents(document)
+        self.assertEqual("bend", intents["BEND"])
+        self.assertEqual("reference", intents["FALZ"])
 
     def test_a_plain_cut_layer_declares_nothing(self) -> None:
         document = ezdxf.new("R2010", setup=True)

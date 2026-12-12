@@ -1,7 +1,7 @@
 # f1 models
 
 `models/f1` on cadgen 0.8: an original ground-effect Formula 1 concept car. `f1.py`
-is the one model (`@model`; a run writes nothing):
+is the one model (`@xbf`; a run writes nothing):
 
 | Script | Model | What it is |
 | --- | --- | --- |
@@ -13,10 +13,10 @@ is the one model (`@model`; a run writes nothing):
 Build from this folder: `python f1.py`.
 
 ```
-python f1.py                                         # prints the car's id: and view:
-cad model snapshot "$ID" drs.png --pose drs_open
-cad model snapshot "$ID" lock.png --pose full_lock_left
-cad model export "$ID" GLB/f1.glb                       # the five clips
+python f1.py                                         # saves the car as f1.xbf, printing its view:
+cad snapshot f1.xbf drs.png --pose drs_open
+cad snapshot f1.xbf lock.png --pose full_lock_left
+cad export f1.xbf GLB/f1.glb                         # the five clips
 ```
 
 ## How it is built
@@ -86,7 +86,7 @@ the loops' tree -- each moving child on a joint to the part that holds it, the
 closing links unjointed -- and every pose of them is solved in Python from the
 `lib/spec.py` hardpoints the geometry is built from (the old clips' solves, kept).
 Each joint is authored where its parts stand as built and paired by its label
-(`connect_to` would move a child that a later build replays as it stands):
+(`attach` would move a child that a later build replays as it stands):
 
 | Joint | Kind | On -> moves | Range |
 | --- | --- | --- | --- |
@@ -106,7 +106,7 @@ carries each as a clip.
 
 ### The teardown
 
-The old `showcase`, `teardown` and `engine` clips are GLB animations (`cad.gltf`),
+The old `showcase`, `teardown` and `engine` clips are GLB animations (`cad.build123d.animation`),
 with their names and durations; each ends where it starts, as the old looping clips
 did, and carries no loop of its own (players repeat a clip). Each child but the
 monocoque moves along its old direction by its old distance, and the power unit's

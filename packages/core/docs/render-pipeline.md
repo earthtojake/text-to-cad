@@ -1,8 +1,8 @@
 # Render Pipeline
 
-`@cad/core` exposes a staged render for the viewer, the docs hero and the OCCT parity
-bench's headless page: a family's scene builder makes the scene, `renderModel` draws it on a
-canvas, and `captureModel` (the parity page's) returns its pictures.
+`@cad/core` exposes a staged render for the viewer, the docs hero and the headless snapshot
+page: a family's scene builder makes the scene, `renderModel` draws it on a
+canvas, and `captureModel` (the headless page's) returns its pictures.
 
 ```js
 const scene = createGlbScene(THREE, document, options);      // or buildMeshScene, createRobotScene, createXbfScene
@@ -23,12 +23,12 @@ The stages keep ownership narrow:
 - A family builder owns its scene: `createGlbScene` (`lib/render/glbScene.js`),
   `buildMeshScene` (`lib/render/meshScene.js`), `createRobotScene`
   (`lib/urdf/robotScene.js`), `createXbfScene` (`lib/xbf/xbfScene.js`, an engine
-  document read by `loadXbfDocument` from the engine that serves it: one geometry per
+  document read by `loadXbfDocument` from its source's bytes: one geometry per
   prototype over its XBM2 buffer's own typed-array views, one placed group per instance, CAD
   edges by class from the edge table, faces, edges and vertices picked by ordinal; the
   document's edges are the view's `edges`, which the scene wears through `setEdgeLook`; its
-  regular modes are drawn in the engine's look, `GET /api/v1/look`, and its environment image,
-  `GET /api/v1/look/environment`, read beside the document: `lib/xbf/xbfLook.js`). Each returns the
+  regular modes are drawn in the engine's look as the page holds it, core's record of it and the environment image
+  the page's build holds, read once for the page: `lib/xbf/xbfLook.js`'s `xbfPageLook`). Each returns the
   scene contract of
   `lib/viewer/sceneContract.js`, and each scene gives a sibling (`createSibling()`): a
   second scene of the same file with its own objects, materials and look over the first's
@@ -64,24 +64,24 @@ The stages keep ownership narrow:
   OCCT draws them as they were displayed, which is most of what still differs. Both step them alike
   in the depth test: an engine document's surface that writes depth steps back a hair (polygon
   offset 1, 1) so the edges on it win, and a see-through one, which writes none, a hair forward
-  (0, −4: `lib/viewer/surfaceLook.js`'s `SEE_THROUGH_OFFSET`, whatever the look, and OCCT's
-  stills' `render/occt.py`). A translucent part lying on an opaque one (a diffuser on its baffle)
+  (0, −4: `lib/viewer/surfaceLook.js`'s `SEE_THROUGH_OFFSET`, whatever the look, and the engine's
+  stills' `render/core.py`). A translucent part lying on an opaque one (a diffuser on its baffle)
   is then in front of it at every pixel; stepped back alike, the two were decided pixel by pixel by
   how each one's triangles rounded their depth, in shards.
 - `captureModel` draws the scene headless and returns its pictures, with no filesystem
-  writes. The engine's stills are OCCT's (`cad <type> snapshot`); this headless scene is what the
-  renderer parity measurement drives beside OCCT (`scripts/bench/occt_parity.py`).
+  writes. The engine's stills are libcad's software renderer's (`cad snapshot`); this headless
+  scene is what the headless snapshot page drives.
 
 ## Modules
 
 ### `common/viewSettings.js` and `common/sceneSettings.js`
 
-`normalizeViewSettings(display)` is the strict public schema shared with the parity page's
-snapshot job and mirrored by `cad <type> snapshot`'s `--display`, but for `appearance`, which a snapshot never takes (every
+`normalizeViewSettings(display)` is the strict public schema shared with the headless page's
+snapshot job and mirrored by `cad snapshot`'s `--display`, but for `appearance`, which a snapshot never takes (every
 snapshot is light). It preserves omitted groups and inherited appearance, defaulting
 only `mode` to `solid`. A file's modes, in order, are `solid`, `shaded`, `parts`,
 `xray`, `hidden-line`, `wireframe` and `scribble` (`VIEW_MODE_VALUES`; the last is the
-viewer's alone, which `cad <type> snapshot` does not take); `grid` is a boolean
+viewer's alone, which `cad snapshot` does not take); `grid` is a boolean
 switch every mode draws, off unless said. Appearance, camera, clip and exploded are
 shared. A mode is a look at its own defaults: it has no settings of its own, and
 anything else (a per-mode tree, a style group) fails validation.
@@ -91,7 +91,7 @@ anything else (a per-mode tree, a style group) fails validation.
 ```
 
 Preview's photographic look (Render) is no mode: it is asked for on its own, by the
-viewer's Preview and the parity page, over the same display. Its own settings
+viewer's Preview and the headless page, over the same display. Its own settings
 (`PreviewSettings`: `parts`, `lighting`, `background`, `floor`) are the viewer's,
 kept beside the display, never in it (`normalizePreviewSettings`,
 `resolvePreviewSettings`, `previewSettingsChanged`). `readViewSettings` and
@@ -112,7 +112,7 @@ turns, its ink alone shivering by a fraction of a pixel). With `preview: true` i
 resolves Render whatever the mode: perspective, no edges, no grid and the photographic
 studio, from `previewSettings`. The modes use the shared camera, orthographic by default.
 The grid is the same measuring grid in every mode (`viewGridDefaults`). The view's
-capabilities are explicit injected lists (`viewFeaturesForKind`): an engine document (a STEP,
+capabilities are explicit injected lists (`viewFeaturesOf`, by the view the registry gives the file's type): an engine document (a STEP,
 an `.xbf`) every mode (one part: no Parts, no Explode), a drawing Solid alone, any other 3D
 file Solid, and Parts where it has several parts (`scenePartCount`); a saved mode
 a view does not offer resolves as Solid without rewriting storage. Surface opacity
@@ -134,7 +134,7 @@ and normal effect colors. A mesh with several materials uses its first material
 as its cap color; texture and vertex-color variation are not sampled.
 
 `resolveViewSceneSettings({display, preview, previewSettings, camera, appearance, quality})` is the public
-Viewer/parity-page scene-policy boundary (`preview`: Render over the display, as above). Its `view` is the full grouped state;
+Viewer/headless-page scene-policy boundary (`preview`: Render over the display, as above). Its `view` is the full grouped state;
 `display` is the historical internal draw policy, including `surfaces` and
 edge color/visibility. `camera` combines the top-level pose with the grouped
 lens. Public top-level and per-output cameras contain pose/framing only;
@@ -520,9 +520,10 @@ snapshot-owned output policy: display, camera, quality, scene scale, outputs, th
 the view offers, and warnings. Studio scene quality is Preview's final when the job asks
 for `preview`; `quality` is the scene preset's render scale and shadow and environment
 sizes, and the job's `output.renderScale` overrides the first. A family scene passes
-`{ bounds, partCount, explodeParts }` for `meshData`; its job's kind resolves the view
-features (`viewFeaturesForKind`): an engine document has edges and every mode, any other
-family none, Parts only with several parts, and Explode only for a GLB of several.
+`{ bounds, partCount, explodeParts }` for `meshData`; the view the registry gives its job's kind resolves
+the view features (`viewFeaturesOf`, the rules the viewer's renderers name as their own): an engine document
+has edges and every mode, any other family none, Parts only with several parts, and Explode only for a scene
+whose parts move apart (a GLB of several).
 
 Snapshot `renderModel(THREE, model, { job, context })` holds a family scene wrapped by
 `headlessSceneModel` and returns a headless viewport:
@@ -565,9 +566,9 @@ that rest box.
   carries, so its rows run down the tree from the root).
 
 It does not write files: its caller does. Consumers use compiled `@cad/core`
-exports; the OCCT parity bench bundles this entrypoint into a snapshot page of its own, built
-on demand outside the wheel, and loads it in a headless Chromium to compare with OCCT's stills.
-The engine's own snapshots are drawn by OCCT and never load it.
+exports; `scripts/bundle/lib/snapshot_runtime.sh` bundles this entrypoint into a snapshot page of
+its own, built on demand outside the wheel, to load in a headless Chromium.
+The engine's own snapshots are drawn in software and never load it.
 
 ### `common/headlessScene.js`
 
@@ -577,14 +578,15 @@ STL and 3MF; URDF and SRDF; an engine document, `xbf`, whose `resolved.url` is i
 URL on the engine: `loadXbfDocument` + `createXbfScene`), or null for a STEP document. The
 dress carries the view's `edges` too, for a scene that draws CAD edges of its own (an engine
 document's), as the xbf renderer hands them to its scene in the viewer. A family is
-`{ load(job, { resources }), build(THREE, loaded, job), release(loaded) }`, each a call to
-the module the viewer's renderer calls: `loadRenderGlbDocument` + `createGlbScene`,
-`loadRenderMeshByUrl` + `buildMeshScene`, `loadRobot` + `createRobotScene`. A robot is
-drawn from the payload the engine resolved for it (`resolved.robot`: the articulation, the
-visuals at their rest placements, each mesh by a URL the snapshot's asset server answers)
-and posed as it is built, at the articulation's opening (every control at rest, then an
-SRDF's `home` group state: where the viewer opens it) with the job's `resolved.controls` on
-top, the bench's control values (`cad <type> snapshot` poses a robot by `--pose`).
+`{ load(job), build(THREE, loaded, job), release(loaded) }`, each a call to the module the
+viewer's reader calls: `loadMeshDocument` + `createGlbScene` or `buildMeshScene`,
+`loadRobotDocument` + `createRobotScene`. A mesh file's or a robot's job is read as the viewer
+reads it, as its document: opened on the engine at `resolved.url`'s origin by its file's
+path (`resolved.inputPath`, `GET /api/documents?path=`), each file by the name it lists. A
+robot is resolved in the page from its files and posed as it is built, at the articulation's
+opening (every control at rest, then an SRDF's `home` group state: where the viewer opens it)
+with the job's `resolved.controls` on top, the bench's control values (`cad snapshot` poses a
+robot by `--pose`).
 
 `headlessSceneModel(THREE, scene, headlessSceneDress(context.sceneSettings))` dresses the
 scene exactly as the viewer's viewport dresses one it adopts, with the look
@@ -598,7 +600,7 @@ The still's tight frame reads a skinned or morphed mesh where the GPU draws it.
 
 A still of a robot is posed as the viewer opens it — every control at rest, then an SRDF's
 `home` group state — with the job's `resolved.controls` on top (`scene.setControlValues`,
-`common/articulation.js`), the parity bench's control values. `cad <type> snapshot` poses a
+`common/articulation.js`), the headless page's control values. `cad snapshot` poses a
 document's or a robot's mechanism by `--pose`: a mechanism state's name, or a JSON object of
 joint values; a Quick Edit packet carries the same as `jointValues`.
 
@@ -650,5 +652,5 @@ the engine document it opens as.
   shared render code instead of loading assets or constructing render scenes
   inline.
 - Draw a GLB, a mesh file, a robot or an engine document with its family's scene builder, in
-  the viewer and on the parity page alike. Never give one host its own way to draw a family:
+  the viewer and on the headless page alike. Never give one host its own way to draw a family:
   `scripts/test/check-kit-boundaries.mjs` (`checkSharedSceneBuilders`) refuses it.

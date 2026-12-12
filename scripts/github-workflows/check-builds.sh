@@ -50,7 +50,7 @@ done
 # Ask the runtime bundler which paths it generates rather than repeating them
 # here, so this check cannot fall behind a new or renamed bundle output.
 generated_paths() {
-  "$REPO_ROOT/scripts/bundle/cadgen-runtime.sh" --print-outputs
+  "$REPO_ROOT/scripts/bundle/pages.sh" --print-outputs
 }
 
 check_generated_path() {
@@ -85,7 +85,7 @@ check_generated_path() {
   fi
 }
 
-# The generated paths are cadgen's BUILT runtime inside packages/, which no longer
+# The generated paths are cad's BUILT runtime inside packages/, which no longer
 # reaches git at all. main is the source branch AND what every installer clones, so the
 # shipping contract is checked over the tree itself, here, on every run:
 #

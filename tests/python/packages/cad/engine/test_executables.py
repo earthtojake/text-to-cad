@@ -13,7 +13,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import client, executables, places
+from cad._engine import client, executables
+from cad._state import places
 
 
 @unittest.skipIf(os.name == "nt", "a POSIX PATH and executable bits")
@@ -51,18 +52,18 @@ class DaemonWorkingFolderTest(unittest.TestCase):
     def test_the_daemon_stands_in_its_own_folder_never_the_shared_one_above_it(self) -> None:
         engine = Path(tempfile.mkdtemp(prefix="eng-")).resolve()
         self.addCleanup(shutil.rmtree, engine, True)
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(engine)}), \
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(engine)}), \
                 mock.patch.object(client.subprocess, "Popen") as started:
             client._spawn(None)
         self.assertEqual(started.call_args.kwargs["cwd"], str(engine))
         self.assertIsNone(places.folder_refusal(engine))
 
     def test_an_idle_worker_stands_in_the_engine_s_folder_and_never_one_others_can_write(self) -> None:
-        from cad.engine import worker
+        from cad._engine import worker
 
         engine = Path(tempfile.mkdtemp(prefix="eng-")).resolve()
         self.addCleanup(shutil.rmtree, engine, True)
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(engine)}):
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(engine)}):
             self.assertEqual(worker._neutral_folder(), str(engine))
             engine.chmod(0o777)
             self.assertEqual(worker._neutral_folder(), tempfile.gettempdir())
@@ -70,10 +71,10 @@ class DaemonWorkingFolderTest(unittest.TestCase):
 
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
-    # (``engine_daemon.isolate``); each test still names its own engine folder.
-    from tests.python.support import engine_daemon
+    # (``viewer_service.isolate``); each test still names its own engine folder.
+    from tests.python.support import viewer_service
 
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)
 
 
 if __name__ == "__main__":

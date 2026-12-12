@@ -1,8 +1,7 @@
-/** Portable identity: a file by its absolute path, a model by its document id; delivery addresses (HTTP/blob URLs) do not identify files. */
+/** Portable identity: a file by its absolute path (a model's, its .xbf); delivery addresses (HTTP/blob URLs) do not identify files. */
 export type ResourceRef =
   | { kind: 'workspace-file'; path: string; revision?: string }
-  /** A document the engine holds by its id alone (a model's): `path` is the id, never a filesystem path. */
-  | { kind: 'cad-model'; path: string; revision?: string }
+  /** A document by its link (a shared model's page): whole, or what is picked in it, in either selector grammar. */
   | { kind: 'url'; url: string; revision?: string };
 /** Zero-based UTF-16 coordinates; text ranges have an exclusive end. */
 export interface TextPosition { line: number; character: number }
@@ -16,10 +15,7 @@ export type PromptPart =
   | { id: string; kind: 'reference'; reference: PromptReference }
   /** `label` says what it is in a word or two ("Annotation"), for a message that names it by path; `path`, where it is already saved. */
   | { id: string; kind: 'attachment'; name: string; mimeType: string; content: Blob | PromiseLike<Blob>; about?: readonly string[]; label?: string; path?: string | PromiseLike<string>; inlineText?: string | PromiseLike<string | null> };
-/** The workspace the agent reading a message works in and the person's home, `/`-separated: how a message names each file (`displayPath`). */
-export interface PromptFolders { start?: string; home?: string }
-/** `folders`, where the host knows them: a message names its files by them; the parts keep the absolute paths. */
-export interface PromptContext { schemaVersion: 1; operationId: string; parts: readonly PromptPart[]; folders?: PromptFolders | PromiseLike<PromptFolders | null> }
+export interface PromptContext { schemaVersion: 1; operationId: string; parts: readonly PromptPart[] }
 export interface PromptDestinationState {
   kind: 'composer' | 'clipboard' | 'unavailable';
   available: boolean;
@@ -53,6 +49,45 @@ export interface PromptMessageOptions {
   attachmentText?: (part: Extract<PromptPart, { kind: 'attachment' }>) => string | null | undefined;
   /** Where an attachment was saved, for one that travels as a file; nothing for one sent beside the text. */
   attachmentPath?: (part: Extract<PromptPart, { kind: 'attachment' }>) => string | null | undefined;
-  /** The folders the message names files by (`displayPath`); none, each by its absolute path. */
-  folders?: PromptFolders | null;
+}
+/**
+ * A view a Quick Edit's snapshot packet carries (`snapshotPacket`): a snapshot job's own words, by the label its ink
+ * names it by ("view 1", "current view"), its picture's size (`width`, `height`) beside its camera.
+ */
+export interface SnapshotView {
+  label: string;
+  camera: { position: number[]; target: number[]; up: number[]; orthographicHalfHeight: number; zoom?: number } | string;
+  width?: number;
+  height?: number;
+  display?: Record<string, unknown> & { hidden?: string[]; isolated?: string[] };
+  kinematics?: Record<string, unknown>;
+  jointValues?: Record<string, number>;
+  animation?: { clip: string; time: number };
+  selection?: { hide?: string[]; focus?: string[] };
+}
+/** The ink a snapshot packet carries: an annotation file's document (`@cad/core/common/annotation.js`). */
+export interface SnapshotAnnotation { units?: string; parts?: Record<string, unknown>; marks: ReadonlyArray<Record<string, unknown>> }
+/** One job of a snapshot packet: a view, its picture named by its label alone. */
+export interface SnapshotJob {
+  camera: SnapshotView['camera'];
+  display?: SnapshotView['display'];
+  kinematics?: SnapshotView['kinematics'];
+  jointValues?: SnapshotView['jointValues'];
+  animation?: SnapshotView['animation'];
+  selection?: SnapshotView['selection'];
+  /** A 3D view's framing; a drawing's view has none. */
+  output?: { padding: 0; tightFrame: false };
+  outputs: Array<{ label: string; width?: number; height?: number }>;
+}
+/** A Quick Edit's snapshot packet: what `cad snapshot --job` draws again, made in the page. */
+export interface SnapshotPacket {
+  /** The file's address, as the message's `File:` line names it. */
+  input: string;
+  jobs: SnapshotJob[];
+  /** What a board's prompt names in it, which `--job` lights. */
+  references?: string[];
+  annotation?: { units?: string; parts?: Record<string, unknown>; marks: Array<Record<string, unknown>> };
+  /** With ink: the parts the view it was last drawn in hid and isolated, by their selectors within the file. */
+  hidden?: string[];
+  isolated?: string[];
 }

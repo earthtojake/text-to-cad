@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
-"""3D printing's measurements (``cad.trimesh._printing``) and its check (``cad.<type>.dfm(...,
-process="printing")``).
+"""3D printing's measurements (``cad.trimesh._printing``) and its check (``cad dfm FILE --process
+printing``).
 
 Each part is built with build123d so the correct answer is known from the
 construction rather than from a recorded run: a 2 mm wall is 2 mm because it
@@ -22,13 +22,15 @@ import trimesh
 from build123d import Align, Box, Cylinder, Polyline, Pos, Rotation, export_stl, extrude, make_face
 
 import cad
+from cad._engine import api
 from cad._internal import manufacturing
+from cad._internal.verbs import operation
 from cad.trimesh import _printing as dfam_tool
 
 
 def _dfm(path, process: str = "printing", candidates: bool = False, **given):
-    """A mesh's check measured in this process and finished as the public call finishes it. These tests are of
-    the measurement: ``cad.stl.dfm`` measures in a process of its own, held to a check's limits -- a second a
+    """A mesh's check measured in this process and finished as the command's check finishes it. These tests are of
+    the measurement: ``cad dfm`` measures an STL in a process of its own, held to a check's limits -- a second a
     check, and out of a test's reach to patch."""
     resolved = manufacturing.options("stl", process, given, candidates=candidates)
     found = manufacturing._measured_here({"type": "stl", "source": str(path), "process": process,
@@ -415,10 +417,10 @@ class FormatCoverageTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             stl = _stl(Box(20, 20, 15), tmp, "box")
-            cad.stl.export(stl, tmp / "box.3mf", tmp / "box.glb")
+            api.export(stl, tmp / "box.3mf", tmp / "box.glb")
             for kind, path in (("stl", stl), ("threemf", tmp / "box.3mf"), ("glb", tmp / "box.glb")):
                 with self.subTest(kind=kind):
-                    result = getattr(cad, kind).dfm(path, process="printing")
+                    result = operation(kind, "dfm")(path, process="printing")
                     facts = result.measurements["mesh"]
                     self.assertTrue(result.ok)
                     self.assertAlmostEqual(facts["volume_mm3"], 6000.0, delta=1.0)

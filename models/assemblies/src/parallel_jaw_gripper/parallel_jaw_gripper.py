@@ -48,7 +48,7 @@ import math
 import build123d as bd
 from bd_materials import metals
 
-from cad import model
+from cad import xbf
 from cad.build123d import configuration_sequence, mechanism_state
 
 # ---------------------------------------------------------------------------
@@ -206,7 +206,7 @@ def make_sample_workpiece():
     return workpiece
 
 
-@model
+@xbf
 def parallel_jaw_gripper():
     plate = make_base_plate()
 

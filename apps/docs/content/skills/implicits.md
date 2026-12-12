@@ -18,9 +18,9 @@ Your agent writes the model and gives each number you are likely to tune a range
 After each change your agent meshes the model and checks the mesh against the field: that it is closed, and that it holds the volume the field does. A size, a clearance or a volume is asked of the field itself, and a clearance can be proven for every slider value at once.
 
 ```bash
-cad gsl validate knob.gsl          # mesh the model and check the mesh against the field
-cad gsl snapshot knob.gsl knob.png # a picture of the checked mesh
-cad gsl export knob.gsl knob.3mf   # the checked mesh, as a file
+cad inspect knob.gsl              # mesh the model and check the mesh against the field
+cad snapshot knob.gsl knob.png    # a picture of the checked mesh
+cad export knob.gsl knob.3mf      # the checked mesh, as a file
 ```
 
 ## Limits
@@ -30,6 +30,7 @@ cad gsl export knob.gsl knob.3mf   # the checked mesh, as a file
 - **A passing check is a closed mesh of the field.** It does not say the part can be printed, which is the printing check of the `cad` skill's [manufacturing checks](/docs/cad#manufacturing-checks), or that a dimension is the one you asked for, which your agent measures on the field.
 - **Slider ranges are not enforced.** Your agent checks the model at each end of each range.
 - **macOS and Linux only.** The tool that reads the model has no Windows build.
+- **It stays on your computer.** `cad push` does not share a `.gsl`: export a mesh and share that.
 
 ## Ask for it
 

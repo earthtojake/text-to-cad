@@ -14,20 +14,20 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import build as engine_build
-from cad.engine import document
+from cad._engine import build as engine_build
+from cad._engine import document
 from bd_materials import metals
-from cad.engine.colors import linear
-from cad.engine.model import Model, step, stl, xbf
+from cad._engine.colors import linear
+from cad._engine.model import SUFFIXES, Model, step, stl, model
 
 MODEL = """
 import build123d as bd
-from cad.engine import xbf, step, paint
+from cad._engine import model, step, paint
 
 WIDTH = {width}
 
 
-@xbf("XBF/bracket.xbf")
+@model("XBF/bracket.xbf")
 def bracket():
     plate = bd.Box(WIDTH, 10, 2)
     plate = bd.fillet(plate.edges().filter_by(bd.Axis.Z), 1)
@@ -36,7 +36,7 @@ def bracket():
     return plate
 
 
-@xbf(out="out/frame.xbf")
+@model("out/frame.xbf")
 @step(out="out/frame.step")
 def frame():
     left = bracket().shape
@@ -71,11 +71,11 @@ class EngineCase(unittest.TestCase):
 
 class DecoratorTest(unittest.TestCase):
     def test_required_out_and_stacked_in_source_order(self) -> None:
-        @xbf("XBF/one.xbf")
+        @model("XBF/one.xbf")
         def one():
             return None
 
-        @xbf(out="a/b.xbf")
+        @model("a/b.xbf")
         @stl(out="b.stl")
         @step("two.step")
         def two():
@@ -87,45 +87,111 @@ class DecoratorTest(unittest.TestCase):
         self.assertEqual(two.targets(), [("xbf", here / "a/b.xbf"), ("stl", here / "b.stl"), ("step", here / "two.step")])
         self.assertEqual(two.identity, "test_build.py::two")
         with self.assertRaises(ValueError):
-            xbf(out="x.step")
+            model("x.step")
         with self.assertRaises(TypeError):
-            @xbf("XBF/takes.xbf")
+            @model("XBF/takes.xbf")
             def takes(value):
                 return value
 
-    def test_every_file_decorator_requires_an_explicit_path(self) -> None:
+    def test_a_path_is_optional_and_its_default_is_the_model_name_beside_the_script(self) -> None:
         from cad import dxf, glb, threemf
-        for decorator in (xbf, step, glb, stl, threemf, dxf):
+        here = Path(__file__).resolve().parent
+        for decorator, suffix in ((step, ".step"), (glb, ".glb"), (stl, ".stl"), (threemf, ".3mf"), (dxf, ".dxf"),
+                                  (model, ".xbf")):
             with self.subTest(kind=decorator.__name__):
-                with self.assertRaises(TypeError):
-                    decorator()
-                with self.assertRaises(TypeError):
-                    decorator(None)
-                with self.assertRaises(TypeError):
-                    decorator(lambda: None)
+                def arm():
+                    return None
 
-    def test_model_only_declares_and_file_decorators_imply_it(self) -> None:
-        from cad import model
+                kind = "xbf" if suffix == ".xbf" else [k for k, s in SUFFIXES.items() if s == suffix][0]
 
-        @model
+                def files(name: str, path: Path) -> list:
+                    # Each declaration writes its own file: a file decorator alone, that file alone.
+                    return [(kind, path)]
+
+                # Bare, with empty parentheses, and with None: each the model's name and the kind's suffix.
+                for declared in (decorator(arm), decorator()(arm), decorator(None)(arm)):
+                    self.assertEqual(declared.targets(), files("arm", here / f"arm{suffix}"))
+                # name= is the default's name; a path given is the file, as ever.
+                self.assertEqual(decorator(name="named")(arm).targets(), files("named", here / f"named{suffix}"))
+                self.assertEqual(decorator(f"out/given{suffix}")(arm).targets(), files("arm", here / f"out/given{suffix}"))
+                self.assertEqual(decorator(out=f"given{suffix}")(arm).targets(), files("arm", here / f"given{suffix}"))
+        # A GLB's options take no path to need one.
+        self.assertEqual(glb(tolerance=0.1)(lambda: None).plan()[-1].tolerance, 0.1)
+        for decorator in (step, glb, stl, threemf, dxf):
+            with self.subTest(kind=decorator.__name__), self.assertRaises(TypeError):
+                decorator(7)
+        # A model's own .xbf is @model's to name: a path, ending in .xbf.
+        for given in ("", 7):
+            with self.assertRaisesRegex(TypeError, r"@xbf\('…\.xbf'\) takes a path"):
+                model(out=given)
+        # Any other file: the suffix check every declaration makes.
+        with self.assertRaisesRegex(ValueError, r"@xbf\('…\.xbf'\): the file must end in \.xbf, not 'arm\.step'"):
+            model("arm.step")
+        # The path is positional, as every file decorator's is, or out=; given both, the positional one is the path.
+        self.assertEqual([output.kind for output in model("XBF/a.xbf")(lambda: None).outputs], ["xbf"])
+        self.assertEqual(model("a.xbf", out="b.xbf")(lambda: None).targets(), [("xbf", here / "a.xbf")])
+        self.assertEqual(step("a.step", out="b.step")(lambda: None).targets(), [("step", here / "a.step")])
+        # A file with no path is <name>.<ext> joined to the script's folder, whatever the name.
+        self.assertEqual(step(name="arms/left")(lambda: None).targets(), [("step", here / "arms" / "left.step")])
+
+    def test_declarations_stack_each_adding_its_file_and_one_kind_twice_is_refused(self) -> None:
+        from cad import xbf
+
+        @xbf
         def plain():
             raise AssertionError("decoration must not execute the body")
 
         self.assertIsInstance(plain, Model)
-        self.assertEqual(plain.targets(), [])
-        self.assertIs(model(plain), plain)
-        with self.assertRaisesRegex(TypeError, "declared by @model and @step: .* drop @model"):
-            step("plain.step")(plain)
+        here = Path(__file__).resolve().parent
+        self.assertEqual(plain.targets(), [("xbf", here / "plain.xbf")])
+        # Over a file decorator, @xbf gives its .xbf a path; a file decorator alone writes that file alone.
+        both = model("XBF/plain.xbf")(step("STEP/plain.step")(lambda: None))
+        self.assertEqual(both.targets(), [("xbf", here / "XBF/plain.xbf"), ("step", here / "STEP/plain.step")])
 
         @step("filed.step")
         def filed():
             raise AssertionError("decoration must not execute the body")
 
         self.assertIsInstance(filed, Model)
-        self.assertEqual([kind for kind, _path in filed.targets()], ["step"])
+        self.assertEqual(filed.targets(), [("step", here / "filed.step")])
+        self.assertEqual([output.kind for output in filed.outputs], ["step"], "declared: the STEP alone")
+        # One kind twice: nothing says which file is the model's.
+        with self.assertRaisesRegex(TypeError, r"model 'plain' declares its \.xbf twice: keep one @xbf$"):
+            model(plain)
+        with self.assertRaisesRegex(TypeError, r"model 'plain' declares its \.xbf twice: keep one @xbf$"):
+            model("other.xbf")(plain)
+        with self.assertRaisesRegex(TypeError, r"model 'filed' declares @step twice: keep one @step$"):
+            step()(filed)
+
+    def test_two_models_whose_files_are_one_file_are_their_authors(self) -> None:
+        # No check of any kind: each declares its own file, and which one a run leaves is its author's business.
+        @model
+        def part():
+            return None
+
+        @model(name="part")
+        def other():
+            return None
+
+        self.assertEqual(part.targets(), other.targets())
+        import cad._engine.model as declaring
+
+        self.assertFalse(hasattr(declaring, "collisions"))
 
 
 class BuildTest(EngineCase):
+    def test_a_document_is_held_while_its_file_and_the_digest_its_reader_gives_stay_as_they_were(self) -> None:
+        self.write()
+        self.build()
+        path = self.folder / "out/frame.xbf"
+        held = document.load(path, "one")
+        self.assertIs(document.load(path, "one"), held)
+        self.assertIs(document.load(path), held, "a reader with no digest takes the file's state for it")
+        # Other bytes at the file's size and time, which on Windows no stat shows: the digest says so.
+        again = document.load(path, "two")
+        self.assertIsNot(again, held)
+        self.assertIs(document.load(path, "two"), again)
+
     def test_the_document_holds_names_colours_instances_and_element_names(self) -> None:
         self.write()
         reports = self.build()
@@ -153,7 +219,7 @@ class BuildTest(EngineCase):
         self.assertEqual(len(bracket.key), 32)
         # What wrote it is on the document's main label; where its code is, in its build closure
         # alone, relative to the document; no absolute path anywhere.
-        self.assertRegex(loaded.writer, r"^cadgen\.engine xbf/9 \(cadgen .+\)$")
+        self.assertRegex(loaded.writer, r"^cadgen\.engine xbf/10 \(cadgen .+\)$")
         raw = (self.folder / "out/frame.xbf").read_bytes()
         self.assertEqual(loaded.closure["source"]["path"], "../frame.py")
         self.assertNotIn(b"frame.py", raw.replace(json.dumps(loaded.closure, separators=(",", ":")).encode(), b""))
@@ -240,6 +306,7 @@ class BuildTest(EngineCase):
         stamp = target.stat().st_mtime_ns
         engine_build._WRITTEN.clear()
         engine_build._PARTS.clear()
+        document.let_go()
         frame = self.build("frame")["frame"]
         self.assertFalse(frame["files"][str(target)]["written"])
         self.assertEqual(target.stat().st_mtime_ns, stamp)
@@ -257,6 +324,40 @@ class BuildTest(EngineCase):
         self.assertNotIn("build123d", frame["error"])
         self.assertEqual(target.stat().st_mtime_ns, stamp)
 
+    def test_a_body_that_raises_what_is_no_exception_reports_it_as_its_own_and_an_interrupt_stops_the_build(self) -> None:
+        import signal
+
+        self.write()
+        self.build()
+        target = self.folder / "out/frame.xbf"
+        stamp = target.stat().st_mtime_ns
+        handler = signal.getsignal(signal.SIGINT)
+        for raised, said in (("BaseException('base')", "BaseException: base"),
+                             ("KeyboardInterrupt()", "KeyboardInterrupt"), ("GeneratorExit()", "GeneratorExit")):
+            with self.subTest(raised=raised):
+                self.write(text=MODEL.replace('    rail.label = "rail"', f"    raise {raised}"))
+                frame = self.build("frame")["frame"]
+                self.assertFalse(frame["ok"])
+                lines = frame["error"].splitlines()
+                self.assertEqual((lines[0], lines[-1]), ("Traceback (the model's frames):", said), frame["error"])
+                self.assertIn("frame.py", frame["error"])
+                self.assertNotIn("_engine", frame["error"])
+                self.assertEqual(target.stat().st_mtime_ns, stamp)
+        self.write(text=MODEL.replace('    rail.label = "rail"', "    import sys\n    sys.exit(4)"))
+        with self.assertRaises(SystemExit) as exited:
+            self.build("frame")
+        self.assertEqual(exited.exception.code, 4, "the model's exit is no error of its: the run exits so")
+        self.assertIs(signal.getsignal(signal.SIGINT), handler)
+        if handler is not signal.default_int_handler:
+            return  # an interrupt that raises nothing here: nothing to tell from a body's own raise
+        # An interrupt the process is sent as the body runs stops the build, as it stops ``python SCRIPT``.
+        self.write(text=MODEL.replace('    rail.label = "rail"',
+                                      "    import signal\n    signal.raise_signal(signal.SIGINT)\n    rail.label = 'rail'"))
+        with self.assertRaises(KeyboardInterrupt):
+            self.build("frame")
+        self.assertIs(signal.getsignal(signal.SIGINT), handler, "the handler the process had, again")
+        self.assertEqual(target.stat().st_mtime_ns, stamp)
+
     def test_a_build123d_warning_in_a_wrapped_call_names_the_model_s_line(self) -> None:
         # build123d's ``clean`` warns at its caller (``stacklevel=2``), which, for a call the memo
         # wraps, is the memo's frame: the warning names the model's file and line instead.
@@ -266,7 +367,7 @@ class BuildTest(EngineCase):
 
         self.write(text="""
             import build123d as bd
-            from cad.engine import model
+            from cad._engine import model
 
 
             @model
@@ -287,6 +388,38 @@ class BuildTest(EngineCase):
         [warned] = [found for found in caught if "Unable to clean" in str(found.message)]
         self.assertEqual((Path(warned.filename), warned.lineno), (self.script, 9))
 
+    def test_a_library_s_deprecation_at_the_model_s_line_is_said_once_naming_the_line(self) -> None:
+        # Python says a DeprecationWarning only from ``__main__``, which a model's module is not in a build: a
+        # build123d spelling the body calls is said all the same, once however often the line runs.
+        import contextlib
+        import io
+        import sys
+        import warnings
+
+        self.write(text="""
+            import build123d as bd
+            from cad._engine import model
+
+
+            @model
+            def plate():
+                box = bd.Box(1, 2, 3)
+                for _ in range(3):
+                    box.edges().sort_by(bd.SortBy.LENGTH)
+                return box
+        """)
+        here = os.getcwd()
+        os.chdir(self.folder)
+        self.addCleanup(os.chdir, here)
+        said = io.StringIO()
+        with warnings.catch_warnings(), contextlib.redirect_stderr(said), mock.patch.object(sys, "warnoptions", []):
+            warnings.simplefilter("ignore", DeprecationWarning)  # as Python has it outside ``__main__``
+            report = self.build("plate")["plate"]
+        self.assertTrue(report["ok"], report)
+        self.assertEqual([f"{self.folder / 'frame.py'}:10: DeprecationWarning: SortBy.LENGTH is deprecated; use "
+                          "Edge.length instead."],
+                         [line for line in said.getvalue().splitlines() if "Warning" in line])
+
     def test_a_file_read_hits_whether_or_not_a_child_reading_it_ran_alone(self) -> None:
         # A child's body runs inline in every build of its parent, so the n-th read of
         # one file in a build is fixed by the code: building the child alone in between
@@ -298,17 +431,17 @@ class BuildTest(EngineCase):
             from pathlib import Path
 
             import build123d as bd
-            from cad.engine import xbf, read_step
+            from cad._engine import model, read_step
 
             BOUGHT = Path(__file__).parent / "bought.step"
 
 
-            @xbf("XBF/holder.xbf")
+            @model("XBF/holder.xbf")
             def holder():
                 return read_step(BOUGHT) - bd.Cylinder(1, 20)
 
 
-            @xbf("XBF/stand.xbf")
+            @model("XBF/stand.xbf")
             def stand():
                 part = read_step(BOUGHT).moved(bd.Location((10, 0, 0)))
                 return bd.Compound(children=[holder().shape, part])
@@ -322,9 +455,13 @@ class BuildTest(EngineCase):
         self.assertEqual((stand["memo"]["misses"], stand["memo"]["uncached"]), (0, 0))
 
     def test_a_missing_function_is_the_request_s_error(self) -> None:
+        """It names the script by its absolute path, though the script was given relative."""
         self.write()
-        with self.assertRaises(engine_build.BuildError):
-            self.build("nothing")
+        here = os.getcwd()
+        os.chdir(self.folder)
+        self.addCleanup(os.chdir, here)
+        with self.assertRaisesRegex(engine_build.BuildError, f"^{re.escape(str(self.script))} defines no model nothing"):
+            engine_build.build(Path("frame.py"), ["nothing"], cwd=Path("."))
 
     def test_no_bytecode_and_no_other_file(self) -> None:
         self.write()
@@ -336,13 +473,86 @@ class BuildTest(EngineCase):
         self.assertEqual(_files(self.folder), {"frame.py", "helper.py", "XBF/bracket.xbf", "out/frame.xbf", "out/frame.step"})
         self.assertFalse([name for name in _files(self.folder) if name.endswith(".json")])
 
+    def test_a_declaration_with_no_path_writes_the_model_name_beside_the_script(self) -> None:
+        self.write(text=DEFAULTS)
+        reports = self.build()
+        self.assertTrue(all(report["ok"] for report in reports.values()), reports)
+        # Bare @model its .xbf; @step alone its STEP alone, a file decorator writing its own file; name= the
+        # default's name; @model over a given path both files.
+        self.assertEqual(_files(self.folder), {"frame.py", "plate.xbf", "peg.step", "pin.xbf", "pin.stl",
+                                               "arm.xbf", "STEP/arm.step"})
+        self.assertEqual(reports["peg"]["warnings"], ["peg saves no .xbf (no @xbf): once its worker is gone, "
+                                                      "its next run builds it again from scratch; add @xbf to save it"])
+        self.assertTrue(all("warnings" not in reports[name] for name in reports if name != "peg"), "@xbf: none")
+        self.assertEqual(document.Loaded(self.folder / "plate.xbf").structure()["name"], "plate")
+        # A run that changes nothing keeps every file and its time.
+        before = {name: (self.folder / name).stat().st_mtime_ns for name in _files(self.folder)}
+        reports = self.build()
+        self.assertTrue(all(report["ok"] for report in reports.values()), reports)
+        self.assertEqual({name: (self.folder / name).stat().st_mtime_ns for name in _files(self.folder)}, before)
+        self.assertFalse(any(row["written"] for report in reports.values() for row in report["files"].values()))
+
+    def test_two_models_of_a_run_whose_files_are_one_file_both_build(self) -> None:
+        # A script and one it imports, in one folder, each with a model ``part``: both write part.xbf, as their
+        # author wrote them; the run checks nothing of it.
+        (self.folder / "other.py").write_text(textwrap.dedent("""
+            import build123d as bd
+            from cad._engine import model
+
+
+            @model
+            def part():
+                return bd.Box(1, 1, 1)
+        """), encoding="utf-8")
+        self.write(text="""
+import build123d as bd
+from cad._engine import model
+import other
+
+
+@model
+def part():
+    return other.part().shape.moved(bd.Location((2, 0, 0)))
+""")
+        reports = engine_build.build(self.script, None, cwd=self.folder)
+        self.assertTrue(all(report["ok"] for report in reports), reports)
+        self.assertIn("part.xbf", _files(self.folder))
+
+
+DEFAULTS = """
+import build123d as bd
+from cad._engine import model, step, stl
+
+
+@model
+def plate():
+    return bd.Box(4, 4, 1)
+
+
+@step
+def peg():
+    return bd.Cylinder(1, 3)
+
+
+@model(name="pin")
+@stl()
+def pin_body():
+    return bd.Cylinder(0.5, 4)
+
+
+@model
+@step("STEP/arm.step")
+def arm():
+    return bd.Box(1, 1, 6)
+"""
+
 
 BRACKET = """
 import build123d as bd
-from cad.engine import stl, xbf
+from cad._engine import stl, model
 
 
-@xbf("XBF/bracket.xbf")
+@model("XBF/bracket.xbf")
 @stl("bracket.stl")
 def bracket():
     return bd.Box(10, 4, 2) - bd.Cylinder(1, 5)
@@ -350,7 +560,7 @@ def bracket():
 
 RIG = """
 import build123d as bd
-from cad.engine import stl, xbf
+from cad._engine import stl, model
 from bracket import bracket
 
 
@@ -359,7 +569,7 @@ def peg():
     return bd.Cylinder(1, 6)
 
 
-@xbf("XBF/rig.xbf")
+@model("XBF/rig.xbf")
 def rig():
     left = bracket().shape
     right = bracket().shape.moved(bd.Location((0, 20, 0)))
@@ -386,8 +596,8 @@ class ChildFilesTest(EngineCase):
 
     def test_every_model_that_runs_writes_its_files_once(self) -> None:
         [report] = self.rig("rig")
-        # A child of another file and one of the same file with no @xbf, the bracket called twice:
-        # each written once, after the target, reported under it, and only declared files.
+        # A child of another file and one of the same file with no @model, the bracket called twice:
+        # each written once, after the target, reported under it, and only the files each declares.
         children = report["child_models"]
         self.assertEqual(list(children), ["bracket.py::bracket", "rig.py::peg"])
         self.assertEqual([Path(path).name for path in children["bracket.py::bracket"]["files"]],
@@ -407,8 +617,8 @@ class ChildFilesTest(EngineCase):
         self.assertTrue(failed["child_models"]["bracket.py::bracket"]["files"][str(self.folder / "bracket.stl")]["written"])
 
     def test_a_child_s_files_are_its_own_build_s_and_a_taken_parent_writes_its_own_alone(self) -> None:
-        from cad.engine import api
-        from tests.python.support import engine_cache
+        from cad._engine import api
+        from tests.python.support import engine_restart
 
         self.rig("rig")
         written = (self.folder / "XBF/bracket.xbf").read_bytes()
@@ -420,25 +630,23 @@ class ChildFilesTest(EngineCase):
         self.assertEqual({Path(path).name: row["written"] for path, row in api.Report([warm]).files.items()},
                          {"rig.xbf": False})
         self.assertFalse((self.folder / "bracket.stl").exists())
-        # The bracket's own build, in a fresh worker, takes the document its parent's build made (the
-        # engine's cache keeps a child's as any document), writing the file that went, nothing run.
-        cache = self.folder / "cache"
-        engine_cache.restart(cache)
-        [own] = engine_build.build(self.folder / "bracket.py", None, cwd=self.folder, cache=str(cache))
-        self.assertEqual((own["cache"], own["memo"]["bodies_run"]), ({"used": True, "from": "cache"}, 0))
+        # The bracket's own build, in a fresh worker, takes the document its parent's build made (its
+        # .xbf, a child's as any model's), writing the file that went, nothing run.
+        engine_restart.restart()
+        [own] = engine_restart.build(self.folder / "bracket.py", None, cwd=self.folder)
+        self.assertEqual((own["cache"], own["memo"]["bodies_run"]), ({"used": True, "from": "xbf"}, 0))
         self.assertEqual({Path(path).name: row["written"] for path, row in own["files"].items()},
                          {"bracket.xbf": False, "bracket.stl": True})
         # Built cold, it writes the same bytes.
-        engine_cache.restart(cache)
-        (cache / own["id"] / "document.xbf").unlink()
+        engine_restart.restart()
         (self.folder / "XBF/bracket.xbf").unlink()
-        engine_build.build(self.folder / "bracket.py", None, cwd=self.folder, cache=str(cache))
+        engine_restart.build(self.folder / "bracket.py", None, cwd=self.folder)
         self.assertEqual((self.folder / "XBF/bracket.xbf").read_bytes(), written)
 
 
 KIT = """
 import build123d as bd
-from cad.engine import paint, step, xbf
+from cad._engine import paint, step, model
 from bd_materials import FinishedMaterial, metals
 
 LEFT = {left}
@@ -448,7 +656,7 @@ TOP = bd.Color({top})
 PINS = {pins}
 
 
-@xbf("XBF/left.xbf")
+@model("XBF/left.xbf")
 def left():
     plate = bd.Box(LEFT, 8, 3) - bd.Cylinder(1.5, 10)
     plate.label = "plate"
@@ -463,7 +671,7 @@ def left():
     return bd.Compound(children=[plate, pin, peg][:PINS + 1], label="left")
 
 
-@xbf("XBF/right.xbf")
+@model("XBF/right.xbf")
 def right():
     block = bd.Box(RIGHT, 4, 4)
     block.label = "block"
@@ -473,11 +681,11 @@ def right():
     cap.material = metals.aluminum()
     bd.RevoluteJoint("hinge", block, axis=bd.Axis((0, 0, 2), (0, 1, 0)), angular_range=(-10, 90))
     bd.RigidJoint("seat", cap)
-    block.joints["hinge"].connect_to(cap.joints["seat"], angle=20)
+    block.joints["hinge"].attach(cap.joints["seat"], angle=20)
     return bd.Compound(children=[block, cap], label="right")
 
 
-@xbf("XBF/kit.xbf")
+@model("XBF/kit.xbf")
 @step(out="kit.step")
 def kit():
     one = right().shape.moved(bd.Location((30, 0, 0)))
@@ -489,13 +697,13 @@ def kit():
 
 
 class PatchTest(EngineCase):
-    """A warm build patches the document it last wrote: the prototypes it changed are made
+    """A warm build has libcad patch the document it last saved of the model: the prototypes it changed are made
     again in place, the rest keep their labels, and the file is the cold build's bytes."""
 
     BASE = dict(left=10, right=6, pin="metals.mild_steel(metals.MildSteel.G1018_COLD_DRAWN)", top="0.1, 0.9, 0.1", pins=2)
 
     def setUp(self) -> None:
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         super().setUp()
         self.script = self.folder / "kit.py"
@@ -515,11 +723,12 @@ class PatchTest(EngineCase):
 
     def cold(self, **values) -> bytes:
         """The kit built by a process that never built it: its bytes."""
-        from cad.engine.kernel import memo
+        from cad._engine.kernel import memo
 
         memo.clear()
         engine_build._WRITTEN.clear()
         engine_build._PARTS.clear()
+        document.let_go()
         self.xbf.unlink()
         self.assertFalse(self.kit(**values)["converted"]["patched"])
         return self.xbf.read_bytes()
@@ -532,8 +741,6 @@ class PatchTest(EngineCase):
 
     def test_an_edit_patches_the_document_to_the_cold_bytes(self) -> None:
         self.kit()
-        kept = engine_build._WRITTEN[f"{self.script}::kit"].kept
-        doc = kept.doc
         edited = self.patched(left=12)
         # The plate, the left body and the kit: the right bodies' labels are untouched.
         self.assertEqual(edited["converted"]["converted"], 3)
@@ -541,19 +748,13 @@ class PatchTest(EngineCase):
         self.source(KIT.format(**self.BASE).replace("    cap.label", "    raise ValueError('no cap')\n    cap.label"))
         self.assertFalse(self.build("kit")["kit"]["ok"])
         self.assertEqual(self.xbf.read_bytes(), first, "a build that fails leaves the file")
-        self.patched(left=12, right=7)
-        self.assertIs(kept.doc, doc, "the one document, patched build after build")
+        self.patched(left=12, right=7)  # the one document, patched build after build
         self.assertEqual(self.xbf.read_bytes(), self.cold(left=12, right=7))
         self.assertEqual(self.cold(left=12), first)
 
     def test_a_removed_part_leaves_no_label(self) -> None:
-        from OCP.XCAFDoc import XCAFDoc_DocumentTool
-
         self.kit()
-        report = self.patched(pins=1)
-        kept = engine_build._WRITTEN[f"{self.script}::kit"].kept
-        shapes = XCAFDoc_DocumentTool.ShapeTool_s(kept.doc.Main()).Label()
-        self.assertEqual(len(document._held_children(shapes)), report["converted"]["prototypes"])
+        self.patched(pins=1)
         loaded = document.Loaded(self.xbf)
         self.assertNotIn("peg", {prototype.name for prototype in loaded.prototypes})
         self.assertEqual(self.xbf.read_bytes(), self.cold(pins=1))
@@ -585,18 +786,21 @@ class PatchTest(EngineCase):
 
         self.kit()
         self.patched(right=8)
-        made = document.tree_structure(document.saved(self.xbf), self.xbf)
+        # What the worker answers of the model is its file's bytes, read: the file read, but where it lies.
+        served = dict(engine_build.held(self.script, "kit").structure)
         read = document.Loaded(self.xbf).structure()
-        self.assertEqual(json.loads(json.dumps(made)), json.loads(json.dumps(read)))
+        for asked in (served, read):
+            asked.pop("path", None), asked.pop("version", None)
+        self.assertEqual(json.loads(json.dumps(served)), json.loads(json.dumps(read)))
         self.assertEqual(len(read["kinematics"]["pairs"]), 2, "each right body's hinge")
 
 
 BLOCK = """
 import build123d as bd
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/block.xbf")
+@model("XBF/block.xbf")
 def block():
     return bd.Box(3, 2, 1) - bd.Cylinder(0.5, 2)
 """
@@ -604,7 +808,7 @@ def block():
 COLD = """
 import sys
 from pathlib import Path
-from cad.engine import build
+from cad._engine import build
 folder = Path(sys.argv[1])
 reports = build.build(folder / "block.py", ["block"], cwd=folder)
 sys.exit(0 if all(report["ok"] for report in reports) else 1)

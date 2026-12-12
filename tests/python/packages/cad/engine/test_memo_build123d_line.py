@@ -12,8 +12,8 @@ from unittest import mock
 
 import build123d
 
-from cad.engine.build import BuildError
-from cad.engine.kernel import memo
+from cad._engine.build import BuildError
+from cad._engine.kernel import memo
 from tests.python.support.paths import LIBRARY
 
 

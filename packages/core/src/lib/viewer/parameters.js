@@ -1,21 +1,19 @@
-// A model's declared parameters as a page edits them, whoever declares them: named numbers, each with
-// its value, its kind (a whole number or a float), its range and step where declared, its unit, and
-// whether it can be written back (`writable`, else `reason`). A page holds new values as drafts, shows
-// them, and saves the changed ones in one request; these are the rules every page holds them by (a
-// value as a parameter takes it, its step, its text, what a save sends, what an agent is told). An
-// engine document's are read from its structure (`lib/xbf/xbfParameters.js`), a GSL model's from its
-// field's sliders, which are drawn at their drafts and never saved (`draftedParametersNote`). Nothing
-// here draws or fetches.
+// A model's declared parameters as a page tries them, whoever declares them: named numbers, each with its value, its
+// kind (a whole number or a float), its range and step where declared, its unit, and whether the page may set it
+// (`writable`, else `reason`). A page holds new values as drafts and shows the model at them; these are the rules every
+// page holds them by (a value as a parameter takes it, its step, its text, the drafts that change the model, what an
+// agent is told). An engine document's are read from its structure with what the live worker that holds its build says
+// of each (`lib/xbf/xbfParameters.js`), the model at the drafts built by the engine for that page alone; a GSL model's
+// from its field's sliders, drawn at their drafts in the page (`draftedParametersNote`). Nothing here draws or fetches.
 
-/** Why a parameter cannot be written, the engine's closed set (any other reads as read-only, unexplained). */
-export const PARAMETER_REASONS = Object.freeze(["file", "no_worker", "shared", "expression"]);
-/** Why a save was refused, the engine's closed set of `code`s. */
+/** Why a parameter cannot be previewed at another value, the engine's closed set (any other reads as read-only, unexplained). */
+export const PARAMETER_REASONS = Object.freeze(["shared", "expression"]);
+/** Why a preview was refused, the engine's closed set of `code`s. */
 export const PARAMETER_REFUSALS = Object.freeze([
   "no_worker", "unknown_parameter", "not_writable", "not_a_number", "out_of_range", "script_changed", "busy", "build_failed"
 ]);
-// A float is written with at most this many decimals (the engine's own rounding of what it writes).
+// A float keeps at most this many decimals (the engine's own rounding of a value).
 const FLOAT_DECIMALS = 6;
-
 const rounded = value => Number(Number(value).toFixed(FLOAT_DECIMALS));
 
 /**
@@ -27,9 +25,10 @@ const rounded = value => Number(Number(value).toFixed(FLOAT_DECIMALS));
  * @property {number | null} max
  * @property {number | null} step
  * @property {string | null} unit  `"mm"`, `"deg"` or none: how the value is read, never converted.
- * @property {boolean} writable
+ * @property {boolean} writable  Whether the page may set it (an engine document's: whether a preview may).
  * @property {string | null} reason  Why it is not writable (`PARAMETER_REASONS`); null when it is.
- * @property {string | null} source  The file that declares it, where that is known.
+ * @property {string | null} source  The file that declares it, by its absolute path, where the engine knows
+ *   (`parameterFileLabel` is how a page shows it).
  */
 
 /** Whether a parameter has both ends of a range: what a slider needs. */
@@ -54,7 +53,7 @@ export function parameterValue(parameter, value) {
   return rounded(Math.min(Math.max(number, min), max)) + 0;
 }
 
-/** Whether two values of a parameter are the same value as the engine would write them. */
+/** Whether two values of a parameter are the same value as the engine takes them. */
 export function sameParameterValue(parameter, left, right) {
   if (left === null || left === undefined || right === null || right === undefined) return false;
   return parameter.kind === "int" ? Math.round(left) === Math.round(right) : rounded(left) === rounded(right);
@@ -105,20 +104,17 @@ export function formatParameterValue(parameter, value) {
 }
 
 /**
- * What a save sends: each writable parameter whose draft is another value than the document's, by
- * name, as the number the engine takes (`parameterValue`); never a value the document already
- * holds, nor one already sent and not yet answered by a rebuilt document (`sent`).
+ * The drafts that change the model: each writable parameter whose draft is another value than the document's, by
+ * name, as the number the engine takes (`parameterValue`); never a value the document already holds.
  * @param {readonly Parameter[]} parameters @param {Record<string, number>} drafts
- * @param {Record<string, number> | null} [sent]
  * @returns {Record<string, number>}
  */
-export function changedParameters(parameters, drafts, sent = null) {
+export function changedParameters(parameters, drafts) {
   const changed = {};
   for (const parameter of parameters) {
     if (!parameter.writable || !Object.hasOwn(drafts || {}, parameter.name)) continue;
     const value = parameterValue(parameter, drafts[parameter.name]);
     if (value === null || sameParameterValue(parameter, value, parameter.value)) continue;
-    if (sent && Object.hasOwn(sent, parameter.name) && sameParameterValue(parameter, value, sent[parameter.name])) continue;
     changed[parameter.name] = value;
   }
   return changed;
@@ -126,7 +122,7 @@ export function changedParameters(parameters, drafts, sent = null) {
 
 /**
  * The drafts a new version of the document leaves standing: a draft whose parameter now holds its
- * value, is gone or can no longer be written is dropped. The same object when none is.
+ * value, is gone or can no longer be previewed is dropped. The same object when none is.
  * @param {readonly Parameter[]} parameters @param {Record<string, number>} drafts
  * @returns {Record<string, number>}
  */
@@ -139,52 +135,43 @@ export function settledDrafts(parameters, drafts) {
   return kept.length === Object.keys(drafts || {}).length ? drafts : Object.fromEntries(kept);
 }
 
-const baseName = file => String(file || "").replace(/\\/g, "/").split("/").pop() || "";
+const slashed = file => String(file || "").replace(/\\/g, "/");
 
 /**
- * What a page tells an agent of the values a person saved from it, as one line of plain text for the
- * next message: each parameter's value before and after, the script it is in by its name, and what the
- * agent does with them ("Saved from the viewer since your last edit: wall 2 -> 2.5 (bracket.py); the
- * script holds these values and is built at them: read it again before you edit it, and keep them"),
- * so the line alone says what it means. Saves of one parameter that follow on from each other read as
- * one change, and a value saved back to where it began is left out. "" for nothing to say.
- * @param {readonly { name: string, from: number, to: number, file?: string }[]} saved  In the order saved.
- * @returns {string}
+ * A declaring file (a parameter's `source`, an absolute path) as a page shows it, short: relative to the folder of the
+ * model's own script (the file of any of `parameters` not `shared`) where it is under it, else its name. Display
+ * alone: what the agent is told names the file whole (`parametersPrompt`).
+ * @param {string | null} source @param {readonly Parameter[]} parameters @returns {string}
  */
-export function savedParametersNote(saved) {
-  const changes = [];
-  for (const entry of saved || []) {
-    if (typeof entry?.name !== "string" || !entry.name) continue;
-    const file = baseName(entry.file);
-    const before = changes.findLast(change => change.name === entry.name && change.file === file);
-    if (before && before.to === entry.from) before.to = entry.to;
-    else changes.push({ name: entry.name, from: entry.from, to: entry.to, file });
-  }
-  const said = changes.filter(change => change.from !== change.to)
-    .map(change => `${change.name} ${change.from} -> ${change.to}${change.file ? ` (${change.file})` : ""}`);
-  return said.length ? `Saved from the viewer since your last edit: ${said.join(", ")}; the script holds these values and is built at them: read it again before you edit it, and keep them` : "";
+export function parameterFileLabel(source, parameters) {
+  const file = slashed(source);
+  const own = (parameters || []).find(parameter => parameter.reason !== "shared" && parameter.source)?.source;
+  const folder = own ? slashed(own).replace(/[^/]*$/, "") : "";
+  if (folder && file.startsWith(folder) && file.length > folder.length) return file.slice(folder.length);
+  return file.split("/").pop() || "";
 }
 
 /**
- * What a page tells an agent of the values on screen that are not saved (a preview: the model drawn at
- * values the script does not hold), as one line of plain text for a message sent while they are: each
- * parameter's value in the code and on screen, and the file that declares it ("Shown in the viewer, not
- * saved: wall 2 -> 3.5 (bracket.py); the script still holds the first values; write the new ones only if
- * asked"), so the line alone tells an agent what to do with them. Said with every message while it is so:
- * it is the view's state, not a change. "" for none.
+ * The values a person chose in the viewer, as the prompt carries them to the agent: one line of plain text, each
+ * parameter's value in the code and the one chosen, and the file that declares it by its absolute path, then what
+ * the agent does with them ("Parameters chosen in the viewer: wall 2 -> 3.5 (/work/bracket.py), holes 6 -> 8
+ * (/work/bracket.py); set these values in the code and run the script again"), so the line alone says what it
+ * means. "" for none.
  * @param {readonly Parameter[]} parameters @param {Record<string, number>} changed  `changedParameters`'s.
  * @returns {string}
  */
-export function unsavedParametersNote(parameters, changed) {
+export function parametersPrompt(parameters, changed) {
   const said = (parameters || []).filter(parameter => Object.hasOwn(changed || {}, parameter.name))
-    .map(parameter => `${parameter.name} ${parameter.value} -> ${changed[parameter.name]}${parameter.source ? ` (${baseName(parameter.source)})` : ""}`);
-  return said.length ? `Shown in the viewer, not saved: ${said.join(", ")}; the script still holds the first values; write the new ones only if asked` : "";
+    .map(parameter => `${parameter.name} ${parameter.value} -> ${changed[parameter.name]}${parameter.source ? ` (${parameter.source})` : ""}`);
+  return said.length ? `Parameters chosen in the viewer: ${said.join(", ")}; set these values in the code and run the script again` : "";
 }
+
+const baseName = file => String(file || "").replace(/\\/g, "/").split("/").pop() || "";
 
 /**
  * What a page tells an agent of the values a model FILE's own parameters are drawn at and the file does not hold (a GSL
  * model's sliders, which the viewer draws at once and never saves: the agent writes them), as one line of plain text
- * for each message sent while they differ: each by name, the value on screen as its control shows it, and the file's
+ * for the message that carries them (Quick Edit's Params chip): each by name, the value on screen as its control shows it, and the file's
  * ("Set in the viewer's Params tab, not in model.gsl: r = 10.5 (was 8.0), teeth = 21 (was 20); write them into the
  * file if the message asks for them"). "" for none.
  * @param {readonly Parameter[]} parameters @param {Record<string, number>} changed  `changedParameters`'s.
