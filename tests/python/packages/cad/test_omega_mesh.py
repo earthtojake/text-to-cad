@@ -210,6 +210,16 @@ class Names(unittest.TestCase):
             self.assertEqual(glb.stat().st_size, struct.unpack_from("<I", glb.read_bytes(), 8)[0])
 
 
+class Field(unittest.TestCase):
+    def test_a_point_whose_gradient_gsl_could_not_take_is_no_sample(self) -> None:
+        from cad.omega._mesh import _field
+
+        session = mock.Mock()
+        session.request.return_value = {"groups": [{"values": [[1.0, 2.0]],
+                                                    "gradients": [[[None, None, None], [0.0, 0.0, 2.0]]]}]}
+        self.assertEqual([None, (2.0, [0.0, 0.0, 1.0])], _field(session, Path("m.gsl"), "", [[0.0] * 3] * 2))
+
+
 class Bound(unittest.TestCase):
     def test_the_entries_used_last_are_kept_and_the_rest_removed(self) -> None:
         from cad.omega._mesh import bound
