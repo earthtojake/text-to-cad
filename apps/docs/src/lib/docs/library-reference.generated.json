@@ -655,196 +655,202 @@
      "doc": 63
     },
     {
+     "name": "continuity",
+     "kind": "function",
+     "signature": "(shape: Any, *, position_tolerance: float | None = None, angle_tolerance: float | None = None, curvature_tolerance: float | None = None, smooth_below: float | None = None, require: str | None = None, samples: int | None = None, along: bool = False, strict: bool = False) -> Any",
+     "doc": 64
+    },
+    {
      "name": "dfm",
      "kind": "function",
      "signature": "(shape: Any, *, process: str | None = None, candidates: bool = False, strict: bool = False, **options: Any) -> Any",
-     "doc": 64
+     "doc": 65
     },
     {
      "name": "frame",
      "kind": "function",
      "signature": "(part: Any, name: str, location: Any) -> Any",
-     "doc": 65
+     "doc": 66
     },
     {
      "name": "free",
      "kind": "function",
      "signature": "(shape: Any) -> Any",
-     "doc": 66
+     "doc": 67
     },
     {
      "name": "gear_pair",
      "kind": "function",
      "signature": "(assembly: Any, name: str, **joints: Any) -> Any",
-     "doc": 67
+     "doc": 68
     },
     {
      "name": "is_sound",
      "kind": "function",
      "signature": "(shape: Shape) -> bool",
-     "doc": 68
+     "doc": 69
     },
     {
      "name": "leaves",
      "kind": "function",
      "signature": "(tree: Any, *, paths: bool = False) -> list[Any]",
-     "doc": 69
+     "doc": 70
     },
     {
      "name": "limits",
      "kind": "function",
      "signature": "(assembly: Any, joint: str, *, effort: float | None = None, velocity: float | None = None) -> Any",
-     "doc": 70
+     "doc": 71
     },
     {
      "name": "link",
      "kind": "function",
      "signature": "(shape: Any, name: str) -> Any",
-     "doc": 71
+     "doc": 72
     },
     {
      "name": "mass",
      "kind": "function",
      "signature": "(shape: Any, grams: float) -> Any",
-     "doc": 72
+     "doc": 73
     },
     {
      "name": "mass_properties",
      "kind": "function",
      "signature": "(bodies: Iterable[tuple[Solid, float]]) -> MassProperties",
-     "doc": 73
+     "doc": 74
     },
     {
      "name": "materials",
      "kind": "module",
      "module": "cad.build123d.materials",
-     "doc": 74,
+     "doc": 75,
      "members": [
       {
        "name": "soldermask",
        "kind": "function",
        "signature": "(color: Color = 'green', finish: Finish = 'glossy') -> FinishedMaterial",
-       "doc": 75
+       "doc": 76
       },
       {
        "name": "soldermask_green",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 76
+       "doc": 77
       },
       {
        "name": "soldermask_matte_black",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 77
+       "doc": 78
       },
       {
        "name": "fr4",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 78
+       "doc": 79
       },
       {
        "name": "silkscreen",
        "kind": "function",
        "signature": "(color: Color = 'white') -> FinishedMaterial",
-       "doc": 79
+       "doc": 80
       },
       {
        "name": "bare_copper",
        "kind": "function",
        "signature": "(oxidized: bool = False) -> FinishedMaterial",
-       "doc": 80
+       "doc": 81
       },
       {
        "name": "enig",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 81
+       "doc": 82
       },
       {
        "name": "hasl",
        "kind": "function",
        "signature": "(lead_free: bool = True) -> FinishedMaterial",
-       "doc": 82
+       "doc": 83
       },
       {
        "name": "solder",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 83
+       "doc": 84
       },
       {
        "name": "mold_compound",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 84
+       "doc": 85
       },
       {
        "name": "ceramic",
        "kind": "function",
        "signature": "(color: Color = 'white') -> FinishedMaterial",
-       "doc": 85
+       "doc": 86
       },
       {
        "name": "led_lens",
        "kind": "function",
        "signature": "(color: Color = 'clear', diffused: bool = False) -> FinishedMaterial",
-       "doc": 86
+       "doc": 87
       },
       {
        "name": "connector_housing",
        "kind": "function",
        "signature": "(color: Color = 'black') -> FinishedMaterial",
-       "doc": 87
+       "doc": 88
       },
       {
        "name": "anodized",
        "kind": "function",
        "signature": "(color: Color = 'clear', substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 88
+       "doc": 89
       },
       {
        "name": "anodized_black",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 89
+       "doc": 90
       },
       {
        "name": "powder_coat",
        "kind": "function",
        "signature": "(color: Color = 'black', finish: Sheen = 'satin', substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 90
+       "doc": 91
       },
       {
        "name": "powder_coat_black",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 91
+       "doc": 92
       },
       {
        "name": "bead_blasted",
        "kind": "function",
        "signature": "(substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 92
+       "doc": 93
       },
       {
        "name": "brushed",
        "kind": "function",
        "signature": "(substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 93
+       "doc": 94
       },
       {
        "name": "zinc_plated",
        "kind": "function",
        "signature": "(passivation: str = 'clear', substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 94
+       "doc": 95
       },
       {
        "name": "black_oxide",
        "kind": "function",
        "signature": "(oiled: bool = True, substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 95
+       "doc": 96
       }
      ]
     },
@@ -852,98 +858,98 @@
      "name": "mechanism_state",
      "kind": "function",
      "signature": "(assembly: Any, name: str, **values: Any) -> Any",
-     "doc": 96
+     "doc": 97
     },
     {
      "name": "memo",
      "kind": "function",
      "signature": "(function: Any = None, /, **options: Any) -> Any",
-     "doc": 97
+     "doc": 98
     },
     {
      "name": "molding",
      "kind": "function",
      "signature": "(shape: Any, *, material: str | None = None, pull: Any = None, wall_limit: float | None = None, zero_tol: float | None = None, cavities: int | None = None, candidates: bool = False, strict: bool = False) -> Any",
-     "doc": 98
+     "doc": 99
     },
     {
      "name": "overlap_volume",
      "kind": "function",
      "signature": "(a: Solid | Compound, b: Solid | Compound) -> float",
-     "doc": 99
+     "doc": 100
     },
     {
      "name": "paint",
      "kind": "function",
      "signature": "(shape: Any, faces: Any, color: Any) -> Any",
-     "doc": 100
+     "doc": 101
     },
     {
      "name": "point_mass",
      "kind": "function",
      "signature": "(part: Any, grams: float, at: Any, *, name: str | None = None, inertia: tuple[float, float, float] | None = None) -> Any",
-     "doc": 101
+     "doc": 102
     },
     {
      "name": "posed",
      "kind": "function",
      "signature": "(assembly: Any, state: Any) -> Any",
-     "doc": 102
+     "doc": 103
     },
     {
      "name": "printing",
      "kind": "function",
      "signature": "(shape: Any, *, material: str | None = None, technology: str | None = None, build_volume: Any = None, angle_limit: float | None = None, layer_height: float | None = None, nozzle: float | None = None, printer: Any = None, candidates: bool = False, strict: bool = False) -> Any",
-     "doc": 103
+     "doc": 104
     },
     {
      "name": "rack_and_pinion_pair",
      "kind": "function",
      "signature": "(assembly: Any, name: str, **joints: Any) -> Any",
-     "doc": 104
+     "doc": 105
     },
     {
      "name": "screw_pair",
      "kind": "function",
      "signature": "(assembly: Any, name: str, **joints: Any) -> Any",
-     "doc": 105
+     "doc": 106
     },
     {
      "name": "self_intersections",
      "kind": "function",
      "signature": "(shape: Shape) -> tuple[GeometryIssue, ...]",
-     "doc": 106
+     "doc": 107
     },
     {
      "name": "sheet_metal",
      "kind": "function",
      "signature": "(shape: Any, *, material: str | None = None, thickness: float | None = None, k_factor: float | None = None, bend_radius: float | None = None, kerf: float | None = None, sheet_size: Any = None, strict: bool = False) -> Any",
-     "doc": 107
+     "doc": 108
     },
     {
      "name": "topology_errors",
      "kind": "function",
      "signature": "(shape: Shape) -> tuple[GeometryIssue, ...]",
-     "doc": 108
+     "doc": 109
     },
     {
      "name": "unfold",
      "kind": "function",
      "signature": "(shape: Any, *, thickness: float | None = None, k_factor: float | None = None, material: str | None = None, bend_lines: bool = False) -> Any",
-     "doc": 109
+     "doc": 110
     }
    ]
   },
   {
    "name": "kicad",
    "module": "cad.kicad",
-   "doc": 110,
+   "doc": 111,
    "members": [
     {
      "name": "Routed",
      "kind": "class",
      "signature": "(connections: tuple[Any, ...], tracks: int, vias: int, length: float, seconds: float, warnings: tuple[str, ...] = ())",
-     "doc": 111,
+     "doc": 112,
      "members": [
       {
        "name": "ok",
@@ -959,7 +965,7 @@
        "name": "human_lines",
        "kind": "method",
        "signature": "() -> list[str]",
-       "doc": 112
+       "doc": 113
       }
      ]
     },
@@ -967,114 +973,114 @@
      "name": "route",
      "kind": "function",
      "signature": "(board: Any, connections: Sequence[Any] | None = None, *, layers: Any = None, width: float | None = None, clearance: float | None = None, vias: int | None = None, via_cost: float | None = None) -> Routed",
-     "doc": 113
+     "doc": 114
     }
    ]
   },
   {
    "name": "trimesh",
    "module": "cad.trimesh",
-   "doc": 114,
+   "doc": 115,
    "members": [
     {
      "name": "orientations",
      "kind": "function",
      "signature": "(mesh: Any, *, units: str = 'mm', angle_limit: float = 45.0) -> dict[str, Any]",
-     "doc": 115
+     "doc": 116
     },
     {
      "name": "printing",
      "kind": "function",
      "signature": "(mesh: Any, *, units: str = 'mm', samples: int = 2000, angle_limit: float = 45.0) -> dict[str, Any]",
-     "doc": 116
+     "doc": 117
     }
    ]
   },
   {
    "name": "mujoco",
    "module": "cad.mujoco",
-   "doc": 117,
+   "doc": 118,
    "members": [
     {
      "name": "check",
      "kind": "function",
      "signature": "(path: Path, *, strict: bool = False, verbose: bool = False) -> CheckResult",
-     "doc": 118
+     "doc": 119
     },
     {
      "name": "collisions",
      "kind": "function",
      "signature": "(spec, part)",
-     "doc": 119
+     "doc": 120
     },
     {
      "name": "decompose",
      "kind": "function",
      "signature": "(spec, part, *, max_hulls=16, threshold=None)",
-     "doc": 120
+     "doc": 121
     },
     {
      "name": "fit",
      "kind": "function",
      "signature": "(spec, part, kind)",
-     "doc": 121
+     "doc": 122
     },
     {
      "name": "parts",
      "kind": "function",
      "signature": "(spec)",
-     "doc": 122
+     "doc": 123
     },
     {
      "name": "save",
      "kind": "function",
      "signature": "(spec, path)",
-     "doc": 123
+     "doc": 124
     },
     {
      "name": "spec",
      "kind": "function",
      "signature": "(thing, *, assets=None, tolerance=None, zero=None)",
-     "doc": 124
+     "doc": 125
     }
    ]
   },
   {
    "name": "coacd",
    "module": "cad.coacd",
-   "doc": 125
+   "doc": 126
   },
   {
    "name": "netgen",
    "module": "cad.netgen",
-   "doc": 126
+   "doc": 127
   },
   {
    "name": "calculix",
    "module": "cad.calculix",
-   "doc": 127
+   "doc": 128
   },
   {
    "name": "omega",
    "module": "cad.omega",
-   "doc": 128
+   "doc": 129
   },
   {
    "name": "blender",
    "module": "cad.blender",
-   "doc": 129,
+   "doc": 130,
    "members": [
     {
      "name": "Clip",
      "kind": "class",
      "signature": "(name: str, kind: str, duration: float)",
-     "doc": 130
+     "doc": 131
     },
     {
      "name": "Model",
      "kind": "class",
      "signature": "(root: bpy.types.Object, roots: list, objects: dict, nodes: dict, clips: dict, box: tuple, fps: int, clip: str | None = None)",
-     "doc": 131,
+     "doc": 132,
      "members": [
       {
        "name": "center",
@@ -1090,13 +1096,13 @@
        "name": "play",
        "kind": "method",
        "signature": "(name: str | None) -> None",
-       "doc": 132
+       "doc": 133
       },
       {
        "name": "bounds",
        "kind": "method",
        "signature": "() -> tuple",
-       "doc": 133
+       "doc": 134
       }
      ]
     },
@@ -1104,20 +1110,20 @@
      "name": "load",
      "kind": "function",
      "signature": "(path: str | Path, clip: str | None = None, fps: int = 24) -> Model",
-     "doc": 134
+     "doc": 135
     }
    ]
   },
   {
    "name": "orcaslicer",
    "module": "cad.orcaslicer",
-   "doc": 135,
+   "doc": 136,
    "members": [
     {
      "name": "Completed",
      "kind": "class",
      "signature": "(printer: Path, process: Path, filaments: tuple[Path, ...])",
-     "doc": 136,
+     "doc": 137,
      "members": [
       {
        "name": "human_lines",
@@ -1130,7 +1136,7 @@
      "name": "Presets",
      "kind": "class",
      "signature": "(kind: str, names: tuple[str, ...])",
-     "doc": 137,
+     "doc": 138,
      "members": [
       {
        "name": "human_lines",
@@ -1143,7 +1149,7 @@
      "name": "Thumbnails",
      "kind": "class",
      "signature": "(path: Path, sizes: tuple[str, ...], replaced: int)",
-     "doc": 138,
+     "doc": 139,
      "members": [
       {
        "name": "human_lines",
@@ -1156,19 +1162,19 @@
      "name": "complete",
      "kind": "function",
      "signature": "(*, printer: str, process: str, filament: tuple[str, ...] = (), out: Path = Path('presets'), profiles: tuple[str, ...] = ()) -> Completed",
-     "doc": 139
+     "doc": 140
     },
     {
      "name": "presets",
      "kind": "function",
      "signature": "(kind: Literal['machine', 'process', 'filament'], *, match: str = '', profiles: tuple[str, ...] = ()) -> Presets",
-     "doc": 140
+     "doc": 141
     },
     {
      "name": "thumbnails",
      "kind": "function",
      "signature": "(path: Path, *, image: Path, size: tuple[str, ...] = ()) -> Thumbnails",
-     "doc": 141
+     "doc": 142
     }
    ]
   }
@@ -1230,7 +1236,7 @@
   "Write one GSL model's mesh to OUT (.glb, .stl or .3mf), with values for its names, once it has passed.\n\nThe mesh is ``validate``'s: meshed by omega's ``gsl`` and judged against the field exactly as it judges one,\nand one that fails is not written, OUT left as it was. A GLB holds a node for each of the model's returns,\nnamed for it, with a normal at every vertex from the field's gradient; an STL or a 3MF is the engine's\nconversion of that GLB (``cad glb export``). The mesh is kept by the model's bytes, the files it imports, the\nvalues and the depth, so the same question is answered from what is kept (``measurements[\"cached\"]``).\nWhat was written is ``measurements[\"written\"]``.\n\npath: the .gsl model to mesh.\nout: the file to write: its suffix names the format (.glb, .stl or .3mf).\ndefine: a value for one of the model's top-level names, as name=number (r=6.5); repeat it for several.\ndepth: the mesher's octree depth (gsl's own is 9); one more halves the cell and takes about four times as long.\nstrict: treat warnings as blocking.\nverbose: narrate the target on stderr.",
   "Draw one GSL model's checked mesh into ``out`` (a .png, or a folder to name one in) as the viewer draws a\nGLB: the mesh ``validate`` judges and ``export`` writes, at the values and depth given, drawn by the engine's\nsnapshot with a GLB's options (``cad.glb.snapshot``). The field itself is what the viewer marches; a still is\nof the mesh, which is what a file of the model holds. A model whose mesh does not pass is drawn nowhere: a\n``ValueError`` names what failed (``validate`` says it in full). Answers the engine's ``Drawn``.",
   "Mesh one GSL model with omega's ``gsl`` and check the mesh against the model's field.\n\nThe mesh is the one ``export`` writes and ``snapshot`` draws, at the same values and depth: gsl's ``eval``\nmesher over the ``@scene`` box, a body for each of the model's returns. ``gsl`` exits 0 on a mesh it got\nwrong, so each is judged here: it compiles; it has triangles; every edge is shared by exactly two of them\n(no holes, nothing non-manifold); it encloses a positive volume (not inside-out); it stops short of the\n``@scene`` box (not cut off: a model needs ``@scene``); and its volume lies within the bracket omega's\nevaluator proves for the field (nothing thinner than a cell lost). Zero-area triangles are a warning, and so\nis a bracket the evaluator could not narrow to 1% either side of its middle (``volume_unproven``: a\nlattice, a blend), which proves no lost wall absent. A gsl that stops before it answers (out of memory) is\nsaid as such (``mesher_stopped``), not as a fault of the model. Errors always block; under ``strict``\nwarnings do too.\nA mesh that passed is kept, so ``export`` and ``snapshot`` of the same model and values mesh nothing again.\n\npath: the .gsl model to check.\nmesh: an STL of this model to judge instead of meshing it here (one written by `gsl compile -t stl`).\ndefine: a value for one of the model's top-level names, as name=number (r=6.5); repeat it for several.\ndepth: the mesher's octree depth (gsl's own is 9); one more halves the cell and takes about four times as long.\nstrict: treat warnings as blocking.\nverbose: narrate the target on stderr.",
-  "``cad.build123d``: the build123d integration -- our helpers that take build123d's objects.\n\nbuild123d (and the OCCT kernel under it, OCP) is the integration model code builds with. Its extra\nis ``cad[build123d]``; its code runs in the process that calls it. This namespace holds only what WE\ndefine for it, never build123d itself (``import build123d as bd`` stays build123d's): the producers\nthat make the document types from a build123d shape (``_producers``, registered in ``cad.registry``),\nand the helpers a model calls with build123d objects:\n\n* ``memo``: a function worth replaying on a later build (the engine's **Memo functions**);\n* ``paint(shape, faces, material)``: a material or colour on some faces;\n* what a part declares for a robot description, each a fact of the machine:\n  ``frame(part, name, location)``, a named frame in its own frame (a robot description's sites),\n  ``body(part, name=)``, a body of its own fixed to its link, ``limits(assembly, joint, effort=,\n  velocity=)``, a joint's drive limits, ``mass(shape, grams)``, what a part or an assembly weighs in\n  all, ``point_mass(part, grams, at, name=, inertia=)``, a lump its solids leave out, ``free(shape)``, a\n  base not bolted to the world, and ``link(shape, name)``, the name of the link its parts make;\n* the mechanism, as ISO 10303-242 (AP242) names its entities: ``mechanism_state``\n  (``mechanism_state_representation``), ``configuration_sequence``\n  (``interpolated_configuration_sequence``), ``gear_pair``, ``rack_and_pinion_pair``, ``screw_pair``,\n  and ``posed(assembly, state)``, a copy of the assembly at a state;\n* ``animation(assembly, name, duration=)``: a glTF animation, baked into each GLB the model declares;\n* measurements of native geometry: ``closest_points``, ``overlap_volume``, ``is_sound``,\n  ``topology_errors``, ``boundary_edges``, ``self_intersections``, ``mass_properties`` and their\n  result types;\n* ``leaves(tree)``: every leaf of a tree (``step.read``'s, ``xbf.read``'s, a model's ``.shape``) placed where\n  it stands, out of the tree, on the same B-rep: what ``located`` gives without copying the tree;\n* the manufacturing check of exact geometry, a ``CheckResult`` with its findings at refs (``plate/face 7``):\n  ``dfm(shape, process=...)`` -- what ``cad.step.dfm`` and ``cad.xbf.dfm`` run on a file's or a document's\n  B-rep (``_dfm_check``; the measurements ``_dfm_brep`` and ``_dfm_<process>``) -- with ``cnc``,\n  ``sheet_metal``, ``molding`` and ``printing`` its four processes by name;\n  and ``unfold(shape, k_factor=)``, a bent sheet's flat pattern, its bends unrolled by their bend allowance;\n* ``materials``, a submodule: named looks for what bd_materials' catalogue lacks (solder mask, ENIG,\n  moulding compound, anodized, powder coat, ...), each a native ``bd_materials.FinishedMaterial``.\n\nEvery name loads on first use: ``import cad.build123d`` imports no CAD kernel.",
+  "``cad.build123d``: the build123d integration -- our helpers that take build123d's objects.\n\nbuild123d (and the OCCT kernel under it, OCP) is the integration model code builds with. Its extra\nis ``cad[build123d]``; its code runs in the process that calls it. This namespace holds only what WE\ndefine for it, never build123d itself (``import build123d as bd`` stays build123d's): the producers\nthat make the document types from a build123d shape (``_producers``, registered in ``cad.registry``),\nand the helpers a model calls with build123d objects:\n\n* ``memo``: a function worth replaying on a later build (the engine's **Memo functions**);\n* ``paint(shape, faces, material)``: a material or colour on some faces;\n* what a part declares for a robot description, each a fact of the machine:\n  ``frame(part, name, location)``, a named frame in its own frame (a robot description's sites),\n  ``body(part, name=)``, a body of its own fixed to its link, ``limits(assembly, joint, effort=,\n  velocity=)``, a joint's drive limits, ``mass(shape, grams)``, what a part or an assembly weighs in\n  all, ``point_mass(part, grams, at, name=, inertia=)``, a lump its solids leave out, ``free(shape)``, a\n  base not bolted to the world, and ``link(shape, name)``, the name of the link its parts make;\n* the mechanism, as ISO 10303-242 (AP242) names its entities: ``mechanism_state``\n  (``mechanism_state_representation``), ``configuration_sequence``\n  (``interpolated_configuration_sequence``), ``gear_pair``, ``rack_and_pinion_pair``, ``screw_pair``,\n  and ``posed(assembly, state)``, a copy of the assembly at a state;\n* ``animation(assembly, name, duration=)``: a glTF animation, baked into each GLB the model declares;\n* measurements of native geometry: ``closest_points``, ``overlap_volume``, ``is_sound``,\n  ``topology_errors``, ``boundary_edges``, ``self_intersections``, ``mass_properties`` and their\n  result types;\n* ``leaves(tree)``: every leaf of a tree (``step.read``'s, ``xbf.read``'s, a model's ``.shape``) placed where\n  it stands, out of the tree, on the same B-rep: what ``located`` gives without copying the tree;\n* the manufacturing check of exact geometry, a ``CheckResult`` with its findings at refs (``plate/face 7``):\n  ``dfm(shape, process=...)`` -- what ``cad.step.dfm`` and ``cad.xbf.dfm`` run on a file's or a document's\n  B-rep (``_dfm_check``; the measurements ``_dfm_brep`` and ``_dfm_<process>``) -- with ``cnc``,\n  ``sheet_metal``, ``molding`` and ``printing`` its four processes by name;\n  and ``unfold(shape, k_factor=)``, a bent sheet's flat pattern, its bends unrolled by their bend allowance;\n* ``continuity(shape, ...)``: how smoothly each pair of faces meets along the edge they share -- G0, G1 or\n  G2, its worst kink and curvature jump -- a ``CheckResult`` with its findings at edge refs (``_continuity``);\n* ``materials``, a submodule: named looks for what bd_materials' catalogue lacks (solder mask, ENIG,\n  moulding compound, anodized, powder coat, ...), each a native ``bd_materials.FinishedMaterial``.\n\nEvery name loads on first use: ``import cad.build123d`` imports no CAD kernel.",
   "The kernel could not establish the requested geometric result.",
   "Name an animation of an assembly: a GLB's own choreography, ``duration`` seconds long,\nreturned as a builder of glTF channels; its calls chain::\n\n    show = animation(car, \"showcase\", duration=6)\n    show.channel(\"lid\", path=\"translation\", keys=[(0, (0, 0, 0)), (1, (0, 0, 40))])\n    show.rotation(\"wheel*\", axis=(0, 1, 0), turns=3, start=1, interpolation=\"LINEAR\")\n    show.translation(\"door\", by=(0, 300, 0), start=2, end=4)\n    show.explode(\"body/*\", radial=True, distance=40, end=2)       # helpers, compiled to channels\n    show.hide(\"roof\", at=3)                                       # a STEP scale channel to 0\n    show.pose(at={0: \"shut\", 5: {\"doors\": 1}})                    # the mechanism, by its FK\n\n``.channel(parts, path=, keys=, interpolation=)`` is glTF's channel (``path``\n``translation``, ``rotation`` or ``scale``; ``interpolation`` ``CUBICSPLINE``, ``LINEAR`` or\n``STEP``); ``.translation``, ``.rotation`` and ``.scale`` are channels from a start to an end.\nParts are named as a ref's owner names them (a label, ``hand/finger.2``), or by a glob\n(``wheel*``). A configuration sequence is the mechanism's and the document keeps it; an animation is the GLB's:\nnever written into the xbf, baked into every GLB the model declares when that GLB is written.\nReturns the builder.",
   "Keep ``part`` a body of its own, rigidly fixed to the link it would have merged into, named\n``name`` (the part's label where None): its mass, visuals, collision and frames go with it, not\ninto that link's. A part that is all of its link is a body already. A part's, not an\nassembly's. Returns ``part``.",
@@ -1238,6 +1244,7 @@
   "Minimum set distance and one minimizing pair, in the input frame.\n\nSolid interiors count: contact, overlap and containment have distance\nzero. Witnesses need not be on both boundaries or unique. This is not\npenetration depth. Pass faces/shells to ask about their boundaries.\n\nIts cost grows with both shapes' faces (OCCT's exact extrema): two\nsolids of thousands of faces each (a vendor STEP's printed parts) take\nseconds a pair, so a hundred pairs take minutes. Compounds are measured\nmember by member, a member whose bounding box is farther than the best\ndistance so far skipped. Over many pairs, rule out first those whose\n``bounding_box(optimal=False)`` envelopes do not meet, and measure from a\npoint (``bd.Vertex``) where a point answers the question.",
   "CNC machining's check of ``shape``: ``dfm(shape, process=\"cnc\", ...)``.",
   "Name a configuration sequence of an assembly's mechanism (AP242's\n``interpolated_configuration_sequence``), by joint label: waypoints ``[(t, pose), ...]``\n(``t`` in seconds from 0, ``pose`` a mechanism state's name or ``{joint: value}``, the rest\nas built), ``sweep={joint: (from, to)}`` with ``duration``, or a function ``t -> {joint:\nvalue}`` with ``duration``. ``ease`` is ``cubic`` (eased in and out at every waypoint:\nAP242's synchronous interpolation) or ``linear``. A sequence is a finite clip; a player\nrepeats it::\n\n    configuration_sequence(arm, \"cycle\", [(0, \"folded\"), (2, \"reach\"), (5, \"folded\")])\n    configuration_sequence(arm, \"wave\", [(0, {\"wrist\": -30}), (1, {\"wrist\": 30}), (2, {\"wrist\": -30})])\n    configuration_sequence(arm, \"nod\", lambda t: {\"elbow\": 45 + 20 * math.sin(t)}, duration=6)\n\nThe document keeps the definition, never frames (a function as its samples); a GLB\nexport bakes it into a clip of the same name, and STEP, STL and 3MF ignore it. It never\nmoves the build: the model is as its joints connect it. Returns ``assembly``.",
+  "The surface continuity check of a live build123d ``shape`` (a part, a surface, or an assembly's every\npart): every edge two faces share, classed G0 (they touch at a kink), G1 (one tangent plane) or G2\n(curvature continuous too), with its worst kink and curvature jump, at refs (``plate/edge 17``) as the\nengine would name its document.\n\nThe edges that look smooth -- a kink of ``smooth_below`` degrees or less (10) -- are judged: one that\nkinks over ``angle_tolerance`` (0.5 deg) is a blend that is G0 alone (``continuity.hidden_kink``, a\nwarning); with ``require`` (``\"G1\"`` or ``\"G2\"``), one below it is an error (``continuity.below_required``).\nFaces that drift apart over ``position_tolerance`` (0.01 mm) are ``continuity.open``, an error. G2 holds\nwhere the curvature across the edge jumps by ``curvature_tolerance`` (0.05) of the larger or less.\n``samples``: points per edge (16). ``along``: each edge's every sample in its item (``along``: points,\nnormals, curvatures), every edge listed -- what a viewer draws zebra or curvature combs from. ``strict``\nfails the check on a warning too.\n\nA ``CheckResult``: ``status`` ``ok``, ``failed`` or ``not_checked`` (an edge not measured, its\n``reason`` ``continuity_unmeasured``), its findings at edge refs with the two faces in ``refs``, and\n``measurements``: ``edges`` (``items`` the most suspect first, ``count``, ``by_class``), ``tolerances``.\n``ArgumentRefused`` naming the option for a value out of range.",
   "The manufacturing check of a live build123d ``shape`` (a part, or an assembly's every part), as\n``cad.step.dfm`` checks a file: ``process`` is ``cnc``, ``sheet``, ``molding`` or ``printing`` -- with\nnone, the one the parts declare (``part.material = metals.aluminum(process=machined())``) -- and the\noptions are that process's, by the names ``cad.step.dfm`` takes (``tools=[3, 6]``, ``pull=\"z\"``,\n``technology=\"sla\"``); ``candidates`` ranks molding's pulls or printing's orientations instead, and\n``strict`` fails the check on a warning too. A ``CheckResult``: its ``status`` (``ok``, ``failed``,\n``not_checked``), its findings at refs (``plate/face 7``), each rule's verdict with its figure and its\nlimit, and its ``measurements``, the report. ``TypeError`` for an option no process takes.",
   "Name a frame on ``part``: ``location`` (a build123d ``Location`` -- ``Pos``, ``Rot`` -- or a\n``Plane``) in the part's own frame, the one its geometry is in before ``part.location``. A\nsecond frame of one name replaces the first. A frame is a part's, not an assembly's: put it\non the part it stands on. Returns ``part``.",
   "Say that ``shape``, a part or an assembly, is not bolted to the world: the link a robot\ndescription hangs from the world that holds a part at or below it floats (MJCF's ``<freejoint>``;\na URDF's root, which floats already). On the top assembly, the robot's base. Returns ``shape``.",
