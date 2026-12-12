@@ -221,8 +221,8 @@ def finish(label: Path, report: dict[str, Any], resolved: dict[str, Any], strict
     warnings = sum(1 for f in found if f.severity == "warning")
     name = report.get("source", {}).get("document") or label.name
     by_class = edges["by_class"]
-    measured = (f"continuity of {edges['count']} edge(s) shared by two faces: "
-                + ", ".join(f"{by_class.get(kind, 0)} {kind}" for kind in CLASSES if by_class.get(kind))
+    classes = ", ".join(f"{by_class.get(kind, 0)} {kind}" for kind in CLASSES if by_class.get(kind))
+    measured = (f"continuity of {edges['count']} edge(s) shared by two faces" + (f": {classes}" if classes else "")
                 + (f"; {edges['smooth_looking']} look smooth" if edges.get("smooth_looking") else "")
                 + (f", worst hidden kink {edges['worst_hidden_kink_deg']:.4g} deg"
                    if edges.get("worst_hidden_kink_deg") else ""))
