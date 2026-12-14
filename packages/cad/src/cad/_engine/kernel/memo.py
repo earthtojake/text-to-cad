@@ -509,8 +509,8 @@ def install() -> bool:
         unify = shape_core.ShapeUpgrade_UnifySameDomain
         if not getattr(unify, "__kernel_one_place__", False):
             shape_core.ShapeUpgrade_UnifySameDomain = _one_place(unify)
-        # After the history's patches, which read these modules' classes: build123d keeps
-        # the classes it imported, and a model importing one now is handed its subclass.
+        # After the history's classes are placed, which these subclass: build123d keeps the
+        # (history's) classes it imported, and a model importing one now is handed the memo's.
         for module_name, class_name, perform, idle, builds, setters in _MAKER_TARGETS:
             module = importlib.import_module(module_name)
             original = getattr(module, class_name)
@@ -4145,8 +4145,11 @@ def wrap_function(label: str, function: Callable[..., Any]) -> Callable[..., Any
 # The makers that change the shape they are given in place: ``ShapeFix_Shape`` fixes the
 # sub-shapes it is handed (their tolerances, p-curves, flags). Given a shape a placement
 # shares (``_sharing``), it is given a copy of it instead (``_unshared``), so it never
-# changes the shape's other placements. The others build what they make anew: a transform,
-# a copy, a fillet, and a unify in its safe input mode, on unless a model turns it off.
+# changes the shape's other placements. The copy is given in ``__new__``: the kernel's binding
+# makes a ``Standard_Transient`` (a fix, OCCT's unify) there, of the arguments the class is
+# called with, and every other maker in ``__init__``, which is handed the same copy. The others
+# build what they make anew: a transform, a copy, a fillet, and a unify in its safe input mode,
+# on unless a model turns it off.
 _IN_PLACE = frozenset({"ShapeFix_Shape"})
 # OCCT's unify (``ShapeUpgrade_UnifySameDomain``: build123d runs it on every boolean's result and
 # in ``clean``, and a model may run its own) chains the edges it merges by their vertices' TShapes,
@@ -4261,9 +4264,15 @@ def _maker_class(cls: type, perform: str | None, idle: tuple[int, ...], builds: 
     outside a model's run, and one operation inside it (``_Maker``)."""
     own = frozenset((*setters, perform, "Shape"))
 
-    def __init__(self: Any, *args: Any, **kwargs: Any) -> None:
+    def __new__(made: type, *args: Any, **kwargs: Any) -> Any:
         if cls.__name__ in _IN_PLACE:
             args = _unshared(args)
+        self = cls.__new__(made, *args, **kwargs)
+        self.__dict__["_kernel_args"] = args
+        return self
+
+    def __init__(self: Any, *args: Any, **kwargs: Any) -> None:
+        args = self.__dict__.pop("_kernel_args", args)  # as ``__new__`` was given them
         maker = _Maker.open(cls, args, kwargs)
         self.__dict__["_kernel_maker"] = maker
         if maker is not None and perform is None:
@@ -4309,8 +4318,8 @@ def _maker_class(cls: type, perform: str | None, idle: tuple[int, ...], builds: 
         return object.__getattribute__(self, name)
 
     namespace: dict[str, Any] = {name: setter(name) for name in setters if hasattr(cls, name)}
-    namespace.update(__init__=__init__, Shape=Shape, __getattribute__=__getattribute__, __kernel_memo__=True,
-                     __kernel_memo_class__=cls, __doc__=cls.__doc__, __module__=cls.__module__,
+    namespace.update(__new__=__new__, __init__=__init__, Shape=Shape, __getattribute__=__getattribute__,
+                     __kernel_memo__=True, __kernel_memo_class__=cls, __doc__=cls.__doc__, __module__=cls.__module__,
                      __qualname__=cls.__qualname__)
     if perform is not None:
         namespace[perform] = running
