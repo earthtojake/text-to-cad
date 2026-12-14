@@ -56,7 +56,7 @@ from typing import Any, Callable, Iterator
 
 from nanocct.TopAbs import TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX, TopAbs_WIRE
 from nanocct.TopExp import TopExp
-from nanocct.TopoDS import TopoDS_Shape
+from nanocct.TopoDS import TopoDS_Iterator, TopoDS_Shape
 from nanocct.NCollection import (
     NCollection_IndexedMap,
     NCollection_List,
@@ -615,15 +615,24 @@ def _then(first: str, second: str) -> str:
 
 
 def _held(shape: Any) -> set:
-    """The TShapes a shape is made of whole: itself and every compound, solid, shell and
-    face it holds -- what one maker's result can reach another's, or a feature's, as. A
-    face, a wire, an edge or a vertex holds none of those but itself."""
+    """The TShapes a shape is made of whole: itself, every compound, solid, shell and face it
+    holds, and whatever a compound of it holds directly -- what one maker's result can reach
+    another's, or a feature's, as. build123d hands back the pieces of a boolean's compound in a
+    compound of its own (``make_composite``), so a compound of wires or edges reaches the one it
+    was made of only by its pieces. A face, a wire, an edge or a vertex holds none of those but
+    itself."""
     found = {shape.TShape()}
     if int(shape.ShapeType()) in _FACE_AND_BELOW:
         return found
     for kind in (TopAbs_COMPOUND, TopAbs_SOLID, TopAbs_SHELL, TopAbs_FACE):
         held = _map(shape, kind)
         found.update(held.FindKey(index).TShape() for index in range(1, held.Extent() + 1))
+        if kind == TopAbs_COMPOUND:
+            for index in range(1, held.Extent() + 1):
+                pieces = TopoDS_Iterator(held.FindKey(index), False, False)
+                while pieces.More():
+                    found.add(pieces.Value().TShape())
+                    pieces.Next()
     return found
 
 
