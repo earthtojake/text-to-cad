@@ -49,7 +49,7 @@ class Part:
     #: The occurrence's label, else its ref.
     name: str
     volume_mm3: float
-    #: The placed OCP shape (world coordinates), owned by this part.
+    #: The placed nanocct shape (world coordinates), owned by this part.
     shape: Any = field(default=None, repr=False, compare=False)
     #: Each face's canonical ref, by ordinal (index 0 is face 1): what a study and the viewer name it by.
     face_refs: tuple[str, ...] = field(default=(), repr=False, compare=False)
@@ -109,7 +109,7 @@ class Glued:
 
 
 def gprops(shape, kind: str = "Surface"):
-    """OCP's ``Volume``, ``Surface`` or ``Linear`` properties of a shape: its ``Mass()`` is the volume, area or length."""
+    """OCCT's ``Volume``, ``Surface`` or ``Linear`` properties of a shape: its ``Mass()`` is the volume, area or length."""
     from nanocct.BRepGProp import BRepGProp
     from nanocct.GProp import GProp_GProps
 

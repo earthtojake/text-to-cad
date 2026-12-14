@@ -628,10 +628,9 @@ def _new_document() -> Any:
     from nanocct.TCollection import TCollection_ExtendedString
     from nanocct.TDocStd import TDocStd_Document
 
-    # The document is made here and never handed to the application: OCP cannot hand back
-    # the document ``NewDocument`` makes (it assigns a handle the binding copied), so that
-    # call made a second, empty document the application kept open for the process's life,
-    # one per document made. Saving and retrieval need only the format's drivers.
+    # The document is made here and never handed to the application, which would keep a document its
+    # ``NewDocument`` makes open for the process's life, one per document made. Saving and retrieval
+    # need only the format's drivers.
     _application()
     return TDocStd_Document(TCollection_ExtendedString("BinXCAF"))
 

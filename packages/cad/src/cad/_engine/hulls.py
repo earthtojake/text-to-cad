@@ -3,7 +3,7 @@ meshes in, each one's hulls out, made by the coacd integration's decomposer in a
 
 **Why a process of its own.** CoACD's wheel is one native library loaded with ``ctypes`` that carries its own
 build of TBB (its symbols exported) beside the TBB OCCT runs on, which is the clash netgen's OpenCascade has
-with OCP's; it logs from native code to file descriptor 1, which is a worker's protocol; and it can die on a
+with the kernel's; it logs from native code to file descriptor 1, which is a worker's protocol; and it can die on a
 mesh it cannot repair. So the process that holds the kernel never imports it: each decomposition is a child
 interpreter (``python -m cad.coacd._decomposer JOB RESULT``, the integration's code, which imports coacd and
 numpy alone; this environment's Python or the coacd integration's, **Where coacd is**), handed every mesh the

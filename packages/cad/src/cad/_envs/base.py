@@ -1,7 +1,7 @@
 """The base: the one environment models and the engine's kernel processes run in.
 
 The ``cad`` distribution's required dependencies are the core -- the ``cad`` command, the viewer and the CAD
-app --, and the CAD kernel (OCP, build123d and the rest) is its ``build123d`` extra. So an
+app --, and the CAD kernel (nanocct, build123d and the rest) is its ``build123d`` extra. So an
 installation of the core runs no model itself: cad makes one environment per release, the base, and every
 process that loads the kernel starts from it -- the program ``cad run`` runs, its worker, an export only the kernel
 writes (``cad._engine.api.KERNEL``), and the kernel processes of the viewer and the CAD app (``kernel``, which they

@@ -2,9 +2,9 @@
 free, the CAD kernel environment (never made here) and whether its kernel loads, the integrations', and whether the
 viewer runs and its release (asked, never started). It writes, registers, starts and deletes nothing; ``--check`` is
 the same report, ``--json`` it as one document. Exit 0, or 1 when the kernel is installed and does not load -- naming
-Smart App Control on Windows, where a refused ``OCP`` load is otherwise a bare ImportError.
+Smart App Control on Windows, where a refused load of nanocct's is otherwise a bare ImportError.
 
-The kernel probe is a fresh-interpreter ``import OCP``; it is stubbed here so the contract tests cost no kernel load,
+The kernel probe is a fresh-interpreter ``import nanocct.all``; it is stubbed here so the contract tests cost no kernel load,
 and exercised once for real.
 """
 
@@ -37,7 +37,7 @@ def _run(argv: list[str]) -> tuple[int, str, str]:
     return code, out.getvalue(), err.getvalue()
 
 
-REFUSED = "ImportError: DLL load failed while importing OCP: Access is denied."
+REFUSED = "ImportError: DLL load failed while importing _TKernel: Access is denied."
 
 
 # What ``cad server start`` says on stderr of what it started.
@@ -45,7 +45,7 @@ STARTED = "cad: builds no longer need a server; this started the viewer (`cad vi
 
 class DoctorTests(unittest.TestCase):
     def setUp(self) -> None:
-        patcher = mock.patch.object(doctor, "_probe_kernel", return_value=(doctor.KERNEL_OK, "/site/OCP.pyd"))
+        patcher = mock.patch.object(doctor, "_probe_kernel", return_value=(doctor.KERNEL_OK, "/site/nanocct/__init__.py"))
         patcher.start()
         self.addCleanup(patcher.stop)
         root = TemporaryDirectory()
@@ -149,7 +149,7 @@ class DoctorTests(unittest.TestCase):
         with mock.patch.object(base, "ensure", return_value=made) as asked:
             code, out, _err = _run([])
         self.assertEqual((code, [call.kwargs["make"] for call in asked.call_args_list]), (0, [False]))
-        self.assertIn("  kernel   OK — OCP at /site/OCP.pyd (the CAD kernel environment, /cache/base/k)\n", out)
+        self.assertIn("  kernel   OK — nanocct at /site/nanocct/__init__.py (the CAD kernel environment, /cache/base/k)\n", out)
         doctor._probe_kernel.assert_called_with("/cache/base/k/bin/python")
         with mock.patch.object(base, "ensure", return_value=None):
             code, out, _err = _run([])
@@ -180,7 +180,7 @@ class DoctorTests(unittest.TestCase):
         with mock.patch.object(base, "ensure", return_value=None):
             code, out, _err = _run([])
         self.assertEqual(code, 0)
-        self.assertIn(f"  kernel   OK — OCP at /site/OCP.pyd (the environment `cad run` made for a program, {ran}; the "
+        self.assertIn(f"  kernel   OK — nanocct at /site/nanocct/__init__.py (the environment `cad run` made for a program, {ran}; the "
                       f"CAD kernel environment, {base.where()}, made on first need)\n", out)
         doctor._probe_kernel.assert_called_with(str(base.interpreter(ran)))
 
@@ -238,7 +238,7 @@ class WhereCadRunsFromTests(unittest.TestCase):
                                                        "CAD_CACHE_DIR": str(self.root / "cache"),
                                                        "CAD_RUNTIME_DIR": str(self.root / "engine"),
                                                        "CAD_UPDATE_CHECK": "0"}),
-                        mock.patch.object(doctor, "_probe_kernel", return_value=(doctor.KERNEL_OK, "/site/OCP.pyd")),
+                        mock.patch.object(doctor, "_probe_kernel", return_value=(doctor.KERNEL_OK, "/site/nanocct/__init__.py")),
                         mock.patch.object(sys, "prefix", str(self.prefix)),
                         mock.patch.object(auto_update, "global_install",
                                           return_value=auto_update.Global(self.prefix, "/bin/uv"))):
@@ -294,7 +294,7 @@ class PrivateFolderTests(unittest.TestCase):
                                                        "CAD_CACHE_DIR": str(self.root / "cache"),
                                                        "CAD_RUNTIME_DIR": str(self.root / "engine"),
                                                        "CAD_UPDATE_CHECK": "0", "LOCALAPPDATA": str(self.local)}),
-                        mock.patch.object(doctor, "_probe_kernel", return_value=(doctor.KERNEL_OK, "/site/OCP.pyd")),
+                        mock.patch.object(doctor, "_probe_kernel", return_value=(doctor.KERNEL_OK, "/site/nanocct/__init__.py")),
                         mock.patch.object(doctor, "WINDOWS", True)):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -386,8 +386,8 @@ class KernelProbeTest(unittest.TestCase):
         def child(stderr: str) -> subprocess.CompletedProcess:
             return subprocess.CompletedProcess(args=[], returncode=1, stdout="", stderr=stderr)
 
-        with mock.patch("subprocess.run", return_value=child("Traceback...\nModuleNotFoundError: No module named 'OCP'\n")):
-            self.assertEqual(doctor._probe_kernel(), (doctor.KERNEL_MISSING, "ModuleNotFoundError: No module named 'OCP'"))
+        with mock.patch("subprocess.run", return_value=child("Traceback...\nModuleNotFoundError: No module named 'nanocct'\n")):
+            self.assertEqual(doctor._probe_kernel(), (doctor.KERNEL_MISSING, "ModuleNotFoundError: No module named 'nanocct'"))
         with mock.patch("subprocess.run", return_value=child(REFUSED + "\n")) as ran:
             self.assertEqual(doctor._probe_kernel(), (doctor.KERNEL_FAILED, REFUSED))
         self.assertIn("-B", ran.call_args.args[0], "its import writes no bytecode")

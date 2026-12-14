@@ -26,7 +26,7 @@ families are measured on the B-rep, each item at the ref of the face that names 
 - ``build_volume``, ``bed``, ``stair_stepping``, ``support_volume`` (a raster of the triangulation),
   ``sections`` (thickest walls, cross-sections), ``scale``; with ``candidates`` the orientations ranked.
 
-OCP, build123d and numpy alone; each family fails on its own (``{"error": ...}``, ``partial_sections``).
+nanocct, build123d and numpy alone; each family fails on its own (``{"error": ...}``, ``partial_sections``).
 """
 
 from __future__ import annotations

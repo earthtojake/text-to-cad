@@ -3,14 +3,14 @@
 A model script's module body should cost nothing until the engine has decided whether to build
 -- in the process that only hands the build to the warm worker, it never loads the kernel at
 all -- yet the idiom every build123d author writes is ``import build123d as bd`` at the top.
-This ``sys.meta_path`` finder makes that idiom free: for the top-level names ``build123d`` and
-``OCP`` alone it returns the ordinary spec (``PathFinder``'s) with its loader wrapped in
-``importlib.util.LazyLoader``, so the import binds a module whose body runs on the first
-attribute anything reads from it (``bd.Box``), in whichever process that is.
+This ``sys.meta_path`` finder makes that idiom free: for the top-level name ``build123d`` alone it
+returns the ordinary spec (``PathFinder``'s) with its loader wrapped in ``importlib.util.LazyLoader``,
+so the import binds a module whose body runs on the first attribute anything reads from it
+(``bd.Box``), in whichever process that is. The kernel binding under it, nanocct, is lazy itself:
+``import nanocct`` loads no native code, and ``import nanocct.gp`` the toolkits ``gp`` needs alone.
 
 ``from build123d import Box`` reads an attribute to bind ``Box``, so it loads the kernel there and
-then, as without the finder; ``import OCP.Standard`` loads ``OCP`` to find its submodule, and the
-submodule as ever. Only the top-level packages are lazy: a submodule is imported when asked.
+then, as without the finder. Only the top-level package is lazy: a submodule is imported when asked.
 
 Every later ``import build123d`` -- a project's helper module importing it as the script did --
 binds the same module and loads nothing. The import system reads a module's ``__spec__`` on each
@@ -33,7 +33,7 @@ import types
 from importlib.machinery import PathFinder
 from typing import Any
 
-KERNEL = ("build123d", "nanocct")
+KERNEL = ("build123d",)
 
 
 _SWAP = threading.Lock()
@@ -70,7 +70,7 @@ class KernelLoader(importlib.util.LazyLoader):
 
 
 class LazyKernelFinder:
-    """Finds ``build123d`` and ``OCP`` as ``PathFinder`` does, their loaders made lazy."""
+    """Finds ``build123d`` as ``PathFinder`` does, its loader made lazy."""
 
     def find_spec(self, fullname: str, path: Any = None, target: Any = None) -> Any:
         if fullname not in KERNEL:

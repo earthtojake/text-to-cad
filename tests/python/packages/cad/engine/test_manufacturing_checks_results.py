@@ -451,12 +451,12 @@ class KeptResultTest(unittest.TestCase):
         self.assertFalse(contract.measuring()["code"].endswith(_measuring.EDITED), "the code as this process loaded it")
         with mock.patch.dict(_measuring._TAKEN, clear=True), mock.patch.object(cad, "_LOADED_NS", 0):
             self.assertTrue(contract.measuring()["code"].endswith(_measuring.EDITED), "edited since it loaded")
-        self.assertEqual(set(contract.measure()["libraries"]), {"build123d", "OCP", "bd_materials", "numpy", "shapely"})
+        self.assertEqual(set(contract.measure()["libraries"]), {"build123d", "nanocct", "bd_materials", "numpy", "shapely"})
         self.assertEqual(contract.measure()["libraries"]["shapely"], importlib.metadata.version("shapely"))
         with mock.patch.object(importlib.metadata, "version", side_effect=AssertionError("the long way")):
-            self.assertEqual(_measuring._version("OCP", _measuring.MEASURING["OCP"], {"cadquery_ocp": "8.0.1"}),
-                             "8.0.1", "cadquery-ocp as well as its -novtk, from the listings")
-            self.assertIsNone(_measuring._version("bd_materials_not_here", ("bd-materials-not-here",), {}),
+            self.assertEqual(_measuring._version("nanocct", _measuring.MEASURING["nanocct"], {"nanocct": "8.0.2.2"}),
+                             "8.0.2.2", "from the listings")
+            self.assertIsNone(_measuring._version("bd_materials_not_here", "bd-materials-not-here", {}),
                               "a library not installed: None, never asked the long way")
         site = Path(tempfile.mkdtemp(prefix="engine-dfm-site-"))
         self.addCleanup(shutil.rmtree, site, True)

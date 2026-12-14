@@ -130,7 +130,7 @@ def __dir__() -> list[str]:
 
 if _TYPE_CHECKING:
     # Mirrors the lazy __getattr__ above so type checkers and editors see the root without importing
-    # OCP. Every name here must have a branch there.
+    # the kernel. Every name here must have a branch there.
     from cad import dxf, glb, gsl, kicad_pcb, kicad_sch, srdf, step, stl, threemf, urdf, xbf
     from cad._internal.verbs import export, save
 

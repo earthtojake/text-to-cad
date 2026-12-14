@@ -1,5 +1,5 @@
 """Exact geometry for the manufacturing checks: a document's parts, their faces and edges, read and measured
-on the B-rep (OCP), never on a mesh.
+on the B-rep (nanocct), never on a mesh.
 
 **The parts.** A STEP or an xbf is read by the engine's own loader (``cad._engine.document.Loaded``), so a
 part, its faces and their ordinals are the ones ``cad inspect`` names: a finding's location is a ref

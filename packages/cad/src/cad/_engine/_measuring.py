@@ -11,14 +11,14 @@ from typing import Any
 __all__ = ["MEASURING", "measure", "measuring"]
 
 
-# The libraries a manufacturing check measures with, by the distribution that carries each (the first of
-# them installed): their versions name the measuring side with the library's code (``measuring``). A check the
-# engine measures is a B-rep check -- build123d's, on OCP, a part's material read with bd_materials and its
+# The libraries a manufacturing check measures with, by the distribution that carries each: their versions name
+# the measuring side with the library's code (``measuring``). A check the engine measures is a B-rep check --
+# build123d's, on nanocct, a part's material read with bd_materials and its
 # arrays numpy's; a mesh's check (trimesh's) is measured in its caller's own process, never asked of the engine
 # (``api.check``), so its libraries name nothing here.
-MEASURING: dict[str, tuple[str, ...]] = {
-    "build123d": ("build123d",), "nanocct": ("nanocct",), "bd_materials": ("bd_materials",),
-    "numpy": ("numpy",), "shapely": ("shapely",)}
+MEASURING: dict[str, str] = {
+    "build123d": "build123d", "nanocct": "nanocct", "bd_materials": "bd_materials", "numpy": "numpy",
+    "shapely": "shapely"}
 # What a code edited since this process loaded it is said as (``measuring``): no other process's.
 EDITED = "+edited"
 
@@ -35,7 +35,7 @@ def measure(root: Any = None) -> dict[str, Any]:
     or the ``.pyc`` an install of bytecode alone holds in its place -- so a checkout's edited copy and the published
     one of one release are two; read again only when a file's size or time is not the one it was read at) and the
     version of each library a check measures with (``libraries``, ``MEASURING``; None for one not installed here).
-    A process with no CAD kernel (``OCP`` not found: the ``cad`` command's environment) names no library at all:
+    A process with no CAD kernel (``nanocct`` not found: the ``cad`` command's environment) names no library at all:
     it measures nothing itself, and any process of its code measures for it (``measures_for``). Nothing is
     imported. ``root``: the package folder whose code is hashed, the cad package's by default."""
     return _measure(root)[0]
@@ -54,8 +54,8 @@ def _measure(root: Any = None) -> tuple[dict[str, Any], int]:
     except (ImportError, ValueError):
         kernel = False
     installed = _installed() if kernel else {}
-    for name, distributions in MEASURING.items() if kernel else ():
-        libraries[name] = _version(name, distributions, installed)
+    for name, distribution in MEASURING.items() if kernel else ():
+        libraries[name] = _version(name, distribution, installed)
     return {"code": code, "libraries": libraries}, newest
 
 
@@ -103,14 +103,13 @@ def _code(root: Any) -> tuple[str, int]:
     return digest, newest
 
 
-def _version(name: str, distributions: tuple[str, ...], installed: dict[str, str]) -> str | None:
-    """The version of library ``name`` here: of the first of its ``distributions`` the folders' listings name;
-    asked of ``importlib.metadata`` only where they name none and the module is there all the same (an install
-    no ``.dist-info`` folder on the path says), None where it is not."""
-    for distribution in distributions:
-        said = installed.get(_normal(distribution))
-        if said is not None:
-            return said
+def _version(name: str, distribution: str, installed: dict[str, str]) -> str | None:
+    """The version of library ``name`` here: of its ``distribution``, as the folders' listings name it; asked of
+    ``importlib.metadata`` only where they do not and the module is there all the same (an install no
+    ``.dist-info`` folder on the path says), None where it is not."""
+    said = installed.get(_normal(distribution))
+    if said is not None:
+        return said
     import importlib.util
 
     try:
@@ -121,12 +120,10 @@ def _version(name: str, distributions: tuple[str, ...], installed: dict[str, str
         return None
     from importlib import metadata
 
-    for distribution in distributions:
-        try:
-            return metadata.version(distribution)
-        except metadata.PackageNotFoundError:
-            continue
-    return None
+    try:
+        return metadata.version(distribution)
+    except metadata.PackageNotFoundError:
+        return None
 
 
 def _normal(name: str) -> str:

@@ -1,6 +1,6 @@
 """``cad.build123d``: the build123d integration -- our helpers that take build123d's objects.
 
-build123d (and the OCCT kernel under it, OCP) is the integration model code builds with. Its extra
+build123d (and the OCCT kernel under it, nanocct) is the integration model code builds with. Its extra
 is ``cad[build123d]``; its code runs in the process that calls it. This namespace holds only what WE
 define for it, never build123d itself (``import build123d as bd`` stays build123d's): the producers
 that make the document types from a build123d shape (``_producers``, registered in ``cad.registry``),

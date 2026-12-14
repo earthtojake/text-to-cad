@@ -123,7 +123,7 @@ name (``test_kinematics``' conformance test holds it):
                                | NamedData{entity: SCREW_PAIR, pitch}, ReferenceList[the cylindrical pair]
 
 STEP carries none of it: OCCT parses AP242 kinematics into its STEP model and maps none into a
-document, and cadgen's OCP reaches neither.
+document, and the kernel binding reaches neither.
 """
 
 from __future__ import annotations

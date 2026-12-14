@@ -714,19 +714,19 @@
   "integrations": [
     {
       "name": "build123d",
-      "summary": "build123d and the OCCT kernel under it (OCP): model code builds with it, and the engine makes, reads, writes and draws documents with it",
+      "summary": "build123d and the OCCT kernel under it (nanocct): model code builds with it, and the engine makes, reads, writes and draws documents with it",
       "extra": "build123d",
       "process": "in-process",
       "operations": [],
       "files": [],
       "modules": [
         "build123d",
-        "OCP",
+        "nanocct",
         "bd_materials"
       ],
       "distributions": [
         "build123d",
-        "cadquery-ocp-novtk",
+        "nanocct",
         "bd_materials",
         "threejs-materials",
         "matplotlib",

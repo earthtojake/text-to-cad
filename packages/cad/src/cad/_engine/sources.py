@@ -5,7 +5,7 @@ be followed, the bytes of the module it is in.
 the global names its code (and the code nested in it) loads, read through module
 attributes, its defaults and closure cells, and from there every first-party function,
 class, model and value they reach -- and stops at what is not first-party (the standard
-library, build123d, OCP, numpy: the engine's version covers those), but for a library's
+library, build123d, nanocct, numpy: the engine's version covers those), but for a library's
 function that wraps another (``functools.wraps``: a context manager's, a dispatcher's), which
 counts by what it wraps, and a dispatcher made of a function of the model's own
 (``functools.singledispatch``) by every function it holds, wherever it was registered. Each symbol reached

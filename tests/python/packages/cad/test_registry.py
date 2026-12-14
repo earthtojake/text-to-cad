@@ -274,7 +274,7 @@ class TheTableIsTheSource(unittest.TestCase):
 
     def test_the_registry_imports_no_kernel(self) -> None:
         code = ("import sys; import cad.registry as r; r.help_text('step'); "
-                "print(sorted(m for m in sys.modules if m.split('.')[0] in ('OCP', 'build123d', 'numpy')))")
+                "print(sorted(m for m in sys.modules if m.split('.')[0] in ('nanocct', 'build123d', 'numpy')))")
         proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                               env={**os.environ, "PYTHONPATH": str(repo_path("packages", "cad", "src"))}, timeout=120)
         self.assertEqual(0, proc.returncode, proc.stderr)

@@ -1,16 +1,16 @@
 """One part occurrence, or an assembly's glued parts -> quadratic tetrahedra, faces kept under their ordinal.
 
-The mesher is netgen (LGPL-2.1, the ``netgen-mesher`` wheel with its own OpenCascade). It cannot take an OCP shape
-object directly -- two pybind11 OCC builds are foreign to each other -- so the placed occurrence is written to a BREP
+The mesher is netgen (LGPL-2.1, the ``netgen-mesher`` wheel with its own OpenCascade). It cannot take a nanocct shape
+object directly -- two OCC bindings are foreign to each other -- so the placed occurrence is written to a BREP
 file, which netgen reads in a process of its own (:mod:`cad.netgen._mesher`). Both sides walk the B-rep in explorer order, so netgen's face ``i`` is the engine's face ordinal
 ``i+1`` in practice; that is an implementation property, not a contract, so every face a study names is VERIFIED by area
-and centre of mass against the OCP face the document resolved, and matched geometrically when the order differs.
+and centre of mass against the nanocct face the document resolved, and matched geometrically when the order differs.
 
 An assembly (:func:`mesh_assembly`) is glued first (:mod:`.assembly`), so the order no longer holds: gluing splits a
 face where another part sits on it. Each part's face is then followed through the glue's history to the faces it became,
 and those are matched to netgen's by area and centre.
 
-netgen is never imported in this process: its OpenCascade (7.8) and OCP's (8) cannot share one
+netgen is never imported in this process: its OpenCascade (7.8) and nanocct's (8) cannot share one
 (:mod:`cad.netgen._mesher`, which holds all of the code that takes netgen's objects). Back here, an element netgen's curving turned inside out is made straight (:func:`straighten_inverted`) before anything reads it.
 """
 
@@ -168,7 +168,7 @@ def require_elements(e3) -> None:
 
 def _netgen(shape, name: str, prints: list[FaceFingerprint], diagonal: float, h: float, refine: float,
             size_field: dict | None, *, count_domains: bool = False):
-    """netgen's mesh of an OCP shape, through a BREP file and the mesher's process (:func:`cad.netgen._mesher.volume`): the
+    """netgen's mesh of a nanocct shape, through a BREP file and the mesher's process (:func:`cad.netgen._mesher.volume`): the
     verified face mapping, the nodes, the volume and surface elements, and (``count_domains``) the number of volumes."""
     from cad.netgen._mesher import volume
 

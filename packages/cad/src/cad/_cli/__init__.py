@@ -42,7 +42,7 @@ Every command is also reachable as ``python -m <module>``; this is the friendly 
 second implementation. A command's parser lives in its own module and owns its arguments, so the
 console and module entry points cannot drift.
 
-**Dispatch is lazy on purpose.** Importing a CAD subcommand pulls in OCP/build123d, which
+**Dispatch is lazy on purpose.** Importing a CAD subcommand pulls in nanocct/build123d, which
 costs seconds and needs the heavy dependency set installed. ``cad --help`` and an
 unknown command must not pay for that, so the registry stores dotted module names as
 strings and imports exactly the one being run. Do not hoist these to module-level imports

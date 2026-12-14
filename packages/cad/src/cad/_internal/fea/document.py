@@ -42,7 +42,7 @@ def face_map(shape):
 
 
 def _owned(shape: Any) -> Any:
-    """A copy of an OCP shape, as a build123d shape: changing it changes nothing the engine holds."""
+    """A copy of a nanocct shape, as a build123d shape: changing it changes nothing the engine holds."""
     from build123d import Compound
     from nanocct.BRepBuilderAPI import BRepBuilderAPI_Copy
 

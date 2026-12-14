@@ -100,8 +100,8 @@ kicad = [
 ]
 # The netgen integration's extra: a stress study (`cad fea`, cad._internal.fea) meshes a part's own
 # faces with netgen (LGPL-2.1, a wheel installed beside the library and imported only by the mesher's own
-# process, cad.netgen._mesher, since its OpenCascade and OCP's cannot share one; about 8-11 MB). A study
-# reads the document's B-rep with OCP too, so the `cad` command runs it in the environment of
+# process, cad.netgen._mesher, since its OpenCascade and nanocct's cannot share one; about 8-11 MB). A study
+# reads the document's B-rep with nanocct too, so the `cad` command runs it in the environment of
 # cad[build123d,netgen,calculix]. Bounded above because the mesher reaches past netgen's entry points into its
 # geometry and meshing parameters (OCCGeometry, SecondOrder, curvaturesafety, grading), which a minor
 # release is free to change; the accuracy margins were measured at 6.2.2608, the floor. netgen publishes

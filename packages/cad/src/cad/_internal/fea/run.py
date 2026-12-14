@@ -185,7 +185,7 @@ def list_assembly_parts(target: Path, *, verbose: bool = False, document: "Docum
                         ) -> tuple[float, tuple[FeaPart, ...], tuple[FeaPair, ...]]:
     """The contact tolerance a study bonds by, the parts and the pairs that touch within it; a study that bonds wider
     gaps sets its own (``contact_tolerance_mm``), and the gaps listed are what it decides by."""
-    # Contact detection is OCP, numpy and scipy: no solver needed.
+    # Contact detection is nanocct, numpy and scipy: no solver needed.
     from cad._internal.fea.assembly import display_names, list_parts
     from cad._internal.fea.study import CONTACT_TOLERANCE_MM as contact_tolerance_mm
 

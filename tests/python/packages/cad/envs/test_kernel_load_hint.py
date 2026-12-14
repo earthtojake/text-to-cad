@@ -1,8 +1,8 @@
 """A kernel Windows refuses to load is named as Smart App Control, nowhere else.
 
-The cadquery-ocp wheels ship ``OCP``'s native module unsigned, and Windows 11's
-Smart App Control blocks it with a bare ``ImportError: DLL load failed while
-importing OCP``. That message says nothing about who refused the load, and the
+nanocct's wheel ships its native modules (one per OCCT toolkit) unsigned, and Windows 11's
+Smart App Control blocks them with a bare ``ImportError: DLL load failed while
+importing _TKernel``. That message says nothing about who refused the load, and the
 fix is a machine setting, not a reinstall -- so the CLI failure report and
 ``cad doctor`` say so. The hint must fire on exactly that shape: not on a
 missing install, not on another module's loader failure, and never off Windows.
@@ -22,17 +22,21 @@ add_repo_path("packages/cad/src")
 from cad._cli.errors import report_cli_error  # noqa: E402
 from cad._envs.kernel_load_hint import SMART_APP_CONTROL_HINT, kernel_load_hint, native_load_hint, system_library_hint
 
-REFUSED = "DLL load failed while importing OCP: Access is denied."
+REFUSED = "DLL load failed while importing _TKernel: Access is denied."
 
 
-def _import_error(message: str, name: str | None = "OCP") -> ImportError:
+def _import_error(message: str, name: str | None = "nanocct._TKernel") -> ImportError:
     return ImportError(message, name=name)
 
 
 class KernelLoadHintTest(unittest.TestCase):
-    def test_a_refused_ocp_load_on_windows_names_smart_app_control(self) -> None:
+    def test_a_refused_kernel_load_on_windows_names_smart_app_control(self) -> None:
         hint = kernel_load_hint(_import_error(REFUSED), platform="win32")
         self.assertIsNotNone(hint)
+        for module in ("_TKBO", "_AddOns", "nanocct"):
+            with self.subTest(module=module):
+                self.assertEqual(kernel_load_hint(_import_error(f"DLL load failed while importing {module}: Access is "
+                                                                f"denied."), platform="win32"), hint, "any of its modules")
         text = "\n".join(hint)
         self.assertIn("Smart App Control", text)
         self.assertIn("3077", text, "the Event Viewer id is what makes the cause verifiable")
@@ -45,7 +49,7 @@ class KernelLoadHintTest(unittest.TestCase):
 
     def test_a_missing_install_is_not_a_refused_load(self) -> None:
         # ModuleNotFoundError is pip's problem and already has its own hint.
-        missing = ModuleNotFoundError("No module named 'OCP'", name="OCP")
+        missing = ModuleNotFoundError("No module named 'nanocct'", name="nanocct")
         self.assertIsNone(kernel_load_hint(missing, platform="win32"))
 
     def test_another_modules_loader_failure_is_not_this(self) -> None:
@@ -54,18 +58,18 @@ class KernelLoadHintTest(unittest.TestCase):
 
     def test_an_unrelated_import_error_is_not_this(self) -> None:
         self.assertIsNone(
-            kernel_load_hint(_import_error("cannot import name 'x' from 'OCP'"), platform="win32")
+            kernel_load_hint(_import_error("cannot import name 'x' from 'nanocct.gp'"), platform="win32")
         )
 
     def test_stderr_text_is_read_the_same_way(self) -> None:
         # ``cad doctor`` probes the kernel in a subprocess and only has its stderr.
-        line = "ImportError: DLL load failed while importing OCP: Access is denied."
+        line = "ImportError: DLL load failed while importing _TKernel: Access is denied."
         self.assertIsNotNone(kernel_load_hint(line, platform="win32"))
         self.assertIsNone(kernel_load_hint(line, platform="linux"))
-        self.assertIsNone(kernel_load_hint("ModuleNotFoundError: No module named 'OCP'", platform="win32"))
+        self.assertIsNone(kernel_load_hint("ModuleNotFoundError: No module named 'nanocct'", platform="win32"))
 
     def test_a_missing_system_library_on_linux_names_it_and_opengl_s_package(self) -> None:
-        # ``cad doctor`` on a slim container image: OCP links against libGL.so.1, which it lacks.
+        # ``cad doctor`` on a slim container image: nanocct's OpenGL toolkit links against libGL.so.1, which it lacks.
         line = "ImportError: libGL.so.1: cannot open shared object file: No such file or directory"
         self.assertEqual(system_library_hint(line, platform="linux"),
                          ("hint: the CAD kernel needs Mesa's OpenGL library, libGL.so.1, which this system lacks "
@@ -73,7 +77,7 @@ class KernelLoadHintTest(unittest.TestCase):
         self.assertIn("libXrender.so.1", system_library_hint(line.replace("libGL.so.1", "libXrender.so.1"),
                                                              platform="linux")[0])
         self.assertIsNone(system_library_hint(line, platform="darwin"))
-        self.assertIsNone(system_library_hint("ModuleNotFoundError: No module named 'OCP'", platform="linux"))
+        self.assertIsNone(system_library_hint("ModuleNotFoundError: No module named 'nanocct'", platform="linux"))
 
     def test_the_default_platform_is_the_running_one(self) -> None:
         with mock.patch.object(sys, "platform", "win32"):
@@ -81,7 +85,7 @@ class KernelLoadHintTest(unittest.TestCase):
         with mock.patch.object(sys, "platform", "linux"):
             self.assertIsNone(kernel_load_hint(_import_error(REFUSED)))
 
-    def test_the_wider_hint_names_any_refused_native_module_and_keeps_ocp_s(self) -> None:
+    def test_the_wider_hint_names_any_refused_native_module_and_keeps_the_kernel_s(self) -> None:
         # For a native module cad itself needed (the engine's pool needs _multiprocessing.pyd).
         refused = _import_error("DLL load failed while importing _multiprocessing: Access is denied.", "_multiprocessing")
         text = "\n".join(native_load_hint(refused, platform="win32") or ())

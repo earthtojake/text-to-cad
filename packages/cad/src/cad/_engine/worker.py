@@ -338,7 +338,7 @@ def resident_after_build(ceiling: float | None) -> float | None:
 
 
 def load_kernel() -> None:
-    """The kernel loaded, as a standby loads it before it is ready: OCP's native libraries and
+    """The kernel loaded, as a standby loads it before it is ready: nanocct's native libraries and
     build123d imported, the engine's kernel layer with them (imported, never installed: a build
     installs it in its run's environment, ``build._build``), and one shape made. A fresh
     worker pays this in its first build; the operating system's first look at a fresh

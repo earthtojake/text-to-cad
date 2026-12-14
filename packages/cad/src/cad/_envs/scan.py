@@ -4,7 +4,7 @@ imports -- in its folder, its package, or its project -- following each absolute
 names a local file, the imports inside functions too (a model's body imports its kernel there).
 
 Each module a program imports is looked up in the library's table of integrations
-(``cad._internal.integrations``: ``build123d`` and ``OCP`` are the build123d integration's, ``kicode`` the
+(``cad._internal.integrations``: ``build123d`` and ``nanocct`` are the build123d integration's, ``kicode`` the
 kicad integration's), by its top level; and so is each of cad's names it imports or uses, by the dotted name
 it spells (``from cad.step import read``, ``step.read`` with ``step`` imported from cad, ``cad.read_step``):
 an earlier spelling is read as the name it is now, by the alias table, and a name needs what the registry

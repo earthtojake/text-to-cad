@@ -19,7 +19,7 @@ repairs, registers, starts, writes and deletes nothing: ``--check`` prints the s
 
 The kernel is loaded in a fresh interpreter of its environment (``-P -B``: never this one, never a module of the
 working folder's, no bytecode written), so a refused load is named for what it is: on Windows 11, Smart App Control
-blocking the unsigned ``.pyd``, which the bare ``ImportError`` never says (``cad._envs.kernel_load_hint``).
+blocking an unsigned ``.pyd`` of nanocct's, which the bare ``ImportError`` never says (``cad._envs.kernel_load_hint``).
 A kernel environment not made is reported, not failed: it is made on first need, and a no-deps install of the wheel
 (what the release workflow smoke-tests) is a correct install.
 
@@ -441,14 +441,15 @@ def _reader() -> tuple[str, str]:
 
 
 def _probe_kernel(python: str | None = None) -> tuple[str, str]:
-    """Import nanocct in a fresh interpreter (``python``'s, else this one's), writing no bytecode: ``(state, detail)``,
-    ``KERNEL_OK`` with the module's path, ``KERNEL_MISSING`` (``ModuleNotFoundError``) or ``KERNEL_FAILED`` with the
-    last line of its stderr. A subprocess, so a kernel that crashes the interpreter cannot take the report down."""
+    """Load the kernel in a fresh interpreter (``python``'s, else this one's), writing no bytecode: ``(state, detail)``,
+    ``KERNEL_OK`` with nanocct's path, ``KERNEL_MISSING`` (``ModuleNotFoundError``) or ``KERNEL_FAILED`` with the
+    last line of its stderr. ``import nanocct`` loads no native code, so every toolkit is loaded (``nanocct.all``):
+    one Windows refuses is named. A subprocess, so a kernel that crashes the interpreter cannot take the report down."""
     import subprocess
 
     try:
         # Both ends utf-8: on Windows the child's stdio would otherwise be the ANSI code page.
-        result = subprocess.run([python or sys.executable, "-P", "-B", "-c", "import nanocct; print(nanocct.__file__)"],
+        result = subprocess.run([python or sys.executable, "-P", "-B", "-c", "import nanocct.all, nanocct; print(nanocct.__file__)"],
                                 capture_output=True, text=True, encoding="utf-8", errors="backslashreplace",
                                 env={**os.environ, "PYTHONIOENCODING": "utf-8"}, timeout=300)
     except (OSError, subprocess.TimeoutExpired) as error:
