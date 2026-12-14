@@ -3,8 +3,8 @@
 The gate looks up the record a Test run made of the release commit's tree
 (scripts/github-workflows/tested_tree.py). Found, the tests are not run again; not found,
 the workflow runs every Test job on the commit first, and the publish job runs only after
-one of the two. The branches installers follow get the release only after PyPI's index lists
-it, and the docs and the tag only after them; nothing purges the version feed.
+one of the two. The branches installers follow, and `release`, which the docs site is built from, get the
+release only after PyPI's index lists it, and the tag only after them; nothing purges the version feed.
 """
 from __future__ import annotations
 
@@ -177,7 +177,7 @@ class PublishGate(unittest.TestCase):
         # The library uploaded and listed by PyPI's index -- what uv resolves a pin through -- before the others,
         # which pin it at the release; cad-server and cad-mcp together, in one upload, both listed before cadgen,
         # the alias the version feed reads, goes last (apps/api: a release cadgen lists installs by every name).
-        # All in the pypi job, which the install branches, the tag and the docs follow.
+        # All in the pypi job, which the branches and the tag follow.
         pypi = JOBS["pypi"]
         self.assertEqual(pypi_release.PROJECTS, ("cad", "cad-server", "cad-mcp", "cadgen"))
         steps = [
@@ -205,11 +205,8 @@ class PublishGate(unittest.TestCase):
         self.assertFalse(evaluate(tag, {"pypi": "success"}, {"is_main": "false"}))
         for result in ("failure", "skipped", "cancelled"):
             self.assertFalse(evaluate(tag, {"pypi": result}, {"is_main": "true"}))
-        # The docs deploy follows the branches' push, and only it: a tag that fails after the push holds
-        # nothing back, and a job that never pushed deploys nothing.
-        docs = condition("deploy-docs")
-        self.assertTrue(evaluate(docs, {}, {"tag-release.branches": "pushed"}))
-        self.assertFalse(evaluate(docs, {}, {"tag-release.branches": ""}))
+        # Nothing in GitHub deploys the docs site: Cloudflare builds it from `release`, which the branches' push moves.
+        self.assertEqual([job for job, body in JOBS.items() if "deploy" in job or "wrangler" in body], [])
         self.assertIn("branches: ${{ steps.branches.outputs.pushed == 'true' && 'pushed' || '' }}", JOBS["tag-release"])
         self.assertNotIn("branches", JOBS, "the branches move in the tag's job: one runner, not two")
 
@@ -233,17 +230,23 @@ class PublishGate(unittest.TestCase):
         self.assertIn("name: dist-${{ needs.gate.outputs.version }}-released", JOBS["tag-release"])
 
     def test_the_branches_get_their_copies_of_the_plugin(self):
-        # latest gets one copy and claude.ai's claude-plugin the other, in one push: both or neither. It is the
-        # tag job's first step after the checkout, so the tag follows it.
+        # latest gets one copy and claude.ai's claude-plugin the other, and `release` the release commit itself, the
+        # docs site's source, in one push: all or none. It is the tag job's first step after the checkout, so the tag
+        # follows it.
         job = JOBS["tag-release"]
-        body = job.split("- name: Commit the plugin onto latest, claude-plugin and codex-plugin and push them\n", 1)[1]
+        body = job.split("- name: Commit the plugin onto latest, claude-plugin and codex-plugin, and push them and release\n",
+                         1)[1]
         body = body.split("\n      - name: ", 1)[0]
         self.assertLess(job.index("- name: Commit the plugin onto latest"), job.index("- name: Configure tag push credentials"))
         self.assertLess(job.index("- name: Commit the plugin onto latest"), job.index("- name: Create release tag and GitHub Release"))
         self.assertIn("plugin_branch.py --commit --copy latest", body)
         self.assertIn("plugin_branch.py --commit --copy directory", body)
-        self.assertIn('git push --atomic "$remote" "$latest:refs/heads/latest" "$directory:refs/heads/claude-plugin"',
-                      body)
+        self.assertIn('git push --atomic "$remote" "$latest:refs/heads/latest" "$directory:refs/heads/claude-plugin" \\\n'
+                      '            "$codex:refs/heads/codex-plugin" "$RELEASE_SHA:refs/heads/release"\n', body)
+        # The release commit as it is, no commit of its own and no force: each release's is on main after the last.
+        self.assertIn("RELEASE_SHA: ${{ needs.gate.outputs.release_sha }}", body)
+        self.assertNotIn("--force", body)
+        self.assertNotIn("+$RELEASE_SHA", body)
         self.assertIn('echo "pushed=true" >> "$GITHUB_OUTPUT"', body)
         self.assertNotIn("refs/heads/plugin", body)
         # Only a deploy key may update those branches, so the push goes over SSH with the release's own key,

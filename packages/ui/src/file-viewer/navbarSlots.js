@@ -26,3 +26,19 @@ export const NavbarViewSlotContext = createContext(/** @type {HTMLElement | null
 
 /** The navbar's view slot, or null where there is none. */
 export const useNavbarViewSlot = () => useContext(NavbarViewSlotContext);
+
+/**
+ * A view control as a row of a phone's ⋯ menu (`navigation/ViewerNavbar.jsx`), where the row has no room for its
+ * button: its name, its icon, what it does, and whether it can now.
+ * @typedef {{ id: string, label: string, icon: import("react").ReactNode, onSelect: () => void, disabled?: boolean }} NavbarViewRow
+ */
+
+/**
+ * Where a phone's view puts its view controls instead of the view slot: a function the view on screen hands its rows to
+ * (`renderers/kit/shell/NavbarViewControls.jsx`), and an empty list as it goes; null where there is no navbar.
+ */
+/** @type {import("react").Context<((rows: readonly NavbarViewRow[]) => void) | null>} */
+export const NavbarViewRowsContext = createContext(/** @type {((rows: readonly NavbarViewRow[]) => void) | null} */ (null));
+
+/** Where a phone's view hands its view controls as ⋯ rows, or null where there is no navbar. */
+export const useNavbarViewRows = () => useContext(NavbarViewRowsContext);

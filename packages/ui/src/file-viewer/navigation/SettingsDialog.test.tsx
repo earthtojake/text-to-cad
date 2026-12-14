@@ -7,6 +7,7 @@ import { searchSettings, settingsSections } from '../../../dist/file-viewer/navi
 import { viewerLinks } from '../../../dist/file-viewer/navigation/links.js';
 import { ViewerMobileContext } from '../../../dist/file-viewer/responsive.js';
 import { ControlUsageProvider } from '../../../dist/usage/controls.js';
+import { ViewerHostContext } from '../../../dist/host/context.js';
 
 beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -35,8 +36,12 @@ function Opener({ menu }: { menu: object }) {
   return <><button ref={button} type="button" onClick={() => setOpen(true)}>Open settings</button>
     <SettingsDialog {...menu} open={open} onOpenChange={setOpen} returnFocus={button} /></>;
 }
-function settings(menu: object, { mobile = false, report = (_: unknown) => {} } = {}) {
-  render(<ControlUsageProvider report={report}><ViewerMobileContext.Provider value={mobile}><Opener menu={menu} /></ViewerMobileContext.Provider></ControlUsageProvider>);
+// A host that sends feedback (`ViewerHost.feedback`): About's Send feedback is there.
+const FEEDBACK_HOST = { feedback: { send: async () => ({ id: '3f2a9c1e-0000-4000-8000-000000000000' }) } };
+function settings(menu: object, { mobile = false, report = (_: unknown) => {}, host = FEEDBACK_HOST as object | null } = {}) {
+  render(<ControlUsageProvider report={report}><ViewerHostContext.Provider value={host as never}>
+    <ViewerMobileContext.Provider value={mobile}><Opener menu={menu} /></ViewerMobileContext.Provider>
+  </ViewerHostContext.Provider></ControlUsageProvider>);
   return screen.getByRole('button', { name: 'Open settings' });
 }
 const dialog = () => screen.getByRole('dialog', { name: 'Settings' });
@@ -63,8 +68,8 @@ it('lists its sections in their groups, each with its glyph, the first shown; Ap
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open settings' }));
   cleanup();
-  // A host that keeps only the theme: Appearance alone, no sub-heading over its one group, nothing else.
-  await user.click(settings({ colorScheme: { preference: 'dark', onPreferenceChange() {} } }));
+  // A host that keeps only the theme, and sends no reports: Appearance alone, no sub-heading over its one group, nothing else.
+  await user.click(settings({ colorScheme: { preference: 'dark', onPreferenceChange() {} } }, { host: null }));
   expect([tabs().map(tab => tab.textContent), dialog().querySelectorAll('h3').length, rowsShown()]).toEqual([['Appearance'], 0, ['theme']]);
 });
 
@@ -100,20 +105,24 @@ it('writes each setting through its own control, at once, the dialog staying ope
   expect([rowsShown(), donate.getAttribute('aria-checked'), discord.getAttribute('aria-checked')]).toEqual([['community-donate', 'community-discord'], 'true', 'false']);
   await user.click(donate);
   await user.click(discord);
-  // About: the version and its release notes, Send feedback (a new issue naming the version and the platform), GitHub,
-  // and who made it, each a link followed the host's way.
+  // About: the version and its release notes, Send feedback (the feedback dialog, over Settings), GitHub, and who made
+  // it, each link followed the host's way.
   await user.click(within(dialog()).getByRole('tab', { name: 'About' }));
   expect([rowsShown(), row('version').textContent, row('feedback').textContent, row('github').textContent]).toEqual([['version', 'feedback', 'github', 'made-by'],
-    'Versionv0.7.15Release notes', 'Send feedbackReport a problem or ask for something, as a new issue on GitHub.Open', "GitHubtext-to-cad's source code, issues and releases.Open"]);
+    'Versionv0.7.15Release notes', 'Send feedbackReport a problem or suggest an idea to the text-to-cad team.Open', "GitHubtext-to-cad's source code, issues and releases.Open"]);
   expect(fireEvent.click(within(row('version')).getByRole('link', { name: 'Release notes' }))).toBe(false);
-  const feedback = within(row('feedback')).getByRole('link', { name: 'Open' });
-  const asked = new URL(feedback.getAttribute('href')!);
-  expect([asked.origin + asked.pathname, asked.searchParams.get('title'), asked.searchParams.get('body')]).toEqual(['https://github.com/earthtojake/text-to-cad/issues/new',
-    'Feedback: ', '**What happened, or what would you like?**\n\n\n\n**Environment**\n\n- CAD: 0.7.15\n- Platform: darwin']);
-  fireEvent.click(feedback);
+  const feedback = within(row('feedback')).getByRole('button', { name: 'Open' });
+  expect([feedback.getAttribute('aria-haspopup'), feedback.getAttribute('aria-expanded')]).toEqual(['dialog', 'false']);
+  await user.click(feedback);
+  const writing = await screen.findByRole('dialog', { name: 'Send feedback' });
+  expect(feedback.getAttribute('aria-expanded')).toBe('true');
+  // Its Cancel comes back to Settings, open as it was.
+  await user.click(within(writing).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Send feedback' })).toBeNull());
+  expect(dialog()).toBeTruthy();
   fireEvent.click(within(row('github')).getByRole('link', { name: 'Open' }));
   fireEvent.click(within(row('made-by')).getByRole('link', { name: 'Open' }));
-  await waitFor(() => expect(calls.opened).toEqual(['https://github.com/earthtojake/text-to-cad/releases/tag/v0.7.15', feedback.getAttribute('href'),
+  await waitFor(() => expect(calls.opened).toEqual(['https://github.com/earthtojake/text-to-cad/releases/tag/v0.7.15',
     'https://github.com/earthtojake/text-to-cad', 'https://x.com/earthtojake']));
   expect([calls.theme.mock.calls, calls.background.mock.calls, calls.navigation.mock.calls, calls.grid.mock.calls, calls.language.mock.calls,
     calls.telemetry.mock.calls, calls.donate.mock.calls, calls.discord.mock.calls, screen.queryByRole('dialog') !== null])

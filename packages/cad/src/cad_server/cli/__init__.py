@@ -118,12 +118,12 @@ def _integration_lines() -> str:
     tool's files are found by name in its own folders, that tool (``cad.registry``)."""
     listed = [name for name in INTEGRATION_COMMANDS if not INTEGRATIONS[name].deprecated]
     width = max(len(name) for name in listed)
-    ops = {name: ", ".join(INTEGRATIONS[name].operation_names) for name in listed}
+    ops = {name: ", ".join(operation.name for operation in INTEGRATIONS[name].listed) for name in listed}
     ops_width = max(len(text) for text in ops.values())
 
     def takes(entry) -> str:
         if entry.files:
-            return f"{entry.operations[0].summary.split(':')[0]}: {', '.join(entry.files)}"
+            return f"{entry.listed[0].summary.split(':')[0]}: {', '.join(entry.files)}"
         return f"found by name in {entry.summary.split(',')[0]}'s own folders"
 
     return "\n".join(f"  {name.ljust(width)}  {ops[name].ljust(ops_width)}  {takes(INTEGRATIONS[name])}"

@@ -30,7 +30,7 @@ ALLOWED: tuple[tuple[str, int, str], ...] = (
      "the 15.9 KiB document written by published cadgen 0.8.0/OCP 7.9; migration tests must read real "
      "old BinXCAF bytes, which the current engine/kernel cannot regenerate"),
     ("apps/docs/public/hero/planetary.glb", 256 * KIB,
-     "the docs homepage hero, served as a static file by a site with no backend; to be built by Deploy Docs "
+     "the docs homepage hero, served as a static file by a site with no backend; to be built by the site's build "
      "from the planetary model instead, which is the owner's call"),
     ("packages/core/src/lib/render/fixtures/*.glb", TINY,
      "the GLBs the core and UI suites open (2-18 KB each); a JS test cannot run the engine that bakes them "

@@ -16,7 +16,8 @@ import { mayTakeKeyboard } from "./takeKeyboard.js";
 import { FilePanelContext, filePanelOf, withFilePanel } from "./filePanel.js";
 import { PANEL_HEAD_ROW, PANEL_ROW_VARIABLES, PANEL_SURFACE_PX, PanelFrameContext, PanelTogglesContext, clampPanelWidth, sidebarLayout } from "./panelToggles.js";
 import { TreeRowsLoading } from "../primitives/tree-row.jsx";
-import { NavbarSlotsContext, NavbarViewSlotContext } from "./navbarSlots.js";
+import { NavbarSlotsContext, NavbarViewRowsContext, NavbarViewSlotContext } from "./navbarSlots.js";
+import type { NavbarViewRow } from "./navbarSlots.js";
 import { ViewerAlertSlotContext } from "./alertSlot.js";
 import type { PanelToggles } from "./panelToggles.js";
 import { PANEL_PEEK_ASIDE_CLASS, PANEL_PEEK_CARD_CLASS, PANEL_PEEK_CARD_STYLE, PANEL_PEEK_CONTENT_STYLE, PanelPeekContext, panelPeekMotionClass, usePanelPeek } from "./panelPeek.js";
@@ -77,6 +78,8 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const [recents, setRecents] = useState(0);
   // The navbar's view slot, where the view on screen puts its view settings (`navbarSlots.js`).
   const [viewSlot, setViewSlot] = useState<HTMLElement | null>(null);
+  // On a phone, the view's controls as rows of the navbar's ⋯ instead (`navbarSlots.js`).
+  const [viewRows, setViewRows] = useState<readonly NavbarViewRow[]>([]);
   const [navActions, setNavActions] = useState<{ key: string; actions: readonly FileNavigationAction[] } | null>(null);
   const onNavigationActionsChange = useCallback((actions: readonly FileNavigationAction[]) => { if (currentKey.current === key) setNavActions({ key, actions }); }, [key]);
   // The file's own alert cards on screen (`alertSlot.js`): while one is, the host's card waits behind it.
@@ -316,15 +319,15 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   // centred over what is under the navbar, as a view's card is over the view: one card at a time, so it waits while a
   // file's own card is up or the file would not open (its page says why).
   const hostCard = navbar && alert?.card && !fileCards && loaded.status !== "error" ? alert.card : null;
-  return <I18nProvider locale={locale}><ViewerMobileContext.Provider value={mobile}><ViewerHostContext.Provider value={host}><ViewerElementContext.Provider value={viewerElement}><NavbarSlotsContext.Provider value={homeSlots}><NavbarViewSlotContext.Provider value={navbar && path ? viewSlot : null}><PanelPeekContext.Provider value={peek}><div className="text-to-cad-file-viewer text-ui font-normal flex h-full min-h-0 min-w-0 flex-col overflow-hidden" ref={bindElement} data-viewer-layout={layout ? undefined : mobile ? "mobile" : "desktop"} data-viewer-pinned-layout={layout} tabIndex={-1}>
+  return <I18nProvider locale={locale}><ViewerMobileContext.Provider value={mobile}><ViewerHostContext.Provider value={host}><ViewerElementContext.Provider value={viewerElement}><NavbarSlotsContext.Provider value={homeSlots}><NavbarViewSlotContext.Provider value={navbar && path ? viewSlot : null}><NavbarViewRowsContext.Provider value={navbar && path ? setViewRows : null}><PanelPeekContext.Provider value={peek}><div className="text-to-cad-file-viewer text-ui font-normal flex h-full min-h-0 min-w-0 flex-col overflow-hidden" ref={bindElement} data-viewer-layout={layout ? undefined : mobile ? "mobile" : "desktop"} data-viewer-pinned-layout={layout} tabIndex={-1}>
     {navbar ? (path
       ? <ViewerNavbar onHome={host.navigation.home} homeHref={host.navigation.homeHref} menu={menu} history={history} file={navigationPath ?? path} name={shown?.file.name || name} fileMenu={fileMenu} trailing={trailing} actions={navbarActions}
-        update={update} panels={panelToggles} viewSlot={setViewSlot} />
+        update={update} panels={panelToggles} viewSlot={setViewSlot} viewRows={viewRows} />
       : <ViewerNavbar onHome={toRecents} homeHref={host.navigation.homeHref} menu={menu} history={history} trailing={trailing} actions={navbarActions} update={update} homeSlots={home ? homeSlotRefs : null} />) : null}
     <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <ViewerAlertSlotContext.Provider value={alertSlot}><div ref={bodyBox} className="min-w-0 flex-1 overflow-hidden">{body}</div></ViewerAlertSlotContext.Provider>
       {hostCard ? <div className="contents" data-host-alert="">{hostCard}</div> : null}
       {overlay}
     </div>
-  </div></PanelPeekContext.Provider></NavbarViewSlotContext.Provider></NavbarSlotsContext.Provider></ViewerElementContext.Provider></ViewerHostContext.Provider></ViewerMobileContext.Provider></I18nProvider>;
+  </div></PanelPeekContext.Provider></NavbarViewRowsContext.Provider></NavbarViewSlotContext.Provider></NavbarSlotsContext.Provider></ViewerElementContext.Provider></ViewerHostContext.Provider></ViewerMobileContext.Provider></I18nProvider>;
 }

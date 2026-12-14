@@ -1,6 +1,6 @@
 {
   "name": "cad-skills-docs",
-  "version": "0.11.24",
+  "version": "0.11.25",
   "license": "MIT",
   "private": true,
   "scripts": {
@@ -14,7 +14,8 @@
     "postbuild": "node scripts/markdown-pages.mjs",
     "icon:generate": "node scripts/icon/export.mjs",
     "icon:verify": "node scripts/icon/verify.mjs",
-    "installer:copy": "node scripts/install-scripts.mjs"
+    "installer:copy": "node scripts/install-scripts.mjs",
+    "check:deployed": "node scripts/check-deployed.mjs"
   },
   "dependencies": {
     "@cad/core": "*",
@@ -50,6 +51,7 @@
     "eslint": "^10.16.0",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "^4.3.5",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "4.171.0"
   }
 }

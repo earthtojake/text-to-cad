@@ -162,8 +162,12 @@ it('a model opened from the home is shown in place, joins the library with its p
   await act(async () => viewer.props!.host.links!.open!('https://github.com/earthtojake/text-to-cad'));
   expect(bridge.request).toHaveBeenCalledWith('ui/open-link', { url: 'https://github.com/earthtojake/text-to-cad' });
   expect(viewer.props!.host.links!.donate).toBe('https://ko-fi.com/earthtojake');
-  // Feedback and Report Issue open a new issue on the project's tracker, the same way.
-  expect(viewer.props!.host.links!.issues).toBe('https://github.com/earthtojake/text-to-cad/issues/new');
+  // Send feedback and Report bug: the report goes to the server through the tunnel, as every request does.
+  server.answers['/api/v1/feedback'] = () => new Status(201, { id: '3f2a9c1e-0000-4000-8000-000000000000' });
+  const report = { kind: 'idea' as const, message: 'Mirror a sketch', include_context: false };
+  await expect(viewer.props!.host.feedback!.send(report)).resolves.toEqual({ id: '3f2a9c1e-0000-4000-8000-000000000000' });
+  expect(server.asked('/api/v1/feedback')).toEqual([report]);
+  expect(viewer.props!.host.links).not.toHaveProperty('issues');
   // Settings' About names the build: a custom one's version is its release's and its id.
   expect([viewer.props!.host.links!.version, viewer.props!.host.links!.release])
     .toEqual([`${version}-dev.b80844940`, `https://github.com/earthtojake/text-to-cad/releases/tag/v${version}`]);
@@ -564,7 +568,7 @@ it('a failed update the launch carries is the viewer\'s alert, put away through 
   render(<App bridge={bridge as any} server={server as any} launch={{ ...home, surface: 'sidebar', cadUpdate: failed }} />);
   const alert = () => viewer.props!.alert!;
   expect([alert().alert.title, alert().alert.details, alert().alert.reportable, alert().dismissed]).toEqual(
-    ['Couldn’t update to 99.0.0', 'cad update\n# The update\'s log: /s/auto-update.log', undefined, false]);  // cad's own: Report Issue
+    ['Couldn’t update to 99.0.0', 'cad update\n# The update\'s log: /s/auto-update.log', undefined, false]);  // cad's own: Report bug
   await act(async () => { alert().onDismiss(); });
   expect(server.asked('/api/v1/local/update')).toEqual([{ dismiss: 7 }]);
   await waitFor(() => expect(alert().dismissed).toBe(true));

@@ -9,7 +9,6 @@ import {
   normalizeViewerDiscordUrl,
   normalizeViewerDonateUrl,
   normalizeViewerGithubUrl,
-  viewerGithubIssueUrl,
   viewerGithubReleaseUrl,
   viewerGithubRepositoryUrl
 } from "./viewerConfig.mjs";
@@ -78,7 +77,3 @@ test("viewerGithubReleaseUrl links to the v-prefixed release tag", () => {
   assert.equal(viewerGithubReleaseUrl("", "github.com/example/repo"), "");
 });
 
-test("viewerGithubIssueUrl opens a new issue on the build's repository, the shared default unless it names another", () => {
-  assert.equal(viewerGithubIssueUrl(""), TEXT_TO_CAD_LINKS.issues);
-  assert.equal(viewerGithubIssueUrl("github.com/example/repo/tree/main"), "https://github.com/example/repo/issues/new");
-});

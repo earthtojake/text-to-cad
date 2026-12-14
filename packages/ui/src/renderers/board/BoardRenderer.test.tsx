@@ -1126,6 +1126,17 @@ it("the panel collapses whole, leaving nothing over the board, its toggle the na
   dispose();
 });
 
+// A phone's Preview: the navbar's ⋯'s first row (`ViewerNavbar.jsx`), not a button on the row.
+async function phonePreviewRow(scope: HTMLElement) {
+  const more = await within(scope).findByRole('button', { name: 'More' });
+  await act(async () => { fireEvent.pointerDown(more, { button: 0, ctrlKey: false, pointerType: 'mouse' }); });
+  const row = await screen.findByRole('menuitem', { name: 'Preview' });
+  const first = screen.getByRole('menu').querySelector('[role="menuitem"]');
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  return row === first;
+}
+
 it("at 900px the panel stands open over the board's left edge, and below 700px it starts collapsed, its navbar toggle opening it; a phone has no docked panel", async () => {
   const sized = (width: number) => vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue(
     { x: 0, y: 0, left: 0, top: 0, right: width, bottom: 700, width, height: 700, toJSON: noop } as DOMRect);
@@ -1158,7 +1169,8 @@ it("at 900px the panel stands open over the board's left edge, and below 700px i
   fireEvent.keyDown(document.querySelector('[data-panel-sheet]')!, { key: 'Escape' });
   await waitFor(() => expect(document.querySelector('[data-panel-sheet]')).toBeNull());
   expect([viewButtons(phone.pane), columnButtons(phone.pane), column(phone.pane)!.style.right, document.querySelector('[data-vaul-drawer], [data-view-sheet]')])
-    .toEqual([['Preview'], ['Top side', '2D view', 'Style'], '8px', null]);
+    .toEqual([[], ['Top side', '2D view', 'Style'], '8px', null]);
+  expect(await phonePreviewRow(phone.pane)).toBe(true);
   pickView(phone.pane, 'data-board-side-option', 'bottom');
   await waitFor(() => expect(drawn.at(-1)).toMatchObject({ side: 'bottom' }));
   expect([viewValue(phone.pane, 'side'), columnButtons(phone.pane)[0]]).toEqual(['bottom', 'Bottom side']);

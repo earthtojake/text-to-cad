@@ -35,7 +35,7 @@ Whether a part holds under load is the fea skill's; a robot description, the rob
 
 ## Setup
 
-Written for `cad==0.11.24`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
+Written for `cad==0.11.25`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
 than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
 `cad update`.
 
@@ -185,7 +185,8 @@ first thing to fix. Then check the change the way it can be checked:
 it when the request names or implies a process (machined, sheet metal or laser cut, injection molded,
 3D printed, or a printer, resin, filament or cutting service named), or the person asks. A material
 alone names no process, but a thickness with a metal ("2 mm steel") is sheet. With none, build what was asked: no check, and no draft, reliefs or tool radii
-added.
+added. A process you chose yourself (to give a strength check a material, say) is an assumption to
+report, not one the request named: no check.
 
 | Process | Check | Reference |
 | --- | --- | --- |
@@ -205,10 +206,13 @@ A named process is part of the design, not a review at the end:
    process on each part (`part.material = metals.aluminum(process=machined())`, with `machined` from
    `bd_materials.processes`), and the shop's flags in the module docstring
    (`Check: cad model dfm "$ID" --tools 3,6,10`).
-3. Run that check after every run. The last line and the exit status are the result: `OK` (0, though
-   warnings may remain), `FAILED` (1: the part cannot be made as drawn), `NOT CHECKED` (3: something
-   was not judged, never a pass) and 2 for a refused command. Fix errors from each finding's `refs`,
-   `value` and `limit` (`--json`); fix a warning when that leaves the request intact, else report it.
+3. Run that check once the shape is settled, not after every run while it is still changing: on a
+   detailed part one check takes a minute or more, and each edit measures it anew. Fix its findings
+   together, check again, and check the last revision before the hand-off. The last line and the
+   exit status are the result: `OK` (0, though warnings may remain), `FAILED` (1: the part cannot be
+   made as drawn), `NOT CHECKED` (3: something was not judged, never a pass) and 2 for a refused
+   command. Fix errors from each finding's `refs`, `value` and `limit` (`--json`); fix a warning when
+   that leaves the request intact, else report it.
 4. In the hand-off, say the process, the material the check judged with, the findings left, and that
    the rules are general practice rather than a shop's own limits.
 

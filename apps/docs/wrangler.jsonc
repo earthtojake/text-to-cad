@@ -11,8 +11,8 @@
     { "pattern": "www.texttocad.dev", "custom_domain": true },
     { "pattern": "texttocad.dev", "custom_domain": true }
   ],
-  // A branch's site can be looked at before it merges: `Deploy Docs` with `preview` uploads it as a version of its
-  // own at a preview address, production untouched.
+  // Each version keeps a preview address of its own on workers.dev. Nothing uploads a branch's version there today:
+  // Workers Builds' non-production branch builds are off (README.md, "Deploys").
   "preview_urls": true,
   "assets": {
     "directory": "./out",

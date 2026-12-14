@@ -17,8 +17,9 @@ name: Publish Release
 # (each alias requires `cad` at its own release). Only then does anything that
 # installers follow name it: the
 # `latest` branch, claude.ai's `claude-plugin` and Codex's `codex-plugin` get the plugin alone
-# (scripts/release/plugin_branch.py); after them, the docs deploy moves the site's header
-# version, and the tag and the GitHub Release go out. cad's own update asks PyPI itself, within the
+# (scripts/release/plugin_branch.py), and in the same push the `release` branch gets the release commit,
+# which Cloudflare builds the docs site from (apps/docs/README.md, "Deploys"); then the tag and the
+# GitHub Release go out. cad's own update asks PyPI itself, within the
 # hour, so a release that must not spread is yanked there. The version feed 0.11.12 to 0.11.18 read
 # (apps/api) asks PyPI too -- `cadgen`'s index, which the release lists last -- and names a release only
 # once every file of it is an hour old there, its edge keeping an answer five minutes: nothing here
@@ -30,9 +31,9 @@ name: Publish Release
 # version has no tag yet. A file PyPI already holds is not uploaded again: the release attaches
 # PyPI's own bytes, checked against PyPI's sha256 (scripts/release/pypi_release.py).
 #
-# The IRREVERSIBLE steps -- PyPI, the branches, docs, tag, GitHub Release -- run only on
+# The IRREVERSIBLE steps -- PyPI, the branches, tag, GitHub Release -- run only on
 # refs/heads/main. build-test is the rehearsal branch: a bump merged into it is built and
-# installed, and the run prints what it would have uploaded, pushed, deployed and tagged.
+# installed, and the run prints what it would have uploaded, pushed and tagged.
 #
 # Release tags are `v<VERSION>` from 0.5.0 on; earlier releases were tagged bare
 # (`0.4.28`). scripts/release/release-tags.sh is the one place that knows both.
@@ -119,7 +120,7 @@ jobs:
             echo "is_main=true" >> "$GITHUB_OUTPUT"
           else
             echo "is_main=false" >> "$GITHUB_OUTPUT"
-            echo "Rehearsal on $GITHUB_REF_NAME: the irreversible steps (PyPI, docs, tag) are skipped."
+            echo "Rehearsal on $GITHUB_REF_NAME: the irreversible steps (PyPI, branches, tag) are skipped."
           fi
           latest_tag="$(source scripts/release/release-tags.sh && latest_release_tag)"
           if [ -z "$latest_tag" ]; then
@@ -141,7 +142,7 @@ jobs:
           INSTALL_BRANCHES_KEY: ${{ secrets.INSTALL_BRANCHES_KEY }}
         run: |
           if [ -z "$INSTALL_BRANCHES_KEY" ]; then
-            echo "::error::INSTALL_BRANCHES_KEY is not set, so the release could not push latest, claude-plugin and codex-plugin."
+            echo "::error::INSTALL_BRANCHES_KEY is not set, so the release could not push latest, claude-plugin, codex-plugin and release."
             exit 1
           fi
 
@@ -373,8 +374,7 @@ jobs:
           echo "Rehearsal complete on $GITHUB_REF_NAME at ${{ needs.gate.outputs.release_sha }}."
           echo "Would have uploaded, cad first, then cad-server and cad-mcp, then cadgen: $(ls dist)"
           echo "Would have uploaded these pages' source maps to PostHog: $(ls "$RUNNER_TEMP/sourcemaps/files")"
-          echo "Would have deployed the docs site from ${{ needs.gate.outputs.release_sha }}."
-          echo "Would have committed the plugin to latest, claude-plugin and codex-plugin."
+          echo "Would have committed the plugin to latest, claude-plugin and codex-plugin, and pushed release to ${{ needs.gate.outputs.release_sha }}."
           # --dry-run computes the tag and the release it would create without
           # pushing anything; the version check inside it runs for real.
           args=(--target HEAD --dry-run --publish)
@@ -505,27 +505,10 @@ jobs:
           path: ${{ runner.temp }}/released/*
           if-no-files-found: error
 
-  # The docs site is built from the release commit itself: main is the source tree, and
-  # apps/docs/package.json carries the stamped version the header reads -- so it follows the
-  # branches the install commands it shows name.
-  deploy-docs:
-    name: Deploy Docs
-    needs:
-      - gate
-      - tag-release
-    # After the branches move: the job that moves them says so (its `branches` output) even where its tag
-    # step then fails, so a failed tag never holds the docs back.
-    if: ${{ !cancelled() && needs.tag-release.outputs.branches == 'pushed' }}
-    uses: ./.github/workflows/deploy-docs.yml
-    with:
-      ref: ${{ needs.gate.outputs.release_sha }}
-    secrets: inherit
-
   tag-release:
     name: Install branches, tag and GitHub Release
-    # The install branches, then the tag and the GitHub Release, in one job: the tag records what was
-    # published, and only once installers can see it. A docs deploy failing must not leave a PyPI
-    # release untagged (Deploy Docs can be re-run on its own).
+    # The install branches and `release`, then the tag and the GitHub Release, in one job: the tag records
+    # what was published, and only once installers can see it.
     needs:
       - gate
       - publish
@@ -536,6 +519,7 @@ jobs:
     permissions:
       contents: write
     outputs:
+      # Says the branches moved even where the tag step after them fails.
       branches: ${{ steps.branches.outputs.pushed == 'true' && 'pushed' || '' }}
 
     steps:
@@ -550,21 +534,27 @@ jobs:
       # (scripts/release/plugin_branch.py): `latest`, which every install command names;
       # `claude-plugin`, which claude.ai's directory follows: the skills alone, in the file types it
       # accepts; and `codex-plugin`, what the Codex directory's ZIP holds, from the same build.
+      # And the `release` branch, the release commit itself (main's, with the bumped VERSION and the stamped
+      # apps/docs/package.json the site's header reads), which Cloudflare's Workers Builds builds and
+      # deploys the docs site from (apps/docs/README.md, "Deploys"): so the site moves with the branches
+      # the install commands it shows name, and only once PyPI lists the release its install command
+      # hands over to. Each release commit is on main after the last, so `release` only fast-forwards.
       # Publish Release is these branches' only writer. They move first, in this job, before the tag:
       # one runner for both, so a busy queue costs the release one wait here, not two.
       #
       # TODO: the directory's listing stays on `claude-plugin` while a reviewer has the plugin.
-      - name: Commit the plugin onto latest, claude-plugin and codex-plugin and push them
+      - name: Commit the plugin onto latest, claude-plugin and codex-plugin, and push them and release
         id: branches
         env:
-          # Only a deploy key may update the install branches (docs/contributing/releases.md, "Repository settings"),
-          # so the release pushes them with its own, which the gate found.
+          # Only a deploy key may update the install branches and `release` (docs/contributing/releases.md,
+          # "Repository settings"), so the release pushes them with its own, which the gate found.
           INSTALL_BRANCHES_KEY: ${{ secrets.INSTALL_BRANCHES_KEY }}
           GH_TOKEN: ${{ github.token }}
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          RELEASE_SHA: ${{ needs.gate.outputs.release_sha }}
         run: |
           key="$RUNNER_TEMP/install-branches-key"
           (umask 077 && printf '%s\n' "$INSTALL_BRANCHES_KEY" > "$key")
@@ -584,10 +574,10 @@ jobs:
           latest="$(python3 scripts/release/plugin_branch.py --commit --copy latest --parent "$latest_parent")"
           directory="$(python3 scripts/release/plugin_branch.py --commit --copy directory --parent "$directory_parent")"
           codex="$(python3 scripts/release/plugin_branch.py --commit --copy codex --parent "$codex_parent")"
-          # All three branches move, or none does (--atomic). A push that changes nothing is a no-op, so
-          # an unchanged plugin leaves each where it is.
+          # All four branches move, or none does (--atomic). A push that changes nothing is a no-op, so
+          # an unchanged plugin leaves each where it is, and a resumed release leaves `release` where it is.
           git push --atomic "$remote" "$latest:refs/heads/latest" "$directory:refs/heads/claude-plugin" \
-            "$codex:refs/heads/codex-plugin"
+            "$codex:refs/heads/codex-plugin" "$RELEASE_SHA:refs/heads/release"
           echo "pushed=true" >> "$GITHUB_OUTPUT"
 
       - name: Configure tag push credentials

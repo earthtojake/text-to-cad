@@ -70,7 +70,7 @@ class ObserversTest(unittest.TestCase):
         error = built["error"]
         self.assertEqual((error["type"], error["engine"], error["refused"], error["here"]), ("ValueError", False, False, False))
         # The whole traceback, innermost last, each file as Python has it: cadgen's frames too, so telemetry
-        # (and a page's Report Issue) can tell a mistake of cadgen's from the model's own (``build._raised``).
+        # (and a page's Report bug) can tell a mistake of cadgen's from the model's own (``build._raised``).
         named = [(Path(frame["file"]).name, frame["function"]) for frame in error["frames"]]
         self.assertEqual(named[-1], ("secret.py", "secret_broken"), "the model's frame, innermost")
         self.assertIn(("build.py", "_build"), named, "cadgen's frames as well")

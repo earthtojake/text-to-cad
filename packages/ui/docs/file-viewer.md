@@ -111,8 +111,8 @@ at rest, the same accent background while the pointer is on it and while its men
 pointer cursor; only the logo has a tooltip.
 
 At the right, only what a host or a file adds: a renderer's actions; Donate and Discord on desktop layouts, where the host links to
-them; the Settings cog, which opens the person's settings (their About holds Send feedback and GitHub, where the
-host links to them); a 3D view's or a board's Preview,
+them; the Settings cog, which opens the person's settings (their About holds Send feedback, where the host sends reports, and GitHub, where it
+links to it); a 3D view's or a board's Preview,
 which the view portals into the navbar's view slot (`navbarSlots.js`); and last, outermost, the host's own
 (`navbarActions`: the CAD app's Full size, inline). Back and Forward are a desktop row's alone: a phone's has no room
 for them. Preview's settings and Exit preview are Preview's bar's.

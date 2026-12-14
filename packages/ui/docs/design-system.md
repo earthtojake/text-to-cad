@@ -32,7 +32,7 @@ the phone's. Every primitive and shared class reads them; script that counts pix
 
 | Token (Tailwind) | Desktop | Phone | What uses it |
 | --- | --- | --- | --- |
-| `--cad-control` (`h-control`, `size-control`) | 28 | 36 | strip and sub-toolbar tiles, navbar buttons (Donate, Discord and the Settings cog), panel tabs, head buttons and settings rows, a tab's actions, Quick Edit's buttons, dropdown triggers, fields, a segmented control's options, the scale's text button (`Button size="control"`) |
+| `--cad-control` (`h-control`, `size-control`) | 28 | 36 | strip and sub-toolbar tiles, navbar buttons (Donate, Discord, Feedback and the Settings cog), panel tabs, head buttons and settings rows, a tab's actions, Quick Edit's buttons, dropdown triggers, fields, a segmented control's options, the scale's text button (`Button size="control"`) |
 | `--cad-icon-button` (`size-icon-button`) | 24 | 36 | small icon buttons (a card's X), a settings card's controls, the `xs` button |
 | `--cad-row` (`min-h-row`), `--cad-row-sm` | 28, 24 | 36 | menu and dropdown items, the panel's tree rows |
 | `--cad-chip` (`h-chip`) | 20 | 28 | chips |
@@ -42,6 +42,7 @@ the phone's. Every primitive and shared class reads them; script that counts pix
 | `--cad-switch-w` × `--cad-switch-h` | 24 × 14 | 36 × 20 | a switch |
 | `--cad-thumb` (`size-thumb`), `--cad-check` | 12, 14 | 20, 20 | a slider's thumb; a checkbox |
 | `--cad-hit` (`.cad-hit`) | 0 | 36 | the least press area round a small mark, invisible and centred on it |
+| (a phone's navbar) | — | 44 | the least press area round each of the navbar's buttons on a phone (`data-navbar-touch`), Apple's least target: the row's controls are 8px apart there so no two overlap |
 | `--cad-card-min` | 288 | min(320px, 100vw − 8px) | a settings card's least width |
 
 The navbar, Preview's bar, the strip and a sub-toolbar are the control + 12 (40; 48 on a phone); the panel's head row
@@ -334,6 +335,9 @@ One component for each job. A renderer brings its tools, rows, tabs and state, b
 | A dialog, a sheet | `Dialog` or `AlertDialog`; `Sheet` | `primitives/dialog.jsx`, `primitives/sheet.jsx` |
 | The person's settings, and the navbar's way in | `SettingsDialog`, its rows `settingsSections.js`; `SettingsButton` | `file-viewer/navigation/` |
 | The navbar's Donate and Discord | `CommunityButtons` | `file-viewer/navigation/CommunityButtons.jsx` |
+| The navbar's Feedback | `FeedbackButton` | `file-viewer/navigation/FeedbackButton.jsx` |
+| A report to the project (Send feedback, Report bug); a form's longer text | `FeedbackDialog`; `Textarea` | `feedback/FeedbackDialog.tsx`, `primitives/textarea.jsx` |
+| A screenshot marked up and cropped, in the feedback dialog | `ScreenshotEditor` | `feedback/ScreenshotEditor.tsx` |
 
 - **Label and value.** A control's label is `FieldLabel`: muted, regular, the size of where it stands, truncating.
   Its value is the foreground. No control styles its own label. Why: Figma's rule; the eye finds values by colour.
@@ -353,10 +357,12 @@ quiet button reads as a button and nothing more, and the one filled button is th
 | The tool in hand | `ToolbarButton active` | the neutral pressed fill (dark: the foreground at 16%), its glyph `--brand-icon`, no hint |
 | A tool with a menu | the tile and `ToolSettingsMenu`'s chevron | one control under one fill, no divider; the chevron half a tile wide, touching it |
 | Navbar items (logo, Back, Forward, ⋯) and Preview | `NAV_ITEM_CLASS`; `NAVBAR_VIEW_BUTTON_CLASS` | the control tall, transparent at rest, `bg-accent` under the pointer and while open; the logo the control square, its 16px mark centred, its hint "Home" below (none on a phone); Preview a 16px muted glyph |
+| The navbar's Feedback | `FeedbackButton` | the control tall, an outline button: `bg-background` with a border, its glyph (a speech bubble with a !) 16px muted, and "Feedback" at medium weight; `bg-accent` under the pointer and while its dialog is open; its hint "Report a bug or suggest an idea" below. A phone's row has none: it is a row of the ⋯ there |
 | The navbar's Settings | `SettingsButton`, a `ToolbarButton` | the control square, the cog a 16px muted glyph, the foreground under the pointer, `bg-accent` while Settings is open; its hint "Settings" below (none on a phone) |
 | The desktop navbar's Donate | `CommunityButtons` | the control tall, `rounded-md`, the brand fill (the update button's, its hover too); a glyph (14px) and `text-xs` medium words in white in both themes, `--cad-pad` in at both ends, no X (Settings' Community hides it) |
 | The desktop navbar's Discord | `CommunityButtons` | an icon link the control square, a 16px glyph, its hint "Discord" below, no X: `--discord` under a white glyph |
 | A link out from a row of Settings | `Button variant="outline" size="control"` | the control tall, `--cad-pad` in at each side, `text-ui` at regular weight, its words and a ↗ (the glyph token) |
+| A row of Settings that opens a dialog (Send feedback) | `Button variant="outline" size="control"` | as a link out, without the ↗ |
 | A tab's actions | `PANEL_ACTION_CLASS` | the control tall, 8px in, regular weight; Reset ghost, Save `default` while it can save |
 | A status screen's action; the Home's Open | `StatusAction`; `Button variant="outline"` | outline, the control tall, `text-ui` at regular weight (Open with a 16px FolderOpen), never a filled primary |
 | Quick Edit's actions | `Button`, `size-control` | square and icon only, 4px apart; the rightmost `default`, the others `secondary` |
@@ -469,7 +475,9 @@ the playback scrubber import the slider primitive. Why: no site brings its own s
   heading row** and folds to the heading alone while off (Preview's Orbit and Floor).
 - **In a menu, on or off is a checkbox item**: a tick at the right, the menu kept open. Settings' on/off rows
   (Telemetry, Show Donate button, Show Discord button, Show grid) are switches at their row's right end.
-- `Checkbox` (`primitives/checkbox.jsx`) is shadcn's box at `--cad-check`; no viewer surface draws one today.
+- **In a form, whether something goes with it is a `Checkbox`** (`primitives/checkbox.jsx`, shadcn's box at
+  `--cad-check`), its label at its right: the feedback dialog's Include diagnostics, the one viewer surface that draws
+  one. Why: it is a choice about what is sent when the form is, not a setting that acts as it changes.
 
 ### The segmented control
 
@@ -538,7 +546,11 @@ with one).
 
 - **Dialogs** are shadcn's `Dialog` and `AlertDialog` as shipped, on `text-ui`: one centred card, at most 28rem and
   1rem in from the window's sides, 24px in, `rounded-lg`, over a black overlay at 50%. A dialog has no corner X; it
-  closes by its own buttons, Escape or a press outside. The viewer's are What's new and the Home's Delete.
+  closes by its own buttons, Escape or a press outside. A dialog's main action is its one filled button, at 50% while
+  it waits on a field (Send feedback's Send), rather than a disabled ghost: it says which button the form ends in.
+  The viewer's are What's new, the Home's Delete and Send
+  feedback (`feedback/FeedbackDialog.tsx`: its fields under `FieldLabel`-style muted labels, the message a stock
+  `Textarea`, `primitives/textarea.jsx`, its body a `ScrollArea` between its header and footer where the window is short).
 - **Settings** (`file-viewer/navigation/SettingsDialog.jsx`, opened by the navbar's cog) is the one large dialog: the
   same `Dialog`, 85% of the window each way at most 60rem by 44rem (a phone's the whole window, square), no padding of
   its own. A header the control + 20 tall, the title at `text-heading` and an X (the icon button: the control square,
@@ -547,7 +559,7 @@ with one).
   fill, a hairline between their groups; no uppercase heading. At its right a `ScrollArea`: the section's name at
   `text-heading` (medium), its sub-headings muted at medium weight, then its rows: the control + 24 tall at least, a
   label over a muted `text-xs` sentence at the left and ONE control at the right (`Switch`, `SegmentedControl`,
-  `ValueDropdown`, or an outline button for a link out), a hairline under each but the last. No footer. Why a dialog:
+  `ValueDropdown`, or an outline button for a link out or a dialog of its own), a hairline under each but the last. No footer. Why a dialog:
   what is visited rarely and holds sections, sentences and a search does not fit a menu, and a dialog's focus trap and
   Escape are the platform's.
 - **Sheets** are shadcn's `Sheet`: three quarters of the window wide, at most 20rem. The phone's panel is one, 85%

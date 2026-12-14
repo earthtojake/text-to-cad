@@ -188,11 +188,17 @@ def _linear(text: str) -> tuple[float, float, float, float] | None:
 class _Unpacked:
     """The bytes a read has taken out of its package, refused past the bounds above."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, package: zipfile.ZipFile) -> None:
         self.path, self.total = path, 0
+        # A package zipped by hand on Windows can name its entries with backslashes
+        # (``3D\3dmodel.model``), which zipfile reads as the forward-slash names they stand for
+        # on Windows alone. An entry named both ways is read by its forward-slash name.
+        self.entries = {info.filename: info for info in package.infolist()}
+        for info in package.infolist():
+            self.entries.setdefault(info.filename.replace("\\", "/"), info)
 
     def read(self, package: zipfile.ZipFile, name: str) -> bytes:
-        info = package.getinfo(name)  # KeyError: no such part
+        info = self.entries[name]  # KeyError: no such part
         allowed = MAX_UNPACKED - self.total
         if info.file_size > RATIO_FROM:
             allowed = min(allowed, max(info.compress_size, 1) * MAX_RATIO)
@@ -235,8 +241,8 @@ def read_3mf(path: Path) -> Model:
     with package:
         if len(package.infolist()) > MAX_ENTRIES:
             raise ThreeMfError(f"{path.name} lists more than {MAX_ENTRIES} entries: more than a 3MF reader opens")
-        names = set(package.namelist())
-        unpacked = _Unpacked(path)
+        unpacked = _Unpacked(path, package)
+        names = set(unpacked.entries)
         documents: dict[str, ET.Element] = {}
         blocks: dict[str, list[bytes]] = {}  # each part's mesh bodies, by the index its mesh element names
 

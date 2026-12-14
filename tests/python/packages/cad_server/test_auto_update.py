@@ -1008,6 +1008,40 @@ class CauseOfARecordTest(Case):
                 counted = auto_update.event(found)
                 self.assertEqual(None if counted is None else (counted["outcome"], counted["cause"]), sent)
 
+    def test_a_silent_attempt_counted_by_the_release_it_was_for_is_installed(self) -> None:
+        """A worker that went silent after the release it was for was installed and started (on Windows, ended with
+        the agent's job) wrote no outcome; the cad that counts it runs that release, so it arrived: ``installed``, not
+        ``lost``. Counted by any other cad -- the one it began from, or where the record names no release -- it stays
+        ``lost``."""
+        base = {"release": "0.2.0", "wanted": "0.2.0", "from": "0.1.0", "at": 1000.0, "tries": 1,
+                "outcome": "underway"}
+        for running, record, sent in (
+                ("0.2.0", base, ("installed", None)),
+                ("0.2.0", {**base, "cause": "helper_crash"}, ("installed", None)),
+                ("0.1.0", base, ("lost", "lost")),
+                ("0.3.0", base, ("lost", "lost")),
+                ("0.1.0", {**base, "release": "0.1.0"}, ("lost", "lost")),  # it began where it was going
+                (auto_update.LATEST, {**base, "release": auto_update.LATEST}, ("lost", "lost")),
+                ("0.2.0", {**base, "at": time.time()}, None)):  # still underway: nothing to count yet
+            with self.subTest(running=running, record=record), \
+                    mock.patch.object(cad_server, "__version__", running), \
+                    mock.patch("cad_server._internal.plugin_catch_up.last", return_value=None):
+                counted = auto_update.event(record)
+                self.assertEqual(None if counted is None else (counted["outcome"], counted["cause"]), sent)
+
+    def test_a_landed_attempt_is_counted_installed_once_by_the_new_release(self) -> None:
+        """``report`` sends the silent attempt that landed as ``installed``, from the release it was for, once."""
+        record = {"release": "0.2.0", "wanted": "0.2.0", "from": "0.1.0", "at": 1000.0, "tries": 1,
+                  "outcome": "underway"}
+        auto_update._keep(self.state / auto_update.RECORD, record)
+        sent: list[dict] = []
+        with mock.patch.object(cad_server, "__version__", "0.2.0"), \
+                mock.patch("cad_server._internal.plugin_catch_up.last", return_value=None), \
+                mock.patch("cad_server.analytics.update", side_effect=lambda **kw: sent.append(kw)):
+            self.assertTrue(auto_update.report())
+            self.assertFalse(auto_update.report(), "counted once")
+        self.assertEqual([(kw["outcome"], kw["cause"], kw["earlier"]) for kw in sent], [("installed", None, "0.1.0")])
+
 
 class SecondProcessTest(Case):
     """Starting an update is one step across processes: two processes that each start one at the same moment (two

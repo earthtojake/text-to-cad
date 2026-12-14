@@ -206,6 +206,8 @@ export default function App({ client, server, tabStore, language: chosenLanguage
       // The controls a person used, and how long a tool was up, counted by the shared viewer.
       controls: counts => client.reportActivity({ controls: counts }) },
     environment: { colorScheme: appearance.colorScheme, locale, platform: keyboardPlatform() },
+    // Send feedback and Report bug: the report goes to this Viewer's server, which sends it on to text-to-cad's API.
+    feedback: { send: report => client.feedback(report), context: () => client.feedbackContext() },
   }), [downloads, client, source, fileActions, promptContext, promptFiles, links, appearance.colorScheme, locale]);
   // The engine gone under the page: said over it, which stays as it was for the engine's return.
   // An update's restart is the button's to say: the server going for it is no notice of its own.

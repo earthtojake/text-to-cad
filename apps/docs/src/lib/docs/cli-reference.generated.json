@@ -3685,6 +3685,49 @@
      ]
     }
    ]
+  },
+  {
+   "name": "orcaslicer",
+   "summary": "OrcaSlicer, the slicer, whose command line writes a G-code with no picture for the printer's screen: `cad orcaslicer thumbnails plate_1.gcode --image part.png` writes a picture into it as the thumbnails its printer profile asks for, as OrcaSlicer's app does",
+   "usage": "cad orcaslicer <operation> FILE [options]",
+   "operations": [
+    {
+     "command": "cad orcaslicer thumbnails",
+     "summary": "write the thumbnails a printer's screen shows into a G-code: a picture, at the sizes and in the formats its thumbnails setting names",
+     "usage": "cad orcaslicer thumbnails --image IMAGE [--size SIZE] [--json] PATH",
+     "description": 139,
+     "arguments": [
+      {
+       "name": "PATH",
+       "help": 140
+      }
+     ],
+     "options": [
+      {
+       "flags": [
+        "--image"
+       ],
+       "metavar": "IMAGE",
+       "help": 141,
+       "required": true
+      },
+      {
+       "flags": [
+        "--size"
+       ],
+       "metavar": "SIZE",
+       "help": 142,
+       "repeatable": true
+      },
+      {
+       "flags": [
+        "--json"
+       ],
+       "help": 46
+      }
+     ]
+    }
+   ]
   }
  ],
  "commands": [
@@ -3692,7 +3735,7 @@
    "command": "cad cache",
    "summary": "cad's cache: dir, prune (what this release cannot use), clean (all of it)",
    "usage": "cad cache {dir,prune,clean} ...",
-   "description": 139,
+   "description": 143,
    "arguments": [
     {
      "name": "{dir,prune,clean} ...",
@@ -3708,29 +3751,29 @@
    "command": "cad cache dir",
    "summary": "print where cad's cache is",
    "usage": "cad cache dir",
-   "description": 140
+   "description": 144
   },
   {
    "command": "cad cache prune",
    "summary": "remove what this release of cad cannot use",
    "usage": "cad cache prune",
-   "description": 141
+   "description": 145
   },
   {
    "command": "cad cache clean",
    "summary": "remove all of cad's cache; cad makes it again as it needs it",
    "usage": "cad cache clean",
-   "description": 142
+   "description": 146
   },
   {
    "command": "cad delete",
    "summary": "delete documents: record, cached document, the engine's copy",
    "usage": "cad delete [--dry-run] [--yes] [--json] DOC [DOC ...]",
-   "description": 143,
+   "description": 147,
    "arguments": [
     {
      "name": "DOC",
-     "help": 144,
+     "help": 148,
      "repeatable": true
     }
    ],
@@ -3739,20 +3782,20 @@
      "flags": [
       "--dry-run"
      ],
-     "help": 145
+     "help": 149
     },
     {
      "flags": [
       "-y",
       "--yes"
      ],
-     "help": 146
+     "help": 150
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 147
+     "help": 151
     }
    ]
   },
@@ -3760,19 +3803,19 @@
    "command": "cad doctor",
    "summary": "report this cad, its folders, its kernel and the server; it changes nothing",
    "usage": "cad doctor [--check] [--json]",
-   "description": 148,
+   "description": 152,
    "options": [
     {
      "flags": [
       "--check"
      ],
-     "help": 149
+     "help": 153
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 150
+     "help": 154
     }
    ]
   },
@@ -3780,13 +3823,13 @@
    "command": "cad mcp",
    "summary": "serve the CAD app to the agent app that starts it, over MCP on stdin and stdout",
    "usage": "cad mcp",
-   "description": 151
+   "description": 155
   },
   {
    "command": "cad plugin",
    "summary": "the plugin in your agent apps: `install` puts it in or updates it; `update auto`: whether cad's updates update it too",
    "usage": "cad plugin {install} ...",
-   "description": 152,
+   "description": 156,
    "arguments": [
     {
      "name": "{install} ...",
@@ -3801,7 +3844,7 @@
    "command": "cad plugin install",
    "summary": "install the plugin in every agent app found on this computer, or update it there",
    "usage": "cad plugin install",
-   "description": 153
+   "description": 157
   },
   {
    "command": "cad plugin update",
@@ -3820,7 +3863,7 @@
    "command": "cad plugin update auto",
    "summary": "show or change whether cad's updates update the plugin too",
    "usage": "cad plugin update auto [{status,on,off}]",
-   "description": 154,
+   "description": 158,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -3837,13 +3880,13 @@
    "command": "cad run",
    "summary": "run a script (or -m, -c) as uv run does, cad pinned at this device's release with the integrations its imports use",
    "usage": "cad run [uv run's options] SCRIPT.py [ARGS...] | -m MODULE [ARGS...] | -c CODE [ARGS...] | COMMAND [ARGS...]",
-   "description": 155
+   "description": 159
   },
   {
    "command": "cad server",
    "summary": "the cad server: start, stop, status",
    "usage": "cad server [--rotate-token] [--yes] {start,stop,status} ...",
-   "description": 156,
+   "description": 160,
    "arguments": [
     {
      "name": "{start,stop,status} ...",
@@ -3859,14 +3902,14 @@
      "flags": [
       "--rotate-token"
      ],
-     "help": 157
+     "help": 161
     },
     {
      "flags": [
       "-y",
       "--yes"
      ],
-     "help": 158
+     "help": 162
     }
    ]
   },
@@ -3874,20 +3917,20 @@
    "command": "cad server start",
    "summary": "start the cad server where it is not running",
    "usage": "cad server start [--port PORT] [--foreground]",
-   "description": 159,
+   "description": 163,
    "options": [
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 160
+     "help": 164
     },
     {
      "flags": [
       "--foreground"
      ],
-     "help": 161
+     "help": 165
     }
    ]
   },
@@ -3900,7 +3943,7 @@
      "flags": [
       "--json"
      ],
-     "help": 162
+     "help": 166
     }
    ]
   },
@@ -3913,7 +3956,7 @@
      "flags": [
       "--json"
      ],
-     "help": 163
+     "help": 167
     }
    ]
   },
@@ -3921,7 +3964,7 @@
    "command": "cad telemetry",
    "summary": "show or change the usage stats and crash reports CAD sends: status, on, off",
    "usage": "cad telemetry [{status,on,off}]",
-   "description": 164,
+   "description": 168,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -3938,7 +3981,7 @@
    "command": "cad update",
    "summary": "update cad now to the newest release; `update auto`: whether it does so itself",
    "usage": "cad update\ncad update auto [{status,on,off}]",
-   "description": 165,
+   "description": 169,
    "arguments": [
     {
      "name": "{auto} ...",
@@ -3952,7 +3995,7 @@
    "command": "cad update auto",
    "summary": "show or change whether cad updates itself: status, on, off",
    "usage": "cad update auto [{status,on,off}]",
-   "description": 166,
+   "description": 170,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -3969,11 +4012,11 @@
    "command": "cad viewer",
    "summary": "open a viewer page on the running cad server",
    "usage": "cad viewer [--host HOST] [--port PORT] [--json] [--no-open] [--dist DIST] [--api-only] [FILE ...]",
-   "description": 167,
+   "description": 171,
    "arguments": [
     {
      "name": "FILE",
-     "help": 168,
+     "help": 172,
      "optional": true,
      "repeatable": true
     }
@@ -3984,39 +4027,39 @@
       "--host"
      ],
      "metavar": "HOST",
-     "help": 169
+     "help": 173
     },
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 170
+     "help": 174
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 171
+     "help": 175
     },
     {
      "flags": [
       "--no-open"
      ],
-     "help": 172
+     "help": 176
     },
     {
      "flags": [
       "--dist"
      ],
      "metavar": "DIST",
-     "help": 173
+     "help": 177
     },
     {
      "flags": [
       "--api-only"
      ],
-     "help": 174
+     "help": 178
     }
    ]
   }
@@ -4161,6 +4204,10 @@
   "an STL of this model to judge instead of meshing it here (one written by `gsl compile -t stl`).",
   "Compile one MuJoCo model with MuJoCo and check it.",
   "the .xml or .mjcf file to check.",
+  "Write a picture into a G-code as the thumbnails its printer's screen shows.",
+  "the .gcode file, as OrcaSlicer's command line wrote it.",
+  "the picture to show, e.g. a snapshot of the sliced model (cad stl snapshot part.stl part.png).",
+  "a thumbnail to write in place of the G-code's own setting, WxH or WxH/FORMAT (PNG, JPG or QOI; PNG where none is named); once per size.",
   "cad's cache: what cad makes again when it needs it (environments, bytecode, meshes it derived). Never your documents or settings.",
   "Print where cad's cache is.",
   "Remove what this release of cad cannot use: environments made for other releases, and the release folders of 0.11.11 and earlier.",
