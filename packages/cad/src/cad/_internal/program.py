@@ -9,7 +9,9 @@ engine's worker seats a model's folder the same way (``cad._engine.model.seat``)
 
 A program written for cadgen 0.7 stops at its first import of a name 0.8 took out of ``cadgen``
 (``build123d``, ``revolute``, ``read_scene``, ...): the failure is said as Python says it, then one line
-naming the guide from 0.7 to 0.8 (``EARLIER``). One that stops at an import of a module of one of cad's
+naming the guide from 0.7 to 0.8 (``EARLIER``). One that stops at an import of ``OCP``, the kernel binding
+build123d 0.14 ran on -- in its own process, or in a model's body its worker ran -- is said as Python says it,
+then in one line naming nanocct, which build123d 0.15 runs on, and the guide (``KERNEL_MOVED``). One that stops at an import of a module of one of cad's
 integrations its environment lacks -- in its own process, or in a model's body its worker ran -- is said as
 Python says it, then in one line naming the extra that brings it (``cad._internal.integrations.missing``):
 ``cad run`` works a script's integrations out from its imports, and an import it cannot see (one made by
@@ -37,6 +39,10 @@ USAGE = ("usage: python -P -m cad._internal.program SCRIPT [ARGS...] | -m MODULE
 # The guide a program written for cadgen 0.7 is migrated by.
 GUIDE = "https://github.com/earthtojake/text-to-cad/blob/main/docs/migrations/migrating-0.7-to-0.8.md"
 EARLIER = f"A program written for cadgen 0.7 imports names 0.8 took out; migrate it: {GUIDE}"
+# What a program that imports OCP, the kernel binding build123d 0.14 ran on, is told: no module stands in for it.
+KERNEL_GUIDE = "https://github.com/earthtojake/text-to-cad/blob/main/docs/migrations/migrating-to-build123d-0.15.md"
+KERNEL_MOVED = ("OCP is no longer installed: build123d 0.15 runs on nanocct, so import the same names from nanocct "
+                f"(`from nanocct.gp import gp_Pnt`): {KERNEL_GUIDE}")
 
 
 def earlier(error: BaseException) -> bool:
@@ -177,18 +183,24 @@ def said(error: BaseException) -> None:
 
 
 def fix(error: BaseException) -> str | None:
-    """The one line naming the extra a program stopped for want of (``integrations.missing``): its own
-    ``ModuleNotFoundError``, or a build's that its worker reported (an ``EngineError`` whose words carry
-    Python's ``No module named '...'``). None for any other error."""
+    """The one line naming the fix of a module a program stopped for want of: ``OCP``'s (``KERNEL_MOVED``), or the
+    extra that brings one of an integration (``integrations.missing``); its own ``ModuleNotFoundError``, or a build's
+    that its worker reported (an ``EngineError`` whose words carry Python's ``No module named '...'``). None for any
+    other error."""
     import re
 
     from cad._internal.integrations import missing
 
-    found = missing(error)
-    if found is not None or isinstance(error, ImportError):
-        return found
-    named = re.search(r"ModuleNotFoundError: No module named '([A-Za-z0-9_.]+)'", str(error))
-    return missing(ModuleNotFoundError(name=named.group(1))) if named else None
+    if isinstance(error, ImportError):
+        name = error.name if isinstance(error, ModuleNotFoundError) else None
+    else:
+        named = re.search(r"ModuleNotFoundError: No module named '([A-Za-z0-9_.]+)'", str(error))
+        name = named.group(1) if named else None
+    if not name:
+        return None
+    if name.partition(".")[0] == "OCP":
+        return KERNEL_MOVED
+    return missing(ModuleNotFoundError(name=name))
 
 
 if __name__ == "__main__":

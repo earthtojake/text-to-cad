@@ -11,6 +11,8 @@ functions for a file end, each naming its command, with the few other changes th
 ([How long an earlier spelling lasts](#how-long-an-earlier-spelling-lasts) names them). Three cases
 need a step of yours: [a project that pins cad in its own environment](#a-project-that-pins-cad), [a plugin cad
 does not keep up to date](#the-skills-and-the-cad-app-of-011), and [going back to 0.11](#going-back-to-011).
+0.12 also moves models to build123d 0.15, on the nanocct kernel binding, and to Python 3.12 or later: a model that
+imports `OCP` itself needs the edits in [Migrating model code to build123d 0.15](migrating-to-build123d-0.15.md).
 
 Each change names its tier of the compatibility law ([law 14](../design/laws.md#the-design-laws),
 "Compatibility, by who pays for a break"), which says what a change of its kind keeps working.
