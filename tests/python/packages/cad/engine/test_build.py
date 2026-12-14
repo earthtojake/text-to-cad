@@ -376,9 +376,11 @@ class BuildTest(EngineCase):
                 return box.clean()
         """)
 
+        from nanocct.Standard import Standard_Failure
+
         class Refusing(shape_core.ShapeUpgrade_UnifySameDomain):
             def Build(self) -> None:  # noqa: N802 - OCCT's name
-                raise RuntimeError("refused")
+                raise Standard_Failure("refused")
 
         with mock.patch.object(shape_core, "ShapeUpgrade_UnifySameDomain", Refusing), \
                 warnings.catch_warnings(record=True) as caught:

@@ -1072,15 +1072,10 @@ class ConformanceTest(_Folder):
 
 
 class ReaderTest(unittest.TestCase):
-    """The mechanism reader never iterates a bound label list from Python: the iterator ends in
-    a C++ exception, about 3 ms a list, which over a large mechanism's thousands of reference
-    lists was ten seconds of every read. Round-trips a mechanism with every reference list kind
-    (ground, pair links, states, a motion's configuration and values, a coupling) unchanged."""
+    """A mechanism with every reference list kind (ground, pair links, states, a motion's configuration and values,
+    a coupling) round-trips through a document unchanged."""
 
-    def test_read_copies_reference_lists_without_iterating(self) -> None:
-        from nanocct.NCollection import NCollection_List
-        from nanocct.TDF import TDF_Label
-
+    def test_every_reference_list_round_trips(self) -> None:
         pairs = [mechanism.Pair("a", "revolute", (0, 1), None, ((0.0, 90.0),)),
                  mechanism.Pair("b", "revolute", (1, 2), None, ((None, None),))]
         written = mechanism.Mechanism(
@@ -1093,17 +1088,7 @@ class ReaderTest(unittest.TestCase):
 
         tree = document.collect(bd.Box(1, 1, 1), "arm")
         tree.mechanism = written
-        doc = document.read_bytes(document.saved_bytes(tree, "arm"))
-        iterate = NCollection_List[TDF_Label].__iter__
-
-        def refused(_self: Any) -> Any:
-            raise AssertionError("a reference list iterated from Python")
-
-        NCollection_List[TDF_Label].__iter__ = refused
-        try:
-            read = mechanism.read(doc, {})
-        finally:
-            NCollection_List[TDF_Label].__iter__ = iterate
+        read = mechanism.read(document.read_bytes(document.saved_bytes(tree, "arm")), {})
         self.assertEqual(read.signature(), written.signature())
         self.assertEqual((read.as_built, read.configurations), (written.as_built, written.configurations))
         self.assertEqual(read.motions, written.motions)

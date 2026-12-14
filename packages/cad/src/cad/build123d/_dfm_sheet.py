@@ -312,10 +312,8 @@ def _adjacency(part: brep.Part) -> list[_Join]:
     props: dict[int, Any] = {}
     found: list[_Join] = []
     for index in range(1, ancestry.Extent() + 1):
-        listed = ancestry.FindFromIndex(index)  # iterating an OCCT list from Python costs milliseconds an item
         owners: list[Any] = []
-        for owner in ([] if listed.Size() == 0 else [listed.First()] if listed.Size() == 1
-                      else [listed.First(), listed.Last()] if listed.Size() == 2 else list(listed)):
+        for owner in ancestry.FindFromIndex(index):
             if not any(owner.IsSame(other) for other in owners):
                 owners.append(owner)
         if len(owners) != 2:

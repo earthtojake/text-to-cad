@@ -46,19 +46,6 @@ class GeometryDiagnosticsTests(unittest.TestCase):
         self.assertTrue(all(issue.code.startswith("BRepCheck_") and issue.entities for issue in issues))
         self.assertTrue(any("NotClosed" in issue.code or "Unorientable" in issue.code for issue in issues))
 
-    def test_an_unreadable_status_list_still_names_the_fault(self):
-        """OCP 8 binds no NCollection_List<BRepCheck_Status>: BRepCheck_Result.Status()
-        raises TypeError there. The per-type checkers then name the fault, under the
-        same BRepCheck_* codes. Forced here so the fallback runs on every kernel."""
-        from cad.build123d import _geometry as geometry
-
-        with mock.patch.object(geometry, "_result_statuses", side_effect=TypeError("unregistered type")):
-            issues = topology_errors(_open_solid())
-        self.assertTrue(issues)
-        self.assertTrue(all(issue.code.startswith("BRepCheck_") and issue.entities for issue in issues))
-        self.assertTrue(any("NotClosed" in issue.code for issue in issues))
-        self.assertEqual(topology_errors(self.box), (), "a valid solid never reaches the fallback")
-
     def test_free_edges_exclude_closed_shell_seams(self):
         self.assertEqual(boundary_edges(self.box.shell()), ())
         self.assertEqual(boundary_edges(Solid.make_cylinder(5, 10).shell()), ())
@@ -166,41 +153,6 @@ class IsSoundTests(unittest.TestCase):
             with self.subTest(status=status.name), mock.patch(self.CHECKER, return_value=checker):
                 with self.assertRaisesRegex(GeometryError, "inconclusive"):
                     is_sound(box)
-
-
-class OcctListIterationTests(unittest.TestCase):
-    def test_items_never_exhausts_the_binding_iterator(self):
-        # Exhausting a pybind iterator over an OCCT list unwinds a C++
-        # exception (milliseconds each on macOS); _items takes Size() elements.
-        from cad.build123d._geometry import _items
-
-        class Guarded:
-            def __init__(self, values):
-                self.values = values
-
-            def Size(self):
-                return len(self.values)
-
-            def __iter__(self):
-                yield from self.values
-                raise AssertionError("iterated past Size()")
-
-        self.assertEqual(_items(Guarded(["a", "b"])), ["a", "b"])
-        self.assertEqual(_items(Guarded([])), [])
-
-    def test_items_match_full_iteration_of_real_checker_lists(self):
-        from nanocct.BRepAlgoAPI import BRepAlgoAPI_Check
-        from cad.build123d._geometry import _items
-        checker = BRepAlgoAPI_Check(_overlapping_boxes().wrapped, False, True)
-        results = list(checker.Result())
-        self.assertTrue(results)
-        self.assertEqual(len(_items(checker.Result())), len(results))
-        for result in results:
-            for faulty in (result.GetFaultyShapes1(), result.GetFaultyShapes2()):
-                expected = list(faulty)
-                got = _items(faulty)
-                self.assertEqual(len(got), len(expected))
-                self.assertTrue(all(a.IsEqual(b) for a, b in zip(got, expected)))
 
 
 if __name__ == "__main__":

@@ -264,8 +264,6 @@ def check(face: Any) -> str:
     from nanocct.TopAbs import TopAbs_EDGE, TopAbs_WIRE
     from nanocct.TopExp import TopExp_Explorer
 
-    from cad._engine.kernel.checks import probed_statuses
-
     analyzer = BRepCheck_Analyzer(face)
     if analyzer.IsValid():
         return "valid"
@@ -285,21 +283,14 @@ def check(face: Any) -> str:
                 # A seam is met twice, once per orientation, and the analyzer keeps a
                 # status in the face's context for one of them only: asked for the other,
                 # StatusOnShape raises.
-                try:
-                    on_face = faults(result.StatusOnShape(face)) if result.IsStatusOnShape(face) else []
-                    statuses = faults(result.Status()) + on_face
-                except TypeError:  # OCP 8's status list is unbound; scalar checkers still name faults.
-                    statuses = faults(probed_statuses(explorer.Current(), face))
+                on_face = faults(result.StatusOnShape(face)) if result.IsStatusOnShape(face) else []
+                statuses = faults(result.Status()) + on_face
                 for text in dict.fromkeys(statuses):
                     found.append(f"{label} {at}: {text}")
             explorer.Next()
     result = analyzer.Result(face)
     if result is not None:
-        try:
-            statuses = faults(result.Status())
-        except TypeError:
-            statuses = faults(probed_statuses(face))
-        found += [f"face: {text}" for text in dict.fromkeys(statuses)]
+        found += [f"face: {text}" for text in dict.fromkeys(faults(result.Status()))]
     if not found:
         return "invalid (kernel diagnostic unavailable)"
     shown = list(dict.fromkeys(found))

@@ -1,8 +1,8 @@
-"""A free-form shape's bounds reach its extrema (kernel/bounds.py, ``optimal_box``). OCP 8.0.1's
+"""A free-form shape's bounds reach its extrema (kernel/bounds.py, ``optimal_box``). OCCT 8.0.1 and 8.0.2's
 ``BRepBndLib.AddOptimal`` can stop short of a B-spline surface's extremum (OCCT #1604): a sphere
 scaled to semi-axes 20, 10 and 5 measures xmin -19.83 there, not -20. ``optimal_box`` measures
 free-form faces by their distance to support planes instead, and this holds that workaround to
-the shapes of issue #702 until a released OCP fixes the native call."""
+the shapes of issue #702 until a released OCCT fixes the native call."""
 
 from __future__ import annotations
 

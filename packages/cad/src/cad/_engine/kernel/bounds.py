@@ -4,19 +4,15 @@ import math
 
 
 def box_limits(box) -> tuple[float, float, float, float, float, float]:
-    """Return (xmin, ymin, zmin, xmax, ymax, zmax) of a non-void Bnd_Box.
-
-    OCP 8 does not bind the Limits structure returned by Bnd_Box.Get().
-    The two corner points expose the same bounds, including the box's gap.
-    """
-    low, high = box.CornerMin(), box.CornerMax()
-    return low.X(), low.Y(), low.Z(), high.X(), high.Y(), high.Z()
+    """Return (xmin, ymin, zmin, xmax, ymax, zmax) of a non-void Bnd_Box, its gap included."""
+    limits = box.Get()
+    return limits.Xmin, limits.Ymin, limits.Zmin, limits.Xmax, limits.Ymax, limits.Zmax
 
 
 def optimal_box(shape):
-    """Measure the shape without the OCP 8 spline-grid extrema heuristic.
+    """Measure the shape without OCCT 8's spline-grid extrema heuristic.
 
-    OCCT #1604 can miss a spline's extremum when its grid refinement test ties.
+    OCCT #1604 can miss a spline's extremum when its grid refinement test ties (8.0.1 and 8.0.2 alike).
     For a free-form surface, distances to six exterior support planes give the
     extrema directly, including trimmed faces. Nothing meshes or changes the
     input shape. Analytic surfaces and edges retain the native fast path.

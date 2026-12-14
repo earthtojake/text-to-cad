@@ -82,17 +82,6 @@ def _cast(shape):
     return Compound.cast(shape)
 
 
-def _items(collection) -> list:
-    """An OCCT list's elements, taking exactly ``Size()`` from its iterator.
-
-    Exhausting the binding's iterator ends in a C++ exception that pybind
-    turns into StopIteration; unwinding it costs ~2.4 ms on macOS arm64, which
-    a check paid once per issue, per status list, per sub-shape.
-    """
-    iterator = iter(collection)
-    return [next(iterator) for _ in range(collection.Size())]
-
-
 def _properties(shape):
     from nanocct.BRepGProp import BRepGProp
     from nanocct.GProp import GProp_GProps
@@ -311,7 +300,7 @@ def is_sound(shape: Shape) -> bool:
         checker = BRepAlgoAPI_Check(wrapped)
         if checker.HasErrors():
             raise GeometryError("boolean argument checker failed")
-        for result in _items(checker.Result()):
+        for result in list(checker.Result()):
             if result.GetCheckStatus() in inconclusive:
                 raise GeometryError(f"boolean argument check was inconclusive: {result.GetCheckStatus().name}")
         return bool(checker.IsValid())
@@ -319,15 +308,6 @@ def is_sound(shape: Shape) -> bool:
         raise
     except Exception as exc:
         raise GeometryError(f"soundness check failed: {exc}") from exc
-
-
-def _result_statuses(result) -> list:
-    """A ``BRepCheck_Result``'s own status list.
-
-    Raises ``TypeError`` where the kernel binding cannot hand the list over
-    (OCP 8 binds no ``NCollection_List<BRepCheck_Status>``); the caller then
-    asks the per-type checkers instead."""
-    return _items(result.Status())
 
 
 def topology_errors(shape: Shape) -> tuple[GeometryIssue, ...]:
@@ -338,7 +318,6 @@ def topology_errors(shape: Shape) -> tuple[GeometryIssue, ...]:
     boolean self-intersection testing are separate questions.
     """
     from nanocct.BRepCheck import BRepCheck_Analyzer, BRepCheck_NoError
-    from cad._engine.kernel.checks import probed_statuses
     from nanocct.TopExp import TopExp
     from nanocct.NCollection import NCollection_IndexedMap
     from nanocct.TopTools import TopTools_ShapeMapHasher
@@ -366,19 +345,11 @@ def topology_errors(shape: Shape) -> tuple[GeometryIssue, ...]:
                         seen.add(key)
                         affected = (entity,) if context is None else (entity, context)
                         issues.append(GeometryIssue(status.name, tuple(_cast(s) for s in affected)))
-            try:
-                statuses = _result_statuses(result)
-            except TypeError:
-                # OCP 8 binds no NCollection_List<BRepCheck_Status>, so the result's
-                # lists are unreadable there. The per-type checkers answer one
-                # question each with one status, which is enough to name the fault.
-                collect(probed_statuses(entity))
-                continue
-            collect(statuses)
+            collect(result.Status())
             result.InitContextIterator()
             while result.MoreShapeInContext():
                 context = result.ContextualShape()
-                collect(_items(result.StatusOnShape(context)), context)
+                collect(list(result.StatusOnShape(context)), context)
                 result.NextShapeInContext()
         if not issues:
             raise GeometryError("topology is invalid but the kernel provided no diagnostic")
@@ -431,11 +402,11 @@ def self_intersections(shape: Shape) -> tuple[GeometryIssue, ...]:
         if checker.HasErrors():
             raise GeometryError("self-intersection checker failed")
         issues = []
-        for result in _items(checker.Result()):
+        for result in list(checker.Result()):
             status = result.GetCheckStatus()
             if status != BOPAlgo_CheckStatus.BOPAlgo_SelfIntersect:
                 raise GeometryError(f"self-intersection check was inconclusive: {status.name}")
-            entities = _items(result.GetFaultyShapes1()) + _items(result.GetFaultyShapes2())
+            entities = list(result.GetFaultyShapes1()) + list(result.GetFaultyShapes2())
             issues.append(GeometryIssue(status.name, tuple(_cast(s) for s in entities or [private])))
         if not checker.IsValid() and not issues:
             raise GeometryError("self-intersection check failed without diagnostics")

@@ -802,11 +802,8 @@ def edges(part: Part) -> list[Edge]:
     found: list[Edge] = []
     walked: dict[int, list[tuple[Any, Any]]] = {}  # each face's edges walked once, not once an edge
     for index in range(1, ancestry.Extent() + 1):
-        listed = ancestry.FindFromIndex(index)  # iterating an OCCT list from Python costs milliseconds an item
-        owners = ([] if listed.Size() == 0 else [listed.First()] if listed.Size() == 1
-                  else [listed.First(), listed.Last()] if listed.Size() == 2 else list(listed))
         distinct: list[Any] = []
-        for owner in owners:
+        for owner in ancestry.FindFromIndex(index):
             if not any(owner.IsSame(other) for other in distinct):
                 distinct.append(owner)
         if len(distinct) != 2:
