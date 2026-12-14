@@ -674,7 +674,7 @@ once the branches have moved ([Redeploying the docs site](#redeploying-the-docs-
 
 libcad (`packages/libcad`), the C++ core on OCCT every kernel file is read with, is built into cad's wheels and
 released with cad, by `Publish Release`, never apart: there is no `libcad` distribution, nothing requires one,
-and no workflow publishes one. `packages/libcad/VERSION` names OCCT's release the core is built on (`8.0.1`): the
+and no workflow publishes one. `packages/libcad/VERSION` names OCCT's release the core is built on (`8.0.2`): the
 tag every build fetches (`scripts/version.sh --tag`) and part of the key of OCCT's build caches. Beside it,
 `scripts/occt-config.sh` pins OCCT and zlib by commit: every build refuses a checkout at another one, so a tag
 moved upstream builds nothing. A new OCCT is a change to both, released in cad's next release.

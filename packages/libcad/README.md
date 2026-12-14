@@ -23,9 +23,9 @@ line (both load it in a fresh interpreter) and in each read it refuses (`serve.n
 
 ## The version
 
-`VERSION` names OCCT's release the core is built on (`8.0.1`), and no distribution's version: the core is released in
+`VERSION` names OCCT's release the core is built on (`8.0.2`), and no distribution's version: the core is released in
 cad's wheels, at cad's release. The OCCT tag every build fetches derives from it (`scripts/version.sh --tag`:
-`V8_0_1`), it keys OCCT's build caches, and each build script refuses an OCCT source or install of another release,
+`V8_0_2`), it keys OCCT's build caches, and each build script refuses an OCCT source or install of another release,
 so bumping OCCT is bumping that value and the commit `scripts/occt-config.sh` pins. The repository's own `VERSION` and
 its stamping do not reach this file.
 
@@ -561,7 +561,7 @@ The Python package (`cad/_libcad`) loads it with ctypes: no extension module, so
 Bytes in, bytes out:
 
 ```python
-cad._libcad.occt_version(), cad._libcad.ABI   # "8.0.1", 4: the OCCT the library was built on, the ABI it speaks
+cad._libcad.occt_version(), cad._libcad.ABI   # "8.0.2", 4: the OCCT the library was built on, the ABI it speaks
 cad._libcad.SOURCES          # in a wheel, the digest of the core's sources its library was built from
 cad._libcad.library()        # the native library's path, None in a checkout before scripts/library.sh
 doc = cad._libcad.open(data, format="xbf" | "step", stem="")      # raises cad._libcad.Refused(the core's line)
@@ -639,7 +639,7 @@ or two, and the whole run takes about seven minutes.
 
 ## What the core links
 
-The core's code and these toolkits of OCCT 8.0.1 (`scripts/occt-config.sh`, every build's), linked statically, so
+The core's code and these toolkits of OCCT 8.0.2 (`scripts/occt-config.sh`, every build's), linked statically, so
 only what the core's calls reach is in the library. No visualization: the document is read by a plain application with BinXCAF's drivers (`src/occt/document.cpp`),
 since `XCAFApp_Application` registers a presentation driver that links AIS, PrsDim, HLR and fonts (2.8 MB).
 
@@ -730,11 +730,11 @@ action keys), builds cad's wheel with the run's library in it, and runs `scripts
 
 ## Licence
 
-The core's code and the Python package are MIT, as the repository. Every binary links OCCT 8.0.1, which is under the
+The core's code and the Python package are MIT, as the repository. Every binary links OCCT 8.0.2, which is under the
 GNU LGPL 2.1 with the Open CASCADE exception 1.0 (`MIT AND LGPL-2.1-only WITH OCCT-exception-1.0`, cad's
 licence, since every wheel of cad carries them): whatever ships the library also ships those two texts (`licenses/`,
-OCCT's own files at tag `V8_0_1`) and a notice that it uses Open CASCADE Technology, and offers OCCT's source (tag
-`V8_0_1`, unchanged) with the build scripts here, from where the binary is offered. The library also links zlib (the
+OCCT's own files at tag `V8_0_2`) and a notice that it uses Open CASCADE Technology, and offers OCCT's source (tag
+`V8_0_2`, unchanged) with the build scripts here, from where the binary is offered. The library also links zlib (the
 system's or a checkout's, for the 3MF's deflate and inflate), under the zlib licence, which asks nothing of a binary.
 No script changes OCCT's source. `scripts/library.sh` puts the texts beside its output; cad's wheel carries the texts
 and the notice in `cad/_libcad/licenses/` and in its metadata.

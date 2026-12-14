@@ -6,7 +6,7 @@
 # library (the 3MF's deflate and inflate), at ZLIB_TAG. scripts/fetch.sh clones
 # them; every build refuses, in one line, a checkout at another commit (check_commit), so a tag moved upstream builds
 # nothing.
-OCCT_COMMIT=b8f597c677811d1f9f4d8a97f5ae2825c0353a42
+OCCT_COMMIT=83f9abe9477af36e4ca218e1468068aed052779f
 ZLIB_TAG=v1.4
 ZLIB_COMMIT=99623ef7097352da7993ba614161fd6a311e046e
 # check_commit NAME DIR COMMIT: DIR is a git checkout of NAME at COMMIT, or the build stops.
