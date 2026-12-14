@@ -207,8 +207,10 @@ __all__ = ["BUILD123D", "CAPACITY", "RUNS_KEPT", "UnsupportedBuild123d", "clear"
 
 # The build123d line this layer's tables are written for: what it patches and reads by position are that
 # line's, and a minor release is free to rename or reorder them (``cad[build123d]`` pins it, a test holds
-# the two together). Any other line is refused before anything is patched (``_supported``).
-BUILD123D = (0, 14)
+# the two together). Any other line is refused before anything is patched (``_supported``). Until the line is
+# released, build123d's main says the version after the last release (``0.14.1.dev94``): a development build of
+# a patch past the line before is this line's.
+BUILD123D = (0, 15)
 
 
 class UnsupportedBuild123d(BuildError):
@@ -428,10 +430,12 @@ def _supported(build123d: Any) -> None:
     import re
 
     found = str(getattr(build123d, "__version__", "") or "")
-    line = re.match(r"(\d+)\.(\d+)", found)
+    line = re.match(r"(\d+)\.(\d+)(?:\.(\d+)\.dev)?", found)
+    major, minor = BUILD123D
     if line is None or (int(line[1]), int(line[2])) == BUILD123D:
         return
-    major, minor = BUILD123D
+    if line[3] is not None and int(line[3]) > 0 and (int(line[1]), int(line[2]) + 1) == BUILD123D:
+        return  # main, ahead of the line before: the line not yet released
     raise UnsupportedBuild123d(
         f"build123d {found} is installed where this model runs ({sys.prefix}), and cad runs models on "
         f"build123d {major}.{minor} alone: run `uv pip install --python \"{sys.prefix}\" "
