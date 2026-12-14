@@ -1718,9 +1718,8 @@ def read_bytes(data: bytes, named: str | None = None) -> Any:
     _whole(named, len(data), lambda at, count: data[at:at + count])
     with _XCAF_LOCK:
         try:
-            # nanocct returns the document the read makes; it binds no form that fills a document made here
-            # (OCCT's in/out handle is an out-parameter, so the overwriting read meets no document).
-            status, doc = _application().Open(io.BytesIO(data))
+            # OCCT's in/out document handle, given none: nanocct returns the document the read makes.
+            status, doc = _application().Open(io.BytesIO(data), None)
         except Exception as error:  # noqa: BLE001 - OCCT's own failures (Standard_Failure, Storage_*)
             raise NoXbf(f"{plain(named)} is no .xbf cad wrote: it is cut short or damaged ({type(error).__name__})") from None
         if doc is not None:
