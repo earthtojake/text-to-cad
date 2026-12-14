@@ -71,9 +71,6 @@ build123d = [
   # the binding build123d is built on, whose release leads with OCCT's (8.0.2). Its collections are
   # generics (`NCollection_List[TopoDS_Shape]`), out-parameters are results and streams are bytes.
   "nanocct>=8.0.2.2,<8.1",
-  # build123d's own companions on the same binding, at the ranges its main names.
-  "ocpsvg>=0.8,<0.9",
-  "ocp_gordon>=0.4.0,<0.5",
   # @eng_drawing renders its PDF through ezdxf's drawing add-on, whose matplotlib backend is the page
   # renderer. The add-on also imports Pillow at module level and ezdxf declares neither, so a module
   # of the library would otherwise import packages it does not depend on -- and the drawing IS the
