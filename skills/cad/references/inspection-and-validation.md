@@ -372,8 +372,8 @@ up, and a hole can change a volume by more than its own. A check that guards a B
 allows a per cent, or integrates adaptively (0.04 to 2.4 s a solid):
 
 ```python
-from OCP.BRepGProp import BRepGProp
-from OCP.GProp import GProp_GProps
+from nanocct.BRepGProp import BRepGProp
+from nanocct.GProp import GProp_GProps
 
 props = GProp_GProps()
 BRepGProp.VolumePropertiesGK_s(solid.wrapped, props, 1e-6, False, False, False, False, False)

@@ -133,9 +133,9 @@ of an unchanged model says `took ...: nothing ran`.
 What makes a body run on every build is counted on the run's line (`2 misses, 0 hits, 2
 uncached`) and named under it (`not retained: ...`):
 
-- **A shape made past build123d.** One made by calling `OCP` directly (a
+- **A shape made past build123d.** One made by calling `nanocct` directly (a
   `BRepOffsetAPI_MakeFilling`, a sewing) has no key, so every operation downstream of it
-  runs on every build and its body is never replayed. Reach for `OCP` to ask a question;
+  runs on every build and its body is never replayed. Reach for `nanocct` to ask a question;
   to make a shape, use build123d's operation (`Face.make_surface_patch` for a filled
   cap), or make it in a `@memo` function of values that returns it as made.
 - **An attribute of your own on a shape** (`shape._stood = location`) is part of that
