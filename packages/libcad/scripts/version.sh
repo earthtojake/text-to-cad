@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# The OCCT release the core builds on. VERSION holds it (8.0.1), and nothing else: the core is no distribution of its
+# The OCCT release the core builds on. VERSION holds it (8.0.2), and nothing else: the core is no distribution of its
 # own (cad's wheel carries it), so it has no version but cad's. Bumping OCCT is bumping that one value (and
 # OCCT_COMMIT beside it, scripts/occt-config.sh); every build script and CI job reads it here, and OCCT's builds are
 # cached by its tag.
-# Usage: version.sh             OCCT's release (8.0.1)
+# Usage: version.sh             OCCT's release (8.0.2)
 #        version.sh --occt      the same
-#        version.sh --tag       OCCT's tag in its repository (V8_0_1)
+#        version.sh --tag       OCCT's tag in its repository (V8_0_2)
 #        version.sh --check DIR refuse, in one line, an OCCT source or install (DIR/include/opencascade) of another
 #                               release than VERSION names
 set -euo pipefail

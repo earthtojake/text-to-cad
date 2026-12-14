@@ -41,7 +41,7 @@ assert HEADER.size == 80
 MESHING = 1
 # The OCCT release libcad's builds mesh on (``cad._libcad.occt_version()``, which that test holds this to), named here
 # so what names a kept mesh is read without loading the library.
-OCCT = "8.0.1"
+OCCT = "8.0.2"
 
 
 def meshed_by(mesher: str) -> list:

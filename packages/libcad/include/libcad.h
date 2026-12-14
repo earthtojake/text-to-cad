@@ -47,7 +47,7 @@ extern "C" {
 enum { CAD_FACE = 0, CAD_EDGE = 1, CAD_VERTEX = 2 };
 
 CAD_API uint32_t cad_abi_version(void);
-/* The OCCT release linked in, e.g. "8.0.1" (static text). */
+/* The OCCT release linked in, e.g. "8.0.2" (static text). */
 CAD_API const char *cad_occt_version(void);
 CAD_API const char *cad_last_error(void);
 
