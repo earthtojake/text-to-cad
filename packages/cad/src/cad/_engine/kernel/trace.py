@@ -126,6 +126,7 @@ ordinal its name, the table, and the feature each feature name it holds stands f
 from __future__ import annotations
 
 import bisect
+import enum
 import functools
 import hashlib
 import itertools
@@ -1179,8 +1180,8 @@ class Trace:
 
     def _local_map(self, index: int, position: int, kind: Any) -> Any:
         """``TopExp.MapShapes`` of result ``position`` of feature ``index`` in its own frame,
-        of one kind (an index of ``_TOPABS``, or a ``TopAbs`` type)."""
-        return _frame_map(self.features[index].results[position], _TOPABS[kind] if isinstance(kind, int) else kind)
+        of one kind (an index of ``_TOPABS``, or a ``TopAbs`` type, which is a number too)."""
+        return _frame_map(self.features[index].results[position], kind if isinstance(kind, enum.Enum) else _TOPABS[kind])
 
     def _located(self, index: int, shape: Any) -> tuple[int, Any] | None:
         """Where feature ``index`` returned ``shape``: ``(position, None)`` for a result
