@@ -260,11 +260,7 @@ class _FirstPartyFromSource(importlib.abc.MetaPathFinder):
                     break
             for finder in finders:
                 method = getattr(finder, "find_spec", None)
-                if method is None:  # Python 3.11 also admits legacy import finders
-                    loader = finder.find_module(fullname, path)
-                    spec = importlib.util.spec_from_loader(fullname, loader) if loader else None
-                else:
-                    spec = method(fullname, path, target)
+                spec = method(fullname, path, target) if method is not None else None
                 if spec is None:
                     continue
                 if type(spec.loader) is importlib.machinery.SourceFileLoader and spec.origin:

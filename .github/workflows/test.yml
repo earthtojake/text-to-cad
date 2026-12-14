@@ -334,7 +334,7 @@ jobs:
 
   # ---- release tier: a full run, or a change to the thing itself ---------------------------------
 
-  # The library's, the server's and the shim's suites on Python 3.11, the packages' floor
+  # The library's, the server's and the shim's suites on Python 3.12, the packages' floor
   # (test-floor.sh), in the development environment made on it from uv.lock: a call the floor's
   # standard library lacks parses there and fails only when it runs (one reached the server
   # once: argparse's suggest_on_error), so only the suites hold the floor. A third run of
@@ -344,7 +344,7 @@ jobs:
   # of every suite (CAD_TEST_SHARD) as the Linux packages jobs do: unsharded it took 11.5 to 16.7
   # minutes, the longest job of a full run once the update rehearsal was split.
   packages-floor:
-    name: packages (Python 3.11 floor ${{ matrix.shard }})
+    name: packages (Python 3.12 floor ${{ matrix.shard }})
     needs: [changes, libcad-build]
     if: needs.changes.outputs.floor == 'true'
     runs-on: ubuntu-latest
@@ -367,7 +367,7 @@ jobs:
         uses: ./.github/actions/setup-deps
         with:
           # The packages' floor: the environment is made on it, from the same lock.
-          python-version: "3.11"
+          python-version: "3.12"
           playwright: "false"
           npm: none
           # The kernel's OpenGL library and the stills' font (the stills are drawn in software: no display).

@@ -25,14 +25,11 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-try:  # Python 3.11 and later; before it, ``read_toml`` reads the little of TOML it needs itself
-    import tomllib
-except ImportError:  # pragma: no cover - a checkout's development install on an older Python
-    tomllib = None  # type: ignore[assignment]
 
 # How long one app command may take before it is stopped (with every process it started). The slowest is a
 # clone of the `latest` branch (1.4 MB, about a second measured); three minutes is that a hundredfold on a slow
@@ -267,33 +264,12 @@ def read_json(path: Path) -> Any:
 
 
 def read_toml(path: Path) -> Dict[str, Any]:
-    """A TOML file's tables, enough of them for Codex's config: tomllib where Python has it, else its
-    ``[a.b."c"]`` headers and ``key = "string"`` lines."""
+    """A TOML file's tables (Codex's config), or none where it cannot be read."""
     try:
-        text = Path(path).read_text(encoding="utf-8")
+        found = tomllib.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    if tomllib is not None:
-        try:
-            found = tomllib.loads(text)
-        except ValueError:
-            return {}
-        return found if isinstance(found, dict) else {}
-    data: Dict[str, Any] = {}
-    table = data
-    for line in text.splitlines():
-        line = line.strip()
-        header = re.fullmatch(r"\[([^\[\]]+)\]", line)
-        if header:
-            table = data
-            for part in re.findall(r'"([^"]*)"|([^.\s]+)', header.group(1)):
-                found = table.setdefault(part[0] or part[1], {})
-                table = found if isinstance(found, dict) else {}
-            continue
-        pair = re.fullmatch(r'([A-Za-z0-9_-]+)\s*=\s*"([^"]*)"', line)
-        if pair:
-            table[pair.group(1)] = pair.group(2)
-    return data
+    return found if isinstance(found, dict) else {}
 
 
 def table(value: Any) -> Dict[str, Any]:
@@ -322,10 +298,7 @@ def _rmtree(path: Path) -> None:
             pass
         function(name)
 
-    if sys.version_info >= (3, 12):
-        shutil.rmtree(path, onexc=again)
-    else:  # the 3.11 and earlier spelling
-        shutil.rmtree(path, onerror=again)
+    shutil.rmtree(path, onexc=again)
 
 
 def discard(path: Path) -> None:

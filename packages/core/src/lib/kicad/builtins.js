@@ -93,7 +93,6 @@ export function pyFloorDiv(a, b) {
 
 /**
  * Python's `sum(values)` of floats (CPython 3.12 and later): Neumaier's compensated sum from 0.
- * Python 3.11, the packages' floor, adds plainly; the two can differ in the last bit.
  */
 export function pySum(values) {
   let total = 0;

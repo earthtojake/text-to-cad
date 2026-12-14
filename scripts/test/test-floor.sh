@@ -8,11 +8,11 @@ set -euo pipefail
 # there and fails only when it runs (one already slipped into the server: argparse's suggest_on_error), so nothing
 # but running the suites on it holds the floor.
 #
-#   uv sync --python 3.11 && uv run scripts/test/test-floor.sh
+#   uv sync --python 3.12 && uv run scripts/test/test-floor.sh
 #
 # (or PYTHON_BIN naming another Python of the floor with the development environment installed). Called by
 # test.yml's packages-floor job, on a full run (before a release ships, and nightly), which makes the environment
-# on the floor first. A checkout's .venv stays on 3.11 until `uv sync --python 3.14` puts it back. On Linux it draws stills: run it under xvfb-run, as the package suites are.
+# on the floor first. A checkout's .venv stays on 3.12 until `uv sync --python 3.14` puts it back. On Linux it draws stills: run it under xvfb-run, as the package suites are.
 
 # shellcheck source=scripts/test/common.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"

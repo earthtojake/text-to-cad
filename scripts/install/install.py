@@ -380,10 +380,7 @@ def _rmtree(path: Path) -> None:
             pass
         function(name)
 
-    if sys.version_info >= (3, 12):
-        shutil.rmtree(path, onexc=again)
-    else:  # the 3.11 and earlier spelling
-        shutil.rmtree(path, onerror=again)
+    shutil.rmtree(path, onexc=again)
 
 
 def discard(path: Path) -> None:

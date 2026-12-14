@@ -132,7 +132,7 @@ uv tool install cad
 ```
 
 If uv says the `cad` executable already exists, add `--force` after `install`. cad updates itself
-([Updating](#updating)). The runtime supports Python 3.11+.
+([Updating](#updating)). The runtime supports Python 3.12+.
 
 Then install the plugin in each app with the commands under its name. Install it once per app: two
 copies show every skill twice. Restart the app afterwards. The plugin's skills run text-to-cad

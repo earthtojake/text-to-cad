@@ -12,7 +12,7 @@ Install it as a uv tool, which gives the computer its one `cad`:
 uv tool install cad
 ```
 
-It runs on Python 3.11 and newer. `cad viewer` starts the viewer; cad updates itself to each
+It runs on Python 3.12 and newer. `cad viewer` starts the viewer; cad updates itself to each
 new release (`cad update auto off` stops that); `cad update` updates it now; `cad doctor` reports what is
 installed. `cad-server`, `cad-mcp` and `cadgen`
 are empty aliases of this distribution, kept so older installs keep working.

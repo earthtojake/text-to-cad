@@ -100,7 +100,7 @@ two it leaves out.
    prints what each slow file costs.
 
 5. **Write it for every platform it runs on.** The packages' suites run on Windows too, and before a
-   release on Python 3.11, the packages' floor, to whose grammar
+   release on Python 3.12, the packages' floor, to whose grammar
    `tests/python/global/test_python_floor_syntax.py` holds every test file. Most Windows
    failures are a pull request's own new test, not the code under test: build paths with `pathlib` or
    `os.path`, never a POSIX literal; compare text read from a file or a process with its line endings
@@ -131,7 +131,7 @@ what no other job has:
 
 - another operating system (`packages (Windows)`);
 - another toolchain or environment, installed as a person has it (`fea`, `kicad`, `blender`);
-- another interpreter (`packages (Python 3.11 floor)`);
+- another interpreter (`packages (Python 3.12 floor)`);
 - the built artifact in place of the source (`packaging`, `viewer-e2e`, the installer rehearsals).
 
 Splitting a job that has outgrown its time is the other reason: shards of one suite, not a new kind
@@ -204,7 +204,7 @@ In the table, the packages are `packages/cad`, `packages/aliases` and `scripts/b
 | integration | `libcad` | `packages/libcad`, `tests/python/packages/libcad/`; the engine code the core follows (`mesh.py`, `mesh_format.py`, `document.py`, `mechanism.py`, `kernel/bounds.py`, `step_style.py`, `export/`) | `test-libcad.sh`: the core's native build on the wheel's kernel, and cad's wheel for Linux with the run's library in it, and fixture models the engine builds, as `.xbf` and as STEP, read by both: the wheel installed fresh and the core's unit tests run on the library it installed, the native build held to the engine byte for byte, exports too, the package's library held to the native build by the parity bars, and the acceptance parity |
 | integration | `packaging` | what ships in a wheel (the packages, the UI, `apps/web`, `apps/mcp`); the scripts that build and check it | The bundle from clean, its layout, the distributions built and held as a release builds its own (`scripts/release/distributions.sh`, with the one library this run links laid out as a release's platform is: cad's wheel for Linux with libcad's library, its texts and its sources' digest in it and no WebAssembly module; a wheel from cad's source alone refused; the aliases' wheels and sdists) and the installed commands, the CAD app's tunnel of the installed pair answering its API and a 404 for `/libcad/` |
 | integration | `viewer-e2e` | the packages; the UI; `apps/web`; `tests/browser` | The bundle's viewer through the real backend: the launch smoke test, then the format gate (a kernel document drawn from what its reader made, read from the viewer's store alone, in this browser and another, no file asked for, a pick measured and its STEP downloaded there from the viewer alike; a mesh file's other mesh kinds downloaded from the viewer), the camera and prompt gates in Chromium, and the kicad gate (a board and a schematic plotted in the page from the files the engine lists, plotted again when a sibling is saved; no page of the suite may ask for a plot), and the live gate (the engine stopped under an open page: the model stays drawn and turns, the navbar says "Not live", Copy link says in one line beside the menu that it needs CAD, and the engine started again makes the page live by itself); and a DXF, its drawing made by the viewer and read from its store (no file asked for), and the failures gate (an engine document's reader refusing a damaged file, and a later version's pieces not arriving) |
-| release | `packages (Python 3.11 floor I/2)`, `install (Linux)`, `install (Windows)`, `real install`, `update rehearsal (<system> I/2)` | a full run; a change to the thing itself | [The release tier](#the-release-tier) |
+| release | `packages (Python 3.12 floor I/2)`, `install (Linux)`, `install (Windows)`, `real install`, `update rehearsal (<system> I/2)` | a full run; a change to the thing itself | [The release tier](#the-release-tier) |
 | gate | `CI` | anything | [The one required check](#the-gate) |
 
 What the table leaves out:
@@ -243,7 +243,7 @@ A job belongs there when both hold: it rarely catches what a per-push job does n
 before a release ships is soon enough. A job moves into the tier, or out of it, with that argument in
 its pull request. The tier holds:
 
-- **`packages (Python 3.11 floor)`** (`test-floor.sh`): a third run of the suites the packages jobs
+- **`packages (Python 3.12 floor)`** (`test-floor.sh`): a third run of the suites the packages jobs
   run on the Python the server's installations use. It guards one rare kind of break, a call the
   floor's standard library lacks, which parses there and fails only when it runs. Whole it took 11 to
   17 minutes, so it is always two shards. A change to `test-floor.sh` runs it too.
