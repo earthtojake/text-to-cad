@@ -16,7 +16,7 @@ from tests.python.support.paths import LIBRARY
 from cad._engine import contract
 from cad._state import places
 
-OURS = {"protocol": 2, "format": "xbf/9", "kernel": "OCP 8.0"}
+OURS = {"protocol": 2, "format": "xbf/9", "kernel": "nanocct 8.0.2"}
 
 
 def named(release: str, protocol: int) -> dict:
@@ -29,13 +29,15 @@ class ContractTest(unittest.TestCase):
         from cad._engine.previous import FORMAT
 
         self.assertEqual(contract.CONTRACT, {"protocol": contract.PROTOCOL, "format": FORMAT,
-                                             "kernel": f"OCP {contract.KERNEL}"})
+                                             "kernel": f"nanocct {contract.KERNEL}"})
         with (LIBRARY / "pyproject.toml").open("rb") as handle:
             pins = tomllib.load(handle)["project"]["optional-dependencies"]["build123d"]
-        ocp = next(pin for pin in pins if pin.startswith("cadquery-ocp-novtk"))
-        low, high = re.fullmatch(r"cadquery-ocp-novtk>=(\d+\.\d+),<(\d+\.\d+)", ocp).groups()
-        self.assertEqual(contract.KERNEL, low, "the kernel the contract states is the one the library pins")
-        self.assertEqual(high, f"{low.split('.')[0]}.{int(low.split('.')[1]) + 1}", "one minor release of OCP")
+        nanocct = next(pin for pin in pins if pin.startswith("nanocct"))
+        # nanocct's version is OCCT's release and a build of the binding: 8.0.2.2 binds OCCT 8.0.2.
+        low, high = re.fullmatch(r"nanocct>=(\d+\.\d+\.\d+)\.\d+,<(\d+\.\d+)", nanocct).groups()
+        self.assertEqual(contract.KERNEL, low, "the kernel the contract states is the OCCT release the library pins")
+        major, minor, _patch = low.split(".")
+        self.assertEqual(high, f"{major}.{int(minor) + 1}", "one minor release of OCCT")
 
     def test_one_contract_is_never_refused_whatever_the_releases(self) -> None:
         for release in ("0.10.0", "0.10.2", "0.10.3"):
@@ -43,13 +45,13 @@ class ContractTest(unittest.TestCase):
 
     def test_an_older_cad_is_told_to_update_cad_here_to_the_server_s_release(self) -> None:
         self.assertEqual(contract.refusal(named("0.10.0", 1), ours=OURS, server="0.10.2"),
-                         "cad here is 0.10.0, worker contract 1 (xbf/9, OCP 8.0); the cad server 0.10.2 speaks contract 2 "
-                         "(xbf/9, OCP 8.0): update the cad package in this environment to 0.10.2, or run it with `cad run`")
+                         "cad here is 0.10.0, worker contract 1 (xbf/9, nanocct 8.0.2); the cad server 0.10.2 speaks contract 2 "
+                         "(xbf/9, nanocct 8.0.2): update the cad package in this environment to 0.10.2, or run it with `cad run`")
 
     def test_a_newer_cad_is_told_to_update_cad_server_to_its_own_release(self) -> None:
         said = contract.refusal(named("0.10.3", 3), ours=OURS, server="0.10.2")
-        self.assertEqual(said, "cad here is 0.10.3, worker contract 3 (xbf/9, OCP 8.0); the cad server 0.10.2 speaks "
-                               "contract 2 (xbf/9, OCP 8.0): update this computer's cad, which runs the server, to 0.10.3")
+        self.assertEqual(said, "cad here is 0.10.3, worker contract 3 (xbf/9, nanocct 8.0.2); the cad server 0.10.2 speaks "
+                               "contract 2 (xbf/9, nanocct 8.0.2): update this computer's cad, which runs the server, to 0.10.3")
         library = contract.refusal({}, ours=OURS, server="0.10.2")
         for line in (said, library):
             self.assertNotIn("\n", line)
@@ -57,8 +59,8 @@ class ContractTest(unittest.TestCase):
 
     def test_one_release_of_two_contracts_is_two_builds_of_it_which_no_update_mends(self) -> None:
         said = contract.refusal(named("0.10.2", 3), ours=OURS, server="0.10.2")
-        self.assertEqual(said, "cad here is 0.10.2, worker contract 3 (xbf/9, OCP 8.0); the cad server 0.10.2 speaks "
-                               "contract 2 (xbf/9, OCP 8.0): both are 0.10.2, but different builds of it: use one "
+        self.assertEqual(said, "cad here is 0.10.2, worker contract 3 (xbf/9, nanocct 8.0.2); the cad server 0.10.2 speaks "
+                               "contract 2 (xbf/9, nanocct 8.0.2): both are 0.10.2, but different builds of it: use one "
                                "build of both")
 
     def test_a_pre_release_or_development_build_is_ordered_and_named_with_no_update_that_cannot_reach_it(self) -> None:
@@ -76,7 +78,7 @@ class ContractTest(unittest.TestCase):
                                                                    "update this computer's cad, which runs the server, to 0.10.1.post1")
 
     def test_the_kernel_and_the_format_are_the_contract_too(self) -> None:
-        for changed in ({"kernel": "OCP 8.1"}, {"format": "xbf/10"}):
+        for changed in ({"kernel": "nanocct 8.1.0"}, {"format": "xbf/10"}):
             theirs = {**named("0.11.0", 2), "contract": {**OURS, **changed}}
             self.assertTrue(contract.refusal(theirs, ours=OURS, server="0.10.2").endswith(
                 "update this computer's cad, which runs the server, to 0.11.0"))

@@ -9,8 +9,8 @@ before a kept result is served (``cad._engine.checks``, ``api.check``). This is 
 - ``PROTOCOL``, the number of what a script's worker answers: the requests, the frames it answers in (``worker``,
   ``frames``) and the reports a build answers with. Bumped whenever a release changes any of them.
 - The document format the worker writes (``previous.FORMAT``, ``xbf/N``).
-- The CAD kernel it builds with: OCP's major.minor (``KERNEL``), the one the library pins
-  (``cadquery-ocp-novtk``).
+- The CAD kernel it builds with: the OCCT release of the nanocct the library pins (``KERNEL``: nanocct's
+  version leads with it).
 
 No build compares it now. A script's builds are its own worker's, which the library in the script's process starts,
 in that process's Python: a worker is keyed by the library's release among the rest (``cad._engine.workers``), so
@@ -37,10 +37,10 @@ __all__ = ["CONTRACT", "KERNEL", "MEASURING", "PROTOCOL", "interpreter", "measur
 # The number of what a script's worker answers. Bumped by a release that changes a request a worker answers, a
 # frame it answers in, or the reports a build answers with.
 PROTOCOL = 1
-# OCP's major.minor: the CAD kernel the library pins (``cadquery-ocp-novtk>=8.0,<8.1``).
-KERNEL = "8.0"
+# The CAD kernel the library pins: the OCCT release its nanocct leads with (``nanocct>=8.0.2.2,<8.1``).
+KERNEL = "8.0.2"
 # The contract, as an order to an earlier release's build server carried it, key by key.
-CONTRACT: dict[str, Any] = {"protocol": PROTOCOL, "format": FORMAT, "kernel": f"OCP {KERNEL}"}
+CONTRACT: dict[str, Any] = {"protocol": PROTOCOL, "format": FORMAT, "kernel": f"nanocct {KERNEL}"}
 
 
 def release() -> str:
@@ -72,7 +72,7 @@ def measures_for(asked: Any, mine: Any) -> bool:
 
 
 def spelled(contract: Any) -> str:
-    """A contract in words: ``contract 1 (xbf/9, OCP 8.0)``; one that is no contract, said so."""
+    """A contract in words: ``contract 1 (xbf/10, nanocct 8.0.2)``; one that is no contract, said so."""
     if not isinstance(contract, dict) or not all(key in contract for key in CONTRACT):
         return "contract unknown"
     return f"contract {contract['protocol']} ({contract['format']}, {contract['kernel']})"

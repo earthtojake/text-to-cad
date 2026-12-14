@@ -7,8 +7,9 @@ When a build writes a model's xbf, the document's main label carries its closure
 - ``engine``: the keyed xbf format (``FORMAT``); as information only, the release that wrote it
   (``cadgen <VERSION>``, the version declared beside this very code: ``version``) and a digest of
   the engine's own code;
-- ``libs``: the versions of build123d and OCP (the kernel: OCCT's release leads its version),
-  which decide the geometry;
+- ``libs``: the versions of build123d and nanocct (the kernel binding: OCCT's release leads its version),
+  which decide the geometry; a closure written on build123d 0.14 names ``OCP``, the binding it ran on, and
+  so is rebuilt once, as any other kernel's would be;
 - ``platform``: the keyed system and architecture (``platform.system()``, ``platform.machine()``):
   an arm64 kernel and an x86-64 one write other bytes of one model; the Python version is recorded
   as information only;
@@ -170,15 +171,12 @@ def _libraries() -> dict[str, str]:
     from importlib import metadata
 
     found = {}
-    # OCP ships as two distributions, with VTK and without: either is the OCP a body runs on.
-    for shown, names in (("build123d", ("build123d",)), ("nanocct", ("nanocct",)),
-                         ("bd_materials", ("bd_materials",)), ("threejs_materials", ("threejs-materials",))):
-        for name in names:
-            try:
-                found[shown] = metadata.version(name)
-                break
-            except metadata.PackageNotFoundError:
-                continue
+    for shown, name in (("build123d", "build123d"), ("nanocct", "nanocct"), ("bd_materials", "bd_materials"),
+                        ("threejs_materials", "threejs-materials")):
+        try:
+            found[shown] = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            continue
     return found
 
 
@@ -494,9 +492,12 @@ def again(record: dict[str, Any], model: Any, folder: Path, modules: dict[str, s
                        f"{SCHEMA.rpartition(' ')[2]})")
     if now["engine"]["format"] != record["engine"].get("format"):
         changes.append(f"the xbf format changed ({record['engine'].get('format')} to {now['engine']['format']})")
-    for name in sorted(set(now["libs"]) | set(record["libs"])):
-        if now["libs"].get(name) != record["libs"].get(name):
-            changes.append(f"{name} {record['libs'].get(name)} became {now['libs'].get(name)}")
+    libs = {"was": dict(record["libs"]), "now": dict(now["libs"])}
+    if "OCP" in libs["was"] and "nanocct" in libs["now"] and "nanocct" not in libs["was"]:
+        changes.append(f"the kernel binding OCP {libs['was'].pop('OCP')} became nanocct {libs['now'].pop('nanocct')}")
+    for name in sorted(set(libs["now"]) | set(libs["was"])):
+        if libs["now"].get(name) != libs["was"].get(name):
+            changes.append(f"{name} {libs['was'].get(name)} became {libs['now'].get(name)}")
     held_platform = record.get("platform") or {}
     for name in KEYED_PLATFORM:
         if now["platform"][name] != held_platform.get(name):

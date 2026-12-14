@@ -519,7 +519,7 @@ class ClosureTest(unittest.TestCase):
         version = (Path(__file__).resolve().parents[5] / "VERSION").read_text(encoding="utf-8").strip()
         self.assertEqual(record["engine"]["release"], f"cadgen {version}", "the release VERSION stamps")
         self.assertEqual((record["engine"]["format"], len(record["engine"]["digest"])), ("xbf/10", 32))
-        self.assertEqual(set(record["libs"]), {"build123d", "OCP", "bd_materials", "threejs_materials"})
+        self.assertEqual(set(record["libs"]), {"build123d", "nanocct", "bd_materials", "threejs_materials"})
         self.assertEqual(record["platform"], {"python": platform.python_version(), "system": platform.system(),
                                               "arch": platform.machine()}, "the Python and the machine it ran on")
         self.assertEqual(record["source"], {"kind": "script", "path": "../plate.py", "function": "plate",
@@ -651,7 +651,7 @@ class ClosureTest(unittest.TestCase):
         for name, values in (("engine", {"release": "cadgen 99.0.0"}), ("platform", {"python": "3.99.0"})):
             self.assertEqual(previous.key(copy(**{name: values})), record["key"], f"{name} {values} is recorded only")
         for name, values in (("engine", {"format": "xbf/1"}), ("libs", {"build123d": "0.0.1"}),
-                             ("libs", {"OCP": "7.0.0"}),
+                             ("libs", {"nanocct": "7.0.0"}),
                              ("libs", {"bd_materials": "0.0.1"}), ("libs", {"threejs_materials": "0.0.1"}),
                              ("platform", {"system": "Plan 9"})):
             self.assertNotEqual(previous.key(copy(**{name: values})), record["key"], f"{name} {values} is keyed")
@@ -690,20 +690,24 @@ class ClosureTest(unittest.TestCase):
                                                       f"{here['arch']} became {there['arch']}"])
         self.assertEqual(previous.of(self.xbf)["platform"], there, "the closure names what it was built with")
 
-    def test_ocp_without_vtk_is_the_ocp_recorded(self) -> None:
-        from importlib import metadata
-        from unittest import mock
+    def test_a_document_built_on_ocp_is_built_once_again_naming_the_kernel_s_change(self) -> None:
+        # build123d 0.14 ran on OCP, and the closures of its builds name it where ours name nanocct: another key,
+        # with the same schema and format, so the build runs once and says the binding changed.
+        import json
+        from types import SimpleNamespace
 
-        def version(name: str) -> str:
-            # An install with OCP's no-VTK distribution and not the other.
-            if name in ("build123d", "cadquery-ocp-novtk"):
-                return {"cadquery-ocp-novtk": "7.9.3.1"}.get(name, "1.0")
-            raise metadata.PackageNotFoundError(name)
-
-        previous._libraries.cache_clear()
-        self.addCleanup(previous._libraries.cache_clear)
-        with mock.patch.object(metadata, "version", version):
-            self.assertEqual(previous._libraries(), {"build123d": "1.0", "OCP": "7.9.3.1"})
+        self.plate()
+        record = previous.of(self.xbf)
+        libs = dict(record["libs"])
+        libs["OCP"] = "8.0.1.1.0"
+        built = libs.pop("nanocct")
+        earlier = json.loads(json.dumps({**record, "libs": {**libs, "build123d": "0.14.0"}}))
+        key, changes = previous.again(earlier, SimpleNamespace(script=self.script, name="plate"), self.xbf.parent,
+                                      {previous.absolute(row[0], self.xbf.parent): row[1] for row in record["modules"]})
+        self.assertNotEqual(previous.key(earlier), key)
+        self.assertEqual(key, record["key"], "the key of the build made now")
+        self.assertEqual(changes, [f"the kernel binding OCP 8.0.1.1.0 became nanocct {built}",
+                                   f"build123d 0.14.0 became {record['libs']['build123d']}"])
 
 
 
