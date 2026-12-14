@@ -64,13 +64,13 @@ build123d = [
   # is silent: a patch that no longer matches simply stops applying. Move it deliberately, after
   # re-running the suite against the new build123d, with the line the memo refuses any other than
   # (`cad._engine.kernel.memo.BUILD123D`: a build123d installed past this pin).
-  # TRIAL: build123d's main (0.15 to be), whose kernel binding is nanocct, at a fixed commit, until
+  # build123d's main (0.15 to be), whose kernel binding is nanocct, at a fixed commit, until
   # 0.15 is released. A direct reference cannot be published to PyPI.
-  "build123d @ git+https://github.com/gumyr/build123d.git@c2f98b13e8bb3f2e0ab9f49ec31a352cc4dcb2ad",
+  "build123d @ git+https://github.com/gumyr/build123d.git@fce780c8c02d4a55754805d61336dc5242b8220c",
   # The library imports the kernel binding directly for STEP/XCAF, topology and BREP work: nanocct,
   # the binding build123d is built on, whose release leads with OCCT's (8.0.2). Its collections are
   # generics (`NCollection_List[TopoDS_Shape]`), out-parameters are results and streams are bytes.
-  "nanocct>=8.0.2.1,<8.1",
+  "nanocct>=8.0.2.2,<8.1",
   # build123d's own companions on the same binding, at the ranges its main names.
   "ocpsvg>=0.8,<0.9",
   "ocp_gordon>=0.4.0,<0.5",

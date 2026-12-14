@@ -2,8 +2,8 @@ version = 1
 revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
-    "python_full_version == '3.13.*' and ((platform_machine == 'arm64' and sys_platform == 'darwin') or (platform_machine == 'x86_64' and sys_platform == 'linux') or sys_platform == 'win32')",
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
+    "python_full_version == '3.13.*' and ((platform_machine == 'arm64' and sys_platform == 'darwin') or (platform_machine == 'x86_64' and sys_platform == 'linux') or sys_platform == 'win32')",
     "python_full_version == '3.13.*' and ((platform_machine != 'arm64' and platform_python_implementation != 'PyPy' and sys_platform == 'darwin') or (platform_machine != 'x86_64' and platform_python_implementation != 'PyPy' and sys_platform == 'linux') or (platform_python_implementation != 'PyPy' and sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32')) or (python_full_version < '3.13' or python_full_version == '3.14.*') and platform_python_implementation != 'PyPy'",
     "(python_full_version != '3.13.*' and platform_python_implementation == 'PyPy') or (platform_machine != 'arm64' and platform_python_implementation == 'PyPy' and sys_platform == 'darwin') or (platform_machine != 'x86_64' and platform_python_implementation == 'PyPy' and sys_platform == 'linux') or (platform_python_implementation == 'PyPy' and sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32')",
 ]
@@ -101,8 +101,8 @@ wheels = [
 
 [[package]]
 name = "build123d"
-version = "0.14.1.dev21+gc2f98b13e"
-source = { git = "https://github.com/gumyr/build123d.git?rev=c2f98b13e8bb3f2e0ab9f49ec31a352cc4dcb2ad#c2f98b13e8bb3f2e0ab9f49ec31a352cc4dcb2ad" }
+version = "0.14.1.dev94+gfce780c8c"
+source = { git = "https://github.com/gumyr/build123d.git?rev=fce780c8c02d4a55754805d61336dc5242b8220c#fce780c8c02d4a55754805d61336dc5242b8220c" }
 dependencies = [
     { name = "anytree" },
     { name = "bd-materials" },
@@ -182,7 +182,7 @@ trimesh = [
 requires-dist = [
     { name = "bd-materials", marker = "extra == 'build123d'", specifier = ">=0.2.5,<0.3" },
     { name = "bpy", marker = "python_full_version == '3.13.*' and ((platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'blender') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'blender') or (sys_platform == 'win32' and extra == 'blender'))", specifier = "==5.2.3" },
-    { name = "build123d", marker = "extra == 'build123d'", git = "https://github.com/gumyr/build123d.git?rev=c2f98b13e8bb3f2e0ab9f49ec31a352cc4dcb2ad" },
+    { name = "build123d", marker = "extra == 'build123d'", git = "https://github.com/gumyr/build123d.git?rev=fce780c8c02d4a55754805d61336dc5242b8220c" },
     { name = "cad-ccx", marker = "extra == 'calculix'", specifier = "==2.23.0" },
     { name = "coacd", marker = "platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'coacd' or (platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra == 'coacd' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'coacd'", specifier = ">=1.0.14,<1.1" },
     { name = "ezdxf", marker = "extra == 'build123d'" },
@@ -191,7 +191,7 @@ requires-dist = [
     { name = "matplotlib", marker = "extra == 'build123d'" },
     { name = "mujoco-core", marker = "extra == 'mujoco'", specifier = ">=4.0,<5" },
     { name = "mujoco-studio", marker = "extra == 'mujoco'", specifier = ">=4.0.1,<5" },
-    { name = "nanocct", marker = "extra == 'build123d'", specifier = ">=8.0.2.1,<8.1" },
+    { name = "nanocct", marker = "extra == 'build123d'", specifier = ">=8.0.2.2,<8.1" },
     { name = "netgen-mesher", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'netgen') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'netgen') or (sys_platform == 'darwin' and extra == 'netgen')", specifier = ">=6.2.2608,<6.3" },
     { name = "networkx", marker = "extra == 'trimesh'", specifier = ">=3.6.1,<4" },
     { name = "numpy", specifier = ">=2,<3" },
@@ -1365,17 +1365,18 @@ wheels = [
 
 [[package]]
 name = "nanocct"
-version = "8.0.2.1"
+version = "8.0.2.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/54/dd/aab482cbed643a265a1f6d12417b4af0a00e2ebd63a7dd5940de6b85b971/nanocct-8.0.2.1-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:a1ed4fba0e2acd7483849d950d5e07092e02c61e3d55d2565a6c8c2c939af84f", size = 49674029, upload-time = "2026-11-30T16:32:32.728Z" },
-    { url = "https://files.pythonhosted.org/packages/4f/fd/9a4d9abb3cddd72f6f07ab3c74ff6450d0108243c52f9164c84b31325ac0/nanocct-8.0.2.1-cp312-abi3-macosx_11_0_x86_64.whl", hash = "sha256:bf6002d73c1d36c8890855f35d7699401defa4d05e0ec76d2aca58eb691ce948", size = 54236925, upload-time = "2026-11-30T16:32:50.751Z" },
-    { url = "https://files.pythonhosted.org/packages/26/72/57ee1ec44d841cc7c9d773b06656114ac8fb1928cc184bf57fed25b415ca/nanocct-8.0.2.1-cp312-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:478f2732cb750cfebee51cf7a4aca18612faed1017671dc02d9dc381027e46a9", size = 50058643, upload-time = "2026-11-30T16:33:07.44Z" },
-    { url = "https://files.pythonhosted.org/packages/98/70/064df1d1f28895b98503b0adc6c6758691412ed4659db8fd4871c6fd6ae3/nanocct-8.0.2.1-cp312-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:ebe589dd74e69d490d37149bd8f53b6b319b450402bcc53bf78f304643216d3a", size = 55287995, upload-time = "2026-11-30T16:33:25.896Z" },
-    { url = "https://files.pythonhosted.org/packages/2b/f8/2ccfc8fbc66876f885dd645abd85d19c500eb0ef0670e5f5d1a2d3af4687/nanocct-8.0.2.1-cp312-abi3-win_amd64.whl", hash = "sha256:4b713356fb45005fb65b25ee169fce6cca44b648fcbe3e546d945d1e8b302bcd", size = 54689023, upload-time = "2026-11-30T16:33:43.23Z" },
+    { url = "https://files.pythonhosted.org/packages/47/de/5e1c2e13f02cbfae587944239a44fde2457765119b1ef643981f95e5c6a9/nanocct-8.0.2.2-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:4653041c34a18733d7016d7d6daac1889605b9056a64263b9af0e4f5b1b29fac", size = 49682992, upload-time = "2026-12-14T13:11:11.199Z" },
+    { url = "https://files.pythonhosted.org/packages/49/4c/66231c0d98c35c9b000e022d22fc10aec638e9038e61737a6abd03e9f589/nanocct-8.0.2.2-cp312-abi3-macosx_11_0_x86_64.whl", hash = "sha256:696157e48109d4ca28b8d944a4d1d2ec16a76d5e6a2a4ab3bce8ea55a08fee8c", size = 54247940, upload-time = "2026-12-14T13:11:27.996Z" },
+    { url = "https://files.pythonhosted.org/packages/76/da/3e89e24d25685f909908a09eee83f2091e0f2ccea46f210e71d3df1a1431/nanocct-8.0.2.2-cp312-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:347bc6ac9ea74b4bc6cd85959027033cd3018ba5d90799abaf7bf33cd9b9c97e", size = 50067350, upload-time = "2026-12-14T13:11:44.779Z" },
+    { url = "https://files.pythonhosted.org/packages/f6/c2/2e792677dd5ba9dc26b1f25c2215f17785311e4b9c7a0fabeb29fab7f4d7/nanocct-8.0.2.2-cp312-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:05d7f2b6128a12ba73fbdabec3f190ba0d5c028b1adc9d7a2b7649962c0d7b6b", size = 55303557, upload-time = "2026-12-14T13:12:02.426Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/d3/eae71f9502fa4a1704395417c4fbd134ae5b488949d7fec32e2f6120faa8/nanocct-8.0.2.2-cp312-abi3-pyemscripten_2026_0_wasm32.whl", hash = "sha256:e95fe9e8512285a76e9c836ff4b088593a233ee903dc22c614128c6c34e16c05", size = 29767515, upload-time = "2026-12-14T13:12:13.78Z" },
+    { url = "https://files.pythonhosted.org/packages/02/f0/864e7d6dd2ae371c1c5fc6e3019caf705b9a4557f7466371e342f3bce251/nanocct-8.0.2.2-cp312-abi3-win_amd64.whl", hash = "sha256:19d3967ee25ff77529068bc7cf5c89c6d0c0c46537548a5ce7aacdc06053bbf6", size = 54699542, upload-time = "2026-12-14T13:12:31.099Z" },
 ]
 
 [[package]]
