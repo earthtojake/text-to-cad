@@ -262,40 +262,47 @@ class OnePlaceTest(MemoCase):
         return bd.Solid.extrude(face, (0, 2.032, 0))
 
     def test_a_unify_failing_on_a_shape_placed_twice_is_made_again_on_a_copy_with_its_settings(self) -> None:
-        # OCCT #1541 workaround; back to nanocct.ShapeUpgrade once OCCT is fixed
-        from nanocct.AddOns.ShapeClean import ShapeUpgrade_UnifySameDomain
+        # OCCT's, which a model's own unify may be, and the kernel's add-on, which build123d runs: the add-on
+        # takes no other shape once made, so the unify made again is another, which answers for it.
+        import nanocct.AddOns.ShapeClean as add_on
+        import nanocct.ShapeUpgrade as occt
 
-        ear = self._ear()
-        self.assertTrue(memo._placed_twice(ear.wrapped), "a prism's caps: one TShape at two places")
-        original = getattr(ShapeUpgrade_UnifySameDomain, "__kernel_memo_class__", ShapeUpgrade_UnifySameDomain).__mro__[1]
-        given = []
+        for module, setting, value in ((occt, "SetLinearTolerance", 1e-5), (add_on, "AllowInternalEdges", False)):
+            with self.subTest(module.__name__):
+                ear = self._ear()
+                self.assertTrue(memo._placed_twice(ear.wrapped), "a prism's caps: one TShape at two places")
+                made = module.ShapeUpgrade_UnifySameDomain
+                original = getattr(made, "__kernel_memo_class__", made).__mro__[1]
+                given, settings = [], []
 
-        tolerances = []
+                def init(self, shape, *args):
+                    self.__dict__["seen"] = shape
+                    original.__init__(self, shape, *args)
 
-        class Chaining(original):  # the kernel's failure on such a shape, every time it meets one
-            def Build(self, *args):  # noqa: N802
-                given.append(self.Shape())
-                if memo._placed_twice(self.Shape()):
-                    raise RuntimeError("Courbes non jointives")
-                return super().Build(*args)
+                def build(self, *args):  # the kernel's failure on such a shape, every time it meets one
+                    given.append(self.seen)
+                    if memo._placed_twice(self.seen):
+                        raise RuntimeError("Courbes non jointives")
+                    return original.Build(self, *args)
 
-            def SetLinearTolerance(self, value):  # noqa: N802
-                tolerances.append(value)
-                return super().SetLinearTolerance(value)
+                def set_(self, value):
+                    settings.append(value)
+                    return getattr(original, setting)(self, value)
 
-        unify = memo._one_place(Chaining)(ear.wrapped, True, True, True)
-        unify.SetLinearTolerance(1e-5)
-        before = memo.stats()["copied_apart"]
-        unify.Build()
-        self.assertEqual(memo.stats()["copied_apart"] - before, 1)
-        self.assertEqual(len(given), 2, "made again once")
-        self.assertFalse(memo._placed_twice(unify.Shape()))
-        self.assertEqual(tolerances, [1e-5, 1e-5], "with the settings it was given")
-        self.assertTrue(memo._placed_twice(ear.wrapped), "the shape it was given stays as it was")
-        with self.assertRaisesRegex(RuntimeError, "Courbes"):  # one whose shape is at one place: as it failed
-            failing = memo._one_place(type("Always", (original,), {"Build": lambda self: (_ for _ in ()).throw(
-                RuntimeError("Courbes non jointives"))}))(unify.Shape(), True, True, True)
-            failing.Build()
+                chaining = type("Chaining", (original,), {"__init__": init, "Build": build, setting: set_})
+                unify = memo._one_place(chaining)(ear.wrapped, True, True, True)
+                getattr(unify, setting)(value)
+                before = memo.stats()["copied_apart"]
+                unify.Build()
+                self.assertEqual(memo.stats()["copied_apart"] - before, 1)
+                self.assertEqual(len(given), 2, "made again once")
+                self.assertFalse(memo._placed_twice(unify.Shape()))
+                self.assertEqual(settings, [value, value], "with the settings it was given")
+                self.assertTrue(memo._placed_twice(ear.wrapped), "the shape it was given stays as it was")
+                with self.assertRaisesRegex(RuntimeError, "Courbes"):  # one whose shape is at one place: as it failed
+                    failing = memo._one_place(type("Always", (original,), {"Build": lambda self: (_ for _ in ()).throw(
+                        RuntimeError("Courbes non jointives"))}))(unify.Shape(), True, True, True)
+                    failing.Build()
 
     def test_build123d_s_and_a_model_s_unify_run_on_the_kernel_s_shape_where_they_succeed(self) -> None:
         import build123d as bd
