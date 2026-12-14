@@ -691,7 +691,7 @@ from `ZLIB_SRC` (`scripts/fetch.sh zlib ZLIB_SRC`, compiled in) or the system. O
 shell. Every build takes OCCT, and zlib where it compiles it in, at the commit `scripts/occt-config.sh` pins, and
 refuses another checkout in one line: a tag moved upstream builds nothing.
 
-`WHEEL_LIBS` is the folder of OCCT libraries in cad's environment (`cadquery_ocp_novtk.libs` under its
+`WHEEL_LIBS` is the folder of OCCT libraries in cad's environment (`nanocct.libs` under its
 site-packages); `tools/native.sh` compiles against the headers of OCCT's native build, the same release.
 `scripts/test/test-libcad.sh NATIVE.so [WHEEL]` builds the fixture models (`tools/fixtures/`: parameters, frames,
 painted faces and materials; a mechanism with repeated parts; a single solid; a component of the kind a board's
