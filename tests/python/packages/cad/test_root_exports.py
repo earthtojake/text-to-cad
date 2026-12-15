@@ -29,7 +29,7 @@ NAMESPACES = {
                       "posed", "animation", "memo", "paint", "GeometryError", "GeometryIssue", "ClosestPoints",
                       "MassProperties", "closest_points", "overlap_volume", "is_sound", "topology_errors",
                       "boundary_edges", "self_intersections", "mass_properties", "dfm", "cnc",
-                      "sheet_metal", "molding", "printing", "unfold", "frame", "leaves", "body", "limits", "mass",
+                      "sheet_metal", "molding", "printing", "unfold", "continuity", "frame", "leaves", "body", "limits", "mass",
                       "point_mass", "free", "link", "materials"),
 }
 # The namespaces' public submodules, offered with their names and imported on first use.
@@ -106,7 +106,7 @@ class RootExports(unittest.TestCase):
     def test_each_namespace_is_exactly_its_declared_names(self):
         import importlib
 
-        from cad.build123d import _dfm_check, _dfm_sheet, _geometry, _leaves
+        from cad.build123d import _continuity, _dfm_check, _dfm_sheet, _geometry, _leaves
         from cad.engine import declarations, mechanism, model
         from cad.engine.formats.kicad import board_index, geometry, summary
 
@@ -117,7 +117,7 @@ class RootExports(unittest.TestCase):
                    "free": declarations, "link": declarations,
                    **{name: _geometry for name in _geometry.__all__},
                    **{name: _dfm_check for name in ("dfm", "cnc", "sheet_metal", "molding", "printing")},
-                   "unfold": _dfm_sheet}
+                   "unfold": _dfm_sheet, "continuity": _continuity}
         for namespace, names in NAMESPACES.items():
             module = importlib.import_module(namespace)
             self.assertEqual(sorted(names), sorted(module.__all__))
