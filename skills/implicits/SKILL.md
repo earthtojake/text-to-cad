@@ -40,8 +40,8 @@ https://github.com/earthtojake/text-to-cad
 A project written for an earlier version may need changes; the migration guides say what:
 https://github.com/earthtojake/text-to-cad/tree/main/docs/migrations
 
-`gsl` runs as `cad run gsl ...`: cad fetches it on first use, so install nothing. It has no Windows
-build: there, tell the person an implicit model needs macOS or Linux.
+`gsl` runs as `cad run gsl ...`. It has no Windows build: there, tell the person an implicit model
+needs macOS or Linux.
 
 ## Write a model
 
@@ -59,7 +59,7 @@ knob = differenceRound(disc, notch, 1);
 return knob;
 ```
 
-- **The language and its library are the installed tool's**, and change between its releases: take
+- **The language and its library are gsl's**, and change between its releases: take
   every call from it, never from memory. `cad run gsl skill` prints the language and an index of the
   library, `cad run gsl skill NAME` a function or a package in full, and
   `cad run gsl skill --grep TEXT` every function whose name or description holds the text.
