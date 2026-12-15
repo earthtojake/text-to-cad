@@ -52,15 +52,17 @@ MCP_CONFIG = ".mcp.json"
 # Our install script, which a person runs to install the plugins. No published copy names it: every skill installs
 # cad by uv's line (tests/python/global/test_skill_requirements.py holds the block), the same in each copy.
 INSTALL_SCRIPT = "texttocad.dev/install"
-# Guidance that switches an agent app's sandbox off or widens it whole: a run outside it, an app's unsandboxed mode or
-# flag. claude.ai's directory refuses a plugin whose documentation gives it (`DP_TAG_BAN`), and OpenAI's portal flags
-# a skill that weakens permissions. A published copy names the one folder, host or socket a step needs instead.
+# Guidance that switches an agent app's sandbox off or widens it whole: a run outside it, an approval to reach a socket,
+# an app's unsandboxed mode or flag. claude.ai's directory refuses a plugin whose documentation gives it (`DP_TAG_BAN`:
+# sockets and commands run outside the sandbox are among what it does not allow), and OpenAI's portal flags a skill
+# that weakens permissions. A published copy names the one folder or host a step needs instead, or stops and says so.
 SANDBOX_OFF = re.compile(
     r"\b(?:outside|without)[ \t\n]+(?:the|a|an|its|any)[ \t\n]+(?:shell(?:'s)?[ \t\n]+)?sandbox\b"
     r"|\b(?:disabl\w*|turn\w*[ \t\n]+off|switch\w*[ \t\n]+off)[ \t\n]+(?:the[ \t\n]+|its[ \t\n]+)?sandbox"
     r"|\bsandbox(?:ing|_mode)?[ \t]*[:=][ \t]*[\"']?(?:off|false|none|disabled)\b"
     r"|\bunsandboxed\b|\bdanger-full-access\b|--dangerously-\w[\w-]*|--yolo\b|--no-sandbox\b"
-    r"|\bbypassPermissions\b|\bnetwork_access[ \t]*=[ \t]*true\b", re.I)
+    r"|\bbypassPermissions\b|\bnetwork_access[ \t]*=[ \t]*true\b"
+    r"|\bapprov\w*[^.\n]{0,120}\bsockets?\b|\bsockets?\b[^.\n]{0,120}\bapprov\w*", re.I)
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico")
 ICONS = ("logo", "logoDark", "composerIcon", "composerIconDark")
 SEMVER = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?")
@@ -193,8 +195,8 @@ def text_errors(files: dict[str, bytes]) -> list[str]:
             continue
         if INSTALL_SCRIPT in text:
             errors.append(f"{path}: names our install script ({INSTALL_SCRIPT}); a skill installs cad by uv's line")
-        errors += [f"{path}: {' '.join(match[0].split())!r} switches a sandbox off or widens it; name the folder, host "
-                   "or socket the step needs" for match in SANDBOX_OFF.finditer(text)]
+        errors += [f"{path}: {' '.join(match[0].split())!r} switches a sandbox off or widens it; name the folder or host "
+                   "the step needs, or stop and say so" for match in SANDBOX_OFF.finditer(text)]
     return errors
 
 

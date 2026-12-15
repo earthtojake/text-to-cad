@@ -4,7 +4,7 @@ export const ROBOT_TOOL = Object.freeze({ SELECT: "select", PENCIL: "pencil", SH
 
 // A robot's tools: Select picks links and drags the joints' knobs, as its filter says
 // (`RobotRenderer.jsx`); Draw (over the `pencil` and `shapes` modes); Measure (approximate, in the description's
-// metres, each mesh as its `scale` draws it); and Clip, a tool of the strip as Draw is, its row under the strip. A robot
+// metres, each mesh as its `scale` draws it); and Clip in the display column. A robot
 // is posed, never exploded. The tool in hand is never saved; joint values come back with the file.
 export const ROBOT_TOOL_MODES = createToolModes({
   defaultMode: ROBOT_TOOL.SELECT,

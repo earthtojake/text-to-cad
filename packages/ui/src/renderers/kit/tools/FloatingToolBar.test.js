@@ -33,6 +33,7 @@ test('the strip is at Figma\'s toolbar\'s proportions at a 28px tile: a 40px bar
   // At THE scale's tokens (`globals.css`): the control (28px) with its corners (4px), the bar's corners those and 6 (10px).
   assert.match(group.props.className, /rounded-\[calc\(var\(--cad-radius-control\)\+6px\)\]/);
   assert.match(group.props.className, /p-\[5px\]/);
+  assert.match(group.props.className, /flex-nowrap overflow-x-auto/);
   assert.match(buttons(view.tree)[0].props.className, /size-control rounded-control \[&>svg\]:size-glyph!/);
   view.unmount();
 });

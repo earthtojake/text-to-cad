@@ -1,4 +1,4 @@
-"""The explorer's order (``folders.py``): a reproduction of
+"""The folder reads' order (``folders.py``): a reproduction of
 
     localeCompare(a, b, undefined, {numeric: true, sensitivity: "base"})
 

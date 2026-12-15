@@ -151,8 +151,8 @@ class _Reader:
     def drain(self) -> None:
         while self.queue:
             path = self.queue.pop()
-            try:
-                source = path.read_text(encoding="utf-8")
+            try:  # as Python reads a source file: a byte order mark first (Windows' editors and shells) is none of it
+                source = path.read_text(encoding="utf-8-sig")
             except (OSError, UnicodeDecodeError):
                 continue
             self.read(source, path)

@@ -1,0 +1,500 @@
+@scene(420, 20)
+
+// Desert sandworm monolith: a desk sculpture, Z up, viewer on -Y.
+// The worm is built straight (its spine along +Z, maw at the top facing +Z)
+// and then bent forward at the neck so the maw faces the viewer.
+// All texture noise is built from cosine wavefields: the library's hashed
+// noise costs about forty times as much to mesh.
+
+@range(150, 200) height = 180;
+@range(-8.0, 8.0) lean = 5.0;           // degrees, sideways lean of the body
+@range(70.0, 100.0) headTilt = 90.0;    // degrees the neck bends toward the viewer
+@range(0.60, 0.84) mawOpen = 0.78;      // maw opening as a share of the head radius
+@range(40, 160) spineCount = 104;       // spines in the outer ring
+@range(0.0, 1.5) roughness = 1.0;       // hide relief
+@range(0.0, 6.0) build = 6.0;           // build-up stage: 0 bare plinth .. 6 finished
+
+easeBand(a, b, x) {
+  t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+// ---------------------------------------------------------------- build-up
+// `build` runs 0 -> 6 to animate the piece; each unit adds one layer of the design and
+// every in-between value is a whole, clean shape. At 6 every factor is 1.
+//   0-2.6 the base shapes pop in, each swelling from a point at its own centre and fusing:
+//       plinth, body, hoodoos one by one, the rim; then the maw opens like an iris
+//       uncovering the needles; 2.6-4.1 hide: rings, plates, cracks, grain
+//   4.1-5.6 hoodoo weathering and sand ripples; clay warms to sandstone from 2.6; 5.6-6 hold
+// A pop: 0 -> 1 with a slight overshoot, over [a, b] of build.
+popK(x, a, b) {
+  u = clamp((x - a) / (b - a), 0, 1) - 1;
+  return max(1 + 2.2 * u * u * u + 1.2 * u * u, 0.0001);
+}
+// bound for a popping part: a sphere that scales with it, pushed away before the pop starts
+popBound(c, k, r) {
+  return length(p - c) - k * r + 10 * (1 - clamp(k / 0.003, 0, 1));
+}
+kPlinth = popK(build, 0.0, 0.9);
+kBody = popK(build, 0.4, 1.7);
+kRim = popK(build, 1.1, 2.1);
+// the maw opens while the rim is still swelling: quick at first (no lingering pinhole), easing
+// out as the hide starts, so the motion never stops
+mawX = clamp((build - 1.3) / 1.2, 0, 1);
+sMaw = 1 - (1 - mawX) * (1 - mawX) * (1 - mawX);
+sRise = 1;                              // the rise and the bend are whole from the start
+sBody = 1;
+// the needles are whole inside the head before the maw opens: the hole uncovers them as it
+// widens and deepens, so they arrive with it
+sNeedle = easeBand(1.0, 1.3, build);
+// detail, from the moment the maw is open: hide rings > plates > cracks > grain,
+// then hoodoo weathering and sand ripples, the clay warming to sandstone throughout
+hRings = easeBand(2.6, 3.275, build);
+hPlate = easeBand(2.975, 3.65, build);
+hCrack = easeBand(3.275, 3.875, build);
+hGrain = easeBand(3.575, 4.1, build);
+sGround = easeBand(4.1, 5.6, build);
+sPaint = easeBand(2.6, 5.6, build);
+
+s = height / 180;                       // everything scales with height
+bodyR = 49 * s;
+headR = bodyR + (55 * s - bodyR) * sBody;   // the head swells as the neck bends
+bendR = 94 * s;
+tiltFinal = radians(headTilt);
+tiltRad = tiltFinal * sBody;            // the bend, built up from a straight column
+z0 = 33 * s;                            // where the neck starts to bend
+headLen = 14 * s;                       // straight run after the bend
+wormLen = z0 + bendR * tiltFinal + headLen;   // same length straight or bent
+wormBase = [0, 26 * s, -4 - (1 - sRise) * (wormLen + 40)];   // rises out of the sand
+mawR = headR * mawOpen;
+throatR = 6.0 * s;
+mawDepth = 64 * s;
+
+sandstone = [0.78, 0.61, 0.41];
+paleSpine = [0.92, 0.81, 0.63];
+throatDark = [0.12, 0.07, 0.04];
+duneSand = [0.85, 0.70, 0.50];
+
+
+// ---------------------------------------------------------------- noise
+// One cosine wavefield, roughly -1..1, with features `size` mm across.
+wf(q, size) {
+  k = tau / size;
+  w1 = cos(k * dot(q, [0.802, 0.267, 0.535]) + 0.3);
+  w2 = cos(k * dot(q, [-0.282, 0.845, 0.454]) + 1.9);
+  w3 = cos(k * dot(q, [0.371, -0.557, 0.743]) + 4.1);
+  w4 = cos(k * dot(q, [-0.640, -0.320, 0.698]) + 2.6);
+  w5 = cos(k * dot(q, [0.913, -0.365, -0.183]) + 5.3);
+  w6 = cos(k * dot(q, [0.124, 0.620, -0.775]) + 0.9);
+  return (w1 + w2 + w3 + w4 + w5 + w6) / 2.4;
+}
+
+// Three octaves, each turned to a new axis order so the waves never align.
+fbmW(q, size) {
+  return (wf(q, size) + 0.5 * wf([q.y, q.z, q.x] * 2.03 + [17, 3, 9], size) + 0.25 * wf([q.z, q.x, q.y] * 4.1 + [5, 11, 2], size)) / 1.75;
+}
+
+// The point moved by up to about `amount` mm of smooth noise `size` across.
+warped(q, size, amount) {
+  return q + amount * [wf(q + [31, 0, 0], size), wf(q + [0, 47, 0], size), wf(q + [0, 0, 23], size)];
+}
+
+// A cheap per-cell random number in [0, 1).
+hash1(a, b) {
+  return fract(sin(a * 12.9898 + b * 78.233) * 43758.5453);
+}
+
+// ---------------------------------------------------------------- bend
+// World point (in the worm's base frame) -> straight-worm coordinates:
+// x across, y toward the outside of the bend, z along the spine.
+unbend(q) {
+  c = [q.y + bendR, q.z - z0];
+  theta = atan(c.y, c.x);
+  tangent = [-sin(tiltRad), cos(tiltRad)];
+  normal = [cos(tiltRad), sin(tiltRad)];
+  endPt = [bendR * cos(tiltRad), bendR * sin(tiltRad)];
+  rel = c - endPt;
+  along = dot(rel, tangent);
+  arcQ = [q.x, length(c) - bendR, z0 + bendR * theta];
+  headQ = [q.x, dot(rel, normal), z0 + bendR * tiltRad + along];
+  bent = q.z < z0 ? q : (along > 0 ? headQ : arcQ);
+  // a gentle sideways S in the rising body
+  sway = 6 * s * sin(pi * clamp(bent.z / z0, 0, 1.3));
+  return [bent.x - sway, bent.y, bent.z];
+}
+
+// Radius of the straight worm along its spine, swelling to the head.
+profileR(z) {
+  t = easeBand(wormLen - 66 * s, wormLen - 12 * s, z);
+  foot = 5 * s * exp(-z / (16 * s));
+  return bodyR + (headR - bodyR) * t + foot;
+}
+
+// Radius of the maw's funnel wall at height z (straight coordinates).
+funnelR(z) {
+  t = clamp((z - (wormLen - mawDepth)) / mawDepth, 0, 1);
+  return throatR + (mawR - throatR) * pow(t, 0.62);
+}
+
+// ---------------------------------------------------------------- hide
+// Ring phase along the spine: whole numbers fall on the creases between
+// segment rings, which tilt and wander round the body.
+ringPhase(q) {
+  ang = atan(q.y, q.x);
+  // the warp's slope along z stays under 1, so the creases never close into loops
+  warpZ = q.z + 2.9 * s * wf(q, 34 * s) + 3.0 * s * sin(ang + 0.6);
+  return (wormLen - warpZ) / (11.5 * s);
+}
+
+// Shingle profile across one ring, 0..1: low where it tucks under the ring
+// above, rising to a proud lower lip, then dropping into the crease.
+shingle(f) {
+  // (1 - (1 - f)^1.6 rises like f^0.75 but keeps a finite slope at the crease,
+  // where f^0.75 left the normal undefined and drew black specks)
+  return (1 - pow(1 - f, 1.6)) * (1 - pow(f, 7));
+}
+
+// A 2D Voronoi network on a lattice that wraps every n.x cells across and n.y
+// cells down (a cylinder or a torus unrolled): the distance to the nearest cell
+// wall (cell units), that cell's wrapped id, and the point's offset from the cell's
+// seed (vectors of up to four only, so the seed is looked up again). Nine cells to find the nearest seed, nine more for the walls round it:
+// about a third of the builtin 3D scans' cost.
+cellSeed(c, n, seed) {
+  cw = c - n * floor(c / n);
+  return c + 0.5 + 0.8 * ([hash1(cw.x, cw.y + seed), hash1(cw.x + 17, cw.y + 3 * seed)] - 0.5);
+}
+
+vor2(q, n, seed) {
+  cellBase = floor(q);
+  nearest = reduce([50, 0, 0], (acc, i) {
+    vc = cellBase + [i % 3 - 1, floor(i / 3) - 1];
+    vf = cellSeed(vc, n, seed);
+    dist2 = dot(vf - q, vf - q);
+    take = dist2 < acc[0] ? 1 : 0;
+    return acc + take * ([dist2, vc.x, vc.y] - acc);
+  }, list(9));
+  c1 = [nearest[1], nearest[2]];
+  f1 = cellSeed(c1, n, seed);
+  wallDist = reduce(50, (acc, i) {
+    vg = cellSeed(c1 + [i % 3 - 1, floor(i / 3) - 1], n, seed);
+    dd = dot(vg - f1, vg - f1);
+    wd = dot(0.5 * (vg + f1) - q, (vg - f1) / sqrt(max(dd, 1e-6)));
+    return dd > 1e-4 ? min(acc, wd) : acc;
+  }, list(9));
+  return wallDist, c1 - n * floor(c1 / n), q - f1;
+}
+
+// The hide, in three orders of detail:
+//   1. segment rings, each shingled, broken round the body into flat plates;
+//   2. cracks: sharp splits between the plates, and patches of fine crazing;
+//   3. grain: wind streaks and grit, a fraction of a millimetre.
+// Returns the outward relief (mm) and a crack mask (1 in a crack) for the paint.
+hideParts(q) {
+  phase = ringPhase(q);
+  ringN = floor(phase);
+  f = fract(phase);
+  // 1. plates: each ring split at a few wandering seams, every plate a flat
+  // facet raised and tilted its own way, bevelled to its seams
+  ang = atan(q.y, q.x);
+  nAround = 13;
+  u = ang / tau * nAround + 7 * hash1(ringN, 9) + 0.22 * sin(3 * ang + 1.7 * ringN) + 0.2 * wf(q + [4, 4, 4], 20 * s);
+  plateK = floor(u);
+  kw = plateK - nAround * floor(plateK / nAround);
+  fu = fract(u);
+  plateW = tau * profileR(q.z) / nAround;
+  // ragged seam edges: the bevel wanders and bites into the plate in chips
+  seamD = max(min(fu, 1 - fu) * plateW + 0.55 * s * wf(q + [7, 1, 3], 3.2 * s), 0);
+  hp = hash1(kw + 3, ringN * 7 + 1);
+  hq = hash1(kw + 11, ringN * 5 + 2);
+  facet = (hp - 0.5) * 2.0 * s + (hq - 0.5) * 0.2 * (fu - 0.5) * plateW;
+  // each ring has its own seams, so the plates bevel to nothing at the ring creases
+  // too: otherwise the relief jumps there and the renderer steps through the rock
+  ringEdge = clamp(min(f, 1 - f) * 11.5 / 1.8, 0, 1);
+  // weathered faces: each plate eroded unevenly, not a smooth pillow
+  wear = 0.45 * s * wf(q + [1, 5, 9], 5 * s) + 0.25 * s * wf(q + [6, 2, 4], 2.2 * s);
+  plates = (facet + wear) * clamp(seamD / (1.4 * s), 0, 1) * ringEdge;
+  // 2. cracks: a crisp V at each seam, and fine crazing in patches
+  split = 1.6 * s * (1 - clamp(seamD / (0.9 * s), 0, 1)) * ringEdge;
+  fineN = round(tau * bodyR / (5.5 * s));
+  fw, fc, fo = vor2([ang / tau * fineN, q.z / (5.5 * s)], [fineN, 1000], 3);
+  crazeOn = easeBand(0.35, 0.75, wf(q + [11, 2, 7], 34 * s));
+  craze = 0.35 * s * (1 - clamp(fw * 5.5 / 0.24, 0, 1)) * crazeOn;
+  // 3. grain
+  streak = 0.42 * s * wf([q.x * 2.5, q.y * 2.5, q.z * 0.6], 9 * s);
+  grit = 0.22 * s * wf(q, 2.4 * s);
+  crackMask = max(1 - clamp(seamD / (0.8 * s), 0, 1), 0.45 * (1 - clamp(fw * 5.5 / 0.35, 0, 1)) * crazeOn, 1 - clamp(min(f, 1 - f) * 11.5 / 1.2, 0, 1));
+  return plates * hPlate - (split + craze) * hCrack + (streak + grit) * hGrain, crackMask * hCrack, f, ringN;
+}
+
+hideRelief() {
+  slump = 3.0 * s * fbmW(p, 46 * s);
+  detail, crackMask, f, ringN = hideParts(p);
+  ringAmp = 4.2 * s * (0.7 + 0.5 * hash1(ringN, 3)) * (0.75 + 0.35 * wf(p + [3, 9, 1], 30 * s));
+  // on the inside of the bend the hide is squeezed together: flatten its relief
+  // in step so the underside keeps a clean outline instead of slivers
+  bendOn = easeBand(z0 - 10 * s, z0 + 5 * s, p.z) * (1 - easeBand(z0 + bendR * tiltRad - 5 * s, z0 + bendR * tiltRad + 10 * s, p.z));
+  squeeze = clamp((bendR + p.y) / bendR, 0.3, 1);
+  squeezeK = 1 - bendOn * (1 - squeeze);
+  rings = ringAmp * shingle(f) * squeezeK;
+  return (slump + rings) * hRings + roughness * squeezeK * detail;
+}
+
+// ---------------------------------------------------------------- maw spines
+// Baleen needles in ordered layers. Each layer lies on a sheet z = g + needleDrop(r):
+// one curve slid down the funnel, so the layers stack and never cross. In a layer
+// the needles run straight in from the wall toward the throat, evenly spaced round
+// the ring and staggered from the layer above. A point finds its needle in each
+// layer from its own angle: no curve solving, no search over neighbours.
+needleDrop(r) {
+  u = (mawR - r) / mawR;                // 0 at the maw's radius, 1 on the axis
+  return -mawR * (0.12 * u + 0.30 * u * u);
+}
+
+needleSlope(r) {                        // d needleDrop / dr
+  return 0.12 + 0.60 * (mawR - r) / mawR;
+}
+
+needleLayer(i, aP, rr, sheetZ, slopeK) {
+  zr = wormLen - (0.8 * s + i * 3.7 * s);
+  rw = funnelR(zr) + 1.2 * s;
+  count = round(spineCount * (0.3 + 0.7 * funnelR(zr) / mawR));
+  step = tau / count;
+  phase = i * 0.5 * step + i * 0.37;
+  g = zr - needleDrop(rw);
+  ca = (aP - phase) / step;
+  ci = round(ca);
+  cw = ci - count * floor(ci / count);  // the same needle on both sides of the seam
+  h1 = hash1(cw, i * 13 + 5);
+  h2 = hash1(cw + 37, i * 3 + 11);
+  reach = 0.78 - i * 0.025;
+  tipFull = max(rw * (1 - reach * (0.68 + 0.42 * h1)), throatR * 0.9);
+  grow = clamp(sNeedle * 1.5 - i / 13 * 0.5, 0, 1);   // rim layers first
+  tipR = rw - (rw - tipFull) * max(grow, 0.001);
+  tc = clamp((rw - rr) / (rw - tipR), 0, 1);
+  // tips sweep a little round the ring and hook down toward the throat
+  lat = rr * (ca - ci - 0.10 * tc * tc) * step;
+  hook = (1.2 + 1.4 * h2) * s * tc * tc * tc;
+  perp = (sheetZ - g + hook) * slopeK;
+  baseR = 0.3 * step * rw * (0.7 + 0.55 * h2);
+  taper = pow(1 - tc, 1.35) * (1 + 0.3 * easeBand(0.2, 0, tc));
+  ends = max(tipR - rr, 0) + max(rr - rw - 2 * s, 0);
+  return (length([perp, lat, ends]) - (0.03 * s + baseR * taper) * grow + (1 - grow) * s) * 0.8;
+}
+
+spines() {
+  rr = length(p.xy);
+  aP = atan(p.y, p.x);
+  sheetZ = p.z - needleDrop(rr);
+  slopeK = 1 / sqrt(1 + square(needleSlope(rr)));
+  layers = map((i) { return needleLayer(i, aP, rr, sheetZ, slopeK); }, list(14));
+  zone = max(rr - mawR - 3 * s, p.z - wormLen - 2 * s, wormLen - mawDepth - 10 * s - p.z);
+  return max(zone, unionSharp(layers));
+}
+
+// ---------------------------------------------------------------- worm
+// The hide and its maw cavity, straight.
+wormBody() {
+  rr = length(p.xy);
+  rad = profileR(p.z);
+  skin = (rr - rad - hideRelief()) * 0.25;
+  // the rim: a thick torus of fractured stone. Its own Voronoi network, wrapped
+  // round the maw and round the torus's tube, splits it into blocks; each block
+  // is a flat facet raised and tilted its own way, bevelled hard to its cracks.
+  lipT = (headR - mawR) * 0.5 + 4.4 * s;
+  lipR = mawR + lipT - 0.5 * s;
+  lipZ = wormLen - 6 * s;
+  dr = rr - lipR;
+  dz = (p.z - lipZ) * 1.05;
+  angM = atan(p.y, p.x);
+  angT = atan(dz, dr);
+  nU = 15;
+  nV = 6;
+  cellU = tau * lipR / nU;
+  cellV = tau * lipT / nV;
+  bw, bc, bo = vor2([angM / tau * nU, angT / tau * nV], [nU, nV], 7);
+  bv = [hash1(bc.x + 5, bc.y + 13), hash1(bc.x + 41, bc.y + 2), hash1(bc.x + 23, bc.y + 31)];
+  wallD = bw * min(cellU, cellV);
+  facet = 3.5 * s * bv.x + 0.22 * ((bv.y - 0.5) * bo.x * cellU + (bv.z - 0.5) * bo.y * cellV);
+  blocks = facet * clamp((wallD - 0.3 * s) / (1.8 * s), 0, 1);
+  crack = 2.0 * s * (1 - clamp(wallD / (1.0 * s), 0, 1));
+  detail, crackMask, f, ringN = hideParts(p);
+  chunks = blocks * hPlate - crack * hCrack + 0.35 * detail + 0.3 * s * hGrain * wf(p + [2, 8, 5], 6 * s);
+  // before the maw stage the rim sits far outside its blend with the hide, so it adds nothing
+  lip = (length([dr, dz]) - lipT * kRim + (1 - kRim) * 6 * s - roughness * chunks) * 0.2;
+  cap = p.z - wormLen + 3 * s;
+  body = unionRound(intersectRound(skin, cap, 6 * s), lip, 5 * s);
+  fr = funnelR(p.z);
+  // the rim's blocks jut into the opening, so the stone runs into the needle roots
+  jut = roughness * chunks * easeBand(wormLen - 24 * s, wormLen - 10 * s, p.z);
+  // carved as a dimple that widens and deepens as the maw opens
+  mouth = max((rr - fr * sMaw + jut) * 0.5, wormLen - (mawDepth + 34 * s) * sMaw - p.z);
+  carved = differenceRound(body, mouth, 0.8 * s);
+  return carved;
+}
+
+// ---------------------------------------------------------------- base
+groundZ = 6;                            // the flat sand top of the plinth
+
+// Hoodoos round the worm's foot: each a tapering column with a flared foot, a
+// waist under a wider, harder cap rock, and shallow wind flutes down its sides.
+outcropShapes() {
+  spire = (xy, r, h, lean2, seed, i) {
+    // each pops from a point at its own centre, one after another
+    k = popK(build, 0.8 + 0.12 * i, 1.6 + 0.12 * i);
+    c = [xy.x, xy.y, groundZ + 0.5 * h];
+    P = c + (p - c) / k;
+    q = P - [xy.x + lean2.x * (P.z - groundZ), xy.y + lean2.y * (P.z - groundZ), 0];
+    hh = h;
+    t = clamp((P.z - groundZ) / hh, 0, 1);
+    ang = atan(q.y, q.x);
+    capOn = easeBand(0.80, 0.86, t);
+    waist = 0.24 * exp(-square((t - 0.72) / 0.09));
+    rz = r * (1 - 0.30 * t) * (1 - waist) + 0.38 * r * exp(-square(t / 0.13)) + 0.22 * r * capOn;
+    flutes = 0.10 * r * cos(5 * ang + seed + 1.2 * wf(q + [seed, 0, 0], 9)) * (1 - capOn);
+    side = (length(q.xy) - rz - flutes) * 0.8;
+    top = P.z - groundZ - hh;
+    // a part read far outside its own size is garbage near zero: bound it by a sphere that scales with it
+    return max(intersectRound(side, top, 0.18 * r) * k, popBound(c, k, 0.6 * h + 2 * r));
+  };
+  return unionRound([
+    spire([-86, 2], 8, 34, [0.02, -0.02], 0.3, 0),
+    spire([-70, 44], 6, 22, [0.05, 0.02], 1.9, 1),
+    spire([-44, 72], 7, 27, [-0.02, 0.04], 4.1, 2),
+    spire([52, 70], 7.5, 25, [0.02, 0.03], 2.6, 3),
+    spire([76, 30], 7.5, 38, [-0.04, 0.01], 5.3, 4),
+    spire([72, -12], 5, 18, [0.03, -0.03], 0.9, 5),
+    spire([-66, -42], 9, 15, [0.02, -0.02], 3.3, 6),
+    spire([-52, -60], 5, 9, [0.0, 0.0], 1.1, 7),
+    spire([68, -38], 8, 14, [-0.03, -0.02], 2.2, 8),
+    spire([32, -78], 4.5, 7, [0.0, 0.0], 4.7, 9)
+  ], 3);
+}
+
+outcrops() {
+  e = outcropShapes();
+  // bedding at two uneven spacings, recessed only where a softer bed comes
+  // through, so the ledges come and go instead of stacking evenly
+  bedA = fract((p.z + 1.4 * wf(p, 14)) / 5.3);
+  bedB = fract((p.z + 0.9 * wf(p + [3, 1, 2], 11)) / 2.7 + 0.3);
+  softA = easeBand(-0.2, 0.5, wf(p + [8, 3, 1], 18));
+  undercut = 0.9 * softA * (1 - easeBand(0.0, 0.25, bedA) * (1 - easeBand(0.85, 1.0, bedA))) + 0.25 * (1 - easeBand(0.0, 0.3, bedB) * (1 - easeBand(0.8, 1.0, bedB)));
+  // broad wind scour and a few vertical joints
+  scour = 1.4 * (0.5 + 0.5 * fbmW([p.x, p.y, p.z * 0.4], 12));
+  joint = 0.9 * (1 - easeBand(0.0, 0.14, abs(wf([p.x, p.y, p.z * 0.15], 16))));
+  return (e + sGround * (undercut + scour + joint - 1.6 + 0.2 * wf(p, 3.5))) * 0.42;
+}
+
+// Wind ripples: a long gentle windward face and a short steep lee, their
+// crests wandering, dying out where the sand piles against the worm.
+ripples() {
+  warp = 2.6 * wf(p, 24) + 1.2 * wf(p + [5, 2, 8], 9);
+  u = (p.x * 0.42 + p.y * 0.91 + warp) / 5.2;
+  f = fract(u);
+  tri = f < 0.72 ? f / 0.72 : (1 - f) / 0.28;
+  ripOn = (0.55 + 0.45 * easeBand(-0.4, 0.4, wf(p + [9, 1, 4], 40))) * easeBand(44, 58, length(p.xy - wormBase.xy));
+  return 0.85 * ripOn * easeBand(0, 1, tri);
+}
+
+// ---------------------------------------------------------------- colour
+// Shade of the needle a point sits on: deeper layers darker, each needle darker
+// toward its flanks so the gaps between needles read dark, a little variation needle
+// to needle. Finds the nearest layer's sheet, then the needle in it, as spines() does.
+needleShade(q) {
+  rr = length(q.xy);
+  aP = atan(q.y, q.x);
+  sheetZ = q.z - needleDrop(rr);
+  best = reduce([50, 0, 0], (acc, i) {
+    zr = wormLen - (0.8 * s + i * 3.7 * s);
+    dd = abs(sheetZ - (zr - needleDrop(funnelR(zr) + 1.2 * s)));
+    take = dd < acc[0] ? 1 : 0;
+    return acc + take * ([dd, i, 0] - acc);
+  }, list(14));
+  i = best[1];
+  zr = wormLen - (0.8 * s + i * 3.7 * s);
+  count = round(spineCount * (0.3 + 0.7 * funnelR(zr) / mawR));
+  step = tau / count;
+  ca = (aP - (i * 0.5 * step + i * 0.37)) / step;
+  ci = round(ca);
+  h1 = hash1(ci - count * floor(ci / count), i * 13 + 5);
+  flank = square(2 * abs(ca - ci));
+  return (1 - 0.05 * i) * (0.8 + 0.3 * h1) * (1 - 0.6 * flank);
+}
+
+
+// One colour field for the whole piece, from cheap stand-ins for each part:
+// blending colours through the unions makes the compiler copy the fields.
+paint(q) {
+  rot = domain.rotateAxis(q - wormBase, vector.zero, vector.dirY, -radians(lean));
+  w = unbend(rot);
+  rr = length(w.xy);
+  fr = funnelR(w.z);
+  depthIn = wormLen - w.z;
+  // the hide: lighter on the plates, dark in the creases between rings
+  ang = atan(w.y, w.x);
+  detail, crackMask, f, ringN = hideParts(w);
+  plate = shingle(f);
+  blotch = 0.5 + 0.5 * wf(w, 9 * s);
+  hideCol = sandstone * (0.6 + 0.3 * plate + 0.1 * blotch) * (1 - 0.4 * crackMask);
+  // the maw: walls darken quickly with depth; spines stay pale near the rim
+  inMaw = easeBand(wormLen - mawDepth - 30 * s, wormLen - mawDepth - 22 * s, w.z) * (1 - easeBand(fr + 1.5 * s, fr + 4.5 * s, rr));
+  wall = mix(mix(hideCol * 0.8, throatDark, easeBand(3 * s, 12 * s, depthIn)), [0.01, 0.006, 0.004], easeBand(mawDepth * 0.6, mawDepth + 8 * s, depthIn));
+  spineT = clamp(0.25 * easeBand(0.5 * mawR, 0.05 * mawR, rr) + 0.9 * easeBand(8 * s, 58 * s, depthIn), 0, 1);
+    fib = 0.82 + 0.18 * wf([ang * 40, depthIn * 0.3, 0], 3);
+  // roots sit in the rim's shadow: darker where the needles leave the wall
+  rootShade = 0.45 + 0.55 * easeBand(fr - 0.5 * s, fr - 9 * s, rr);
+  spineCol = mix(paleSpine * fib * needleShade(w) * rootShade * (0.88 + 0.14 * easeBand(fr, 0.3 * fr, rr)), throatDark * 1.3, spineT);
+  isSpine = (1 - easeBand(fr - 0.6 * s, fr + 0.4 * s, rr)) * easeBand(-1 * s, 1 * s, depthIn);
+  mawCol = mix(mix(wall, spineCol, isSpine), [0.008, 0.005, 0.003], easeBand(mawDepth * 0.75, mawDepth + 4 * s, depthIn));
+  wormCol = mix(hideCol, mawCol, inMaw);
+  // the base: dune sand, rocks a little darker
+  onWorm = 1 - easeBand(4 * s, 9 * s, rr - profileR(w.z));
+  ground = duneSand * (0.92 + 0.05 * wf(q, 40) + 0.03 * sGround * easeBand(0.2, 0.6, ripples()));
+  rockCol = [0.70, 0.52, 0.34] * (0.82 + 0.18 * (0.5 + 0.5 * wf([q.x, q.y, q.z * 3], 5)));
+  rim = easeBand(-0.6, 0.6, length([q.x / 98, (q.y + 4) / 90]) * 90 - 87);
+  strata = [0.80, 0.64, 0.45] * (0.85 + 0.15 * sin(q.z * 2.4 + 1.5 * wf(q, 30)));
+  groundCol = mix(mix(ground, rockCol, easeBand(2, -1, outcropShapes())), strata, rim * easeBand(groundZ - 1, groundZ - 3, q.z));
+  return mix(groundCol, wormCol, onWorm * easeBand(0, 3, q.z - groundZ + 6));
+}
+
+// 1 on the maw's teeth, 0 elsewhere: their finish is smoother than the hide's.
+isTooth(q) {
+  rot = domain.rotateAxis(q - wormBase, vector.zero, vector.dirY, -radians(lean));
+  w = unbend(rot);
+  rr = length(w.xy);
+  fr = funnelR(w.z);
+  return (1 - easeBand(fr - 0.6 * s, fr + 0.4 * s, rr)) * easeBand(-1 * s, 1 * s, wormLen - w.z) * easeBand(wormLen - mawDepth + 4 * s, wormLen - mawDepth + 14 * s, w.z);
+}
+
+// ---------------------------------------------------------------- assembly
+// while the maw opens the needles exist only just inside the hole, so none poke through the
+// closed face; once it is fully open the clip falls far outside them
+mawClip() {
+  rr = length(p.xy);
+  return max((rr - funnelR(p.z) * sMaw) * 0.5, wormLen - (mawDepth + 34 * s) * sMaw - p.z) - 0.6 * s - 30 * s * easeBand(0.9, 1, sMaw);
+}
+wormStraight = unionRound(wormBody(), max(spines(), mawClip()), 0.5 * s);
+straightQ = unbend(p);
+inBend = straightQ.z > z0 && straightQ.z < z0 + bendR * tiltRad ? 1 : 0;
+foldScale = inBend > 0 ? clamp((bendR + straightQ.y) / bendR, 0.3, 1) : 1;
+wormBent = remap(wormStraight, straightQ) * foldScale;
+wormWhole = transform.translate(transform.rotateY(wormBent, radians(lean)), wormBase);
+bodyC = [0, -25, 100];                  // the body swells from here and fuses down onto the plinth
+wormAbove = max(wormWhole, -p.z);       // only the part above the plinth's underside swells in
+wormSolid = max(remap(wormAbove, bodyC + (p - bodyC) / kBody) * kBody, popBound(bodyC, kBody, 185));
+
+slabWhole = intersectRound(p.z - groundZ, (length([p.x / 98, (p.y + 4) / 90]) - 1) * 90, -p.z, 2.0);
+slabC = [0, -4, 3];
+slab = max(remap(slabWhole, slabC + (p - slabC) / kPlinth) * kPlinth, popBound(slabC, kPlinth, 105));
+rocks = outcrops();
+baseAll = unionRound(slab, rocks, 2.5);
+
+sculpture = intersectSharp(unionRound(baseAll, wormSolid, 8), -p.z);
+sculpture.box = [[-112, -112, 0], [112, 112, 222]];
+painted = paint(p);
+// before the paint stage the piece is plain clay; from the needles on it takes the
+// paint's light and dark (the throat, the creases), then the paint itself
+clayLum = clamp(dot(painted, [0.3, 0.59, 0.11]) / 0.5, 0.15, 1.15);
+clay = [0.64, 0.62, 0.58] * (1 + (clayLum - 1) * easeBand(1.85, 3.35, build));
+sculpture.color = mix(clay, painted, sPaint);
+sculpture.material = material.blend(material.make(0.92, 0, 1.5), material.make(0.38, 0, 1.5), isTooth(p));
+return sculpture;

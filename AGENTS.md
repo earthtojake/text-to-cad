@@ -10,13 +10,13 @@ before a change. Keep it that short. Detail belongs in the document a row below 
 
 | Path | What it is |
 |---|---|
-| `skills/` | The product: eight agent skills, each a `SKILL.md` and its references. They ship in the plugin as they are |
+| `skills/` | The agent skills that ship in the plugin, each with a `SKILL.md` and any references |
 | `packages/cad/` | The one Python distribution, `cad`: the library (`src/cad`), the server and the `cad` command (`src/cad_server`, with the plugin's install in the agent apps in `plugin/`), and the stdio transport agent apps start (`src/cad_mcp`) |
 | `packages/aliases/` | The distribution's earlier names (`cad-server`, `cad-mcp`, `cadgen`): wheels of metadata that require `cad` |
 | `packages/core/`, `packages/ui/` | Shared JavaScript: `@cad/core` (no React) and `@cad/ui` (the viewer's components) |
 | `apps/web/` | The viewer's React client, which the server serves |
 | `apps/mcp/` | The CAD app the Codex app shows as tabs |
-| `apps/docs/`, `apps/api/` | The site, texttocad.dev (the homepage, and the documentation under `/docs`: a page per skill, the references generated from the code, and `docs/`'s install and migration guides shown as they are), and `api.texttocad.dev` (the version feed, analytics and a failed install's one report) |
+| `apps/docs/`, `apps/api/` | The site, texttocad.dev (the homepage, and the documentation under `/docs`: a page per skill, the references generated from the code, and `docs/`'s install and migration guides shown as they are), and `api.texttocad.dev` (the version feed, analytics, a failed install's one report and the feedback people send from the viewer and the CAD app) |
 | `models/` | Sample models, built by hand; no test reads them |
 | `scripts/` | Durable repo commands, by purpose: `test/`, `bundle/`, `release/`, `install/`, `bench/` |
 | `tests/` | Every test suite, grouped by what it tests; `tests/python/global/` holds the policy tests |
@@ -49,7 +49,7 @@ Read the one document for what you are changing, then the link it gives you. Not
 **Branches and releases**
 
 - Branch from `main` and open pull requests against it; never push `main`. Never commit to `latest`,
-  `claude-plugin` or `codex-plugin`: a release writes them.
+  `claude-plugin`, `codex-plugin` or `release` (the docs site's source): a release writes them.
 - A pull request that changes `VERSION` is a release, and merging it ships it to every computer. Never
   bump it during other work, never pick the bump yourself (ask: patch, minor or major), and merge a
   release only on the user's explicit word. Never hand-edit a stamped version.
@@ -130,7 +130,7 @@ Run the smallest check that covers the change, then the broader one before hand-
 | Python | `scripts/test/test-python.sh <test files>`; `--select cadgen\|viewer\|skills\|all` for a suite |
 | Shared JS or the viewer | `npm run build:packages`, then `scripts/test/test-js.sh --select core\|ui\|web\|mcp\|all` |
 | What the bundlers consume | `scripts/bundle/bundle.sh --check` |
-| The docs site, the API | `npm --prefix apps/docs run check`, `npm --prefix apps/api test` |
+| The docs site, the API | `npm --prefix apps/docs run check`, `npm --prefix apps/api test` and `run test:worker` |
 | A skill's behaviour | `scripts/bench/skill_ab.py` ([Writing a skill](docs/contributing/writing-a-skill.md#test-a-large-change-ab)) |
 | The JS, API, Python and policy suites in one run | `scripts/test/test.sh` (CI runs more: [Testing](docs/contributing/testing.md#ci)) |
 

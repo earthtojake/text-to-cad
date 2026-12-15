@@ -15,7 +15,6 @@ const SKIPPED_DIRS = new Set([
   "dist",
   "dist-verify",
   ".vite",
-  ".vercel",
   "coverage",
   "tmp",
   "__pycache__",

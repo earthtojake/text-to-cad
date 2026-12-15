@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   changedParameters, formatParameterValue, parameterIsRanged, parameterStep, parameterValue, savedParametersNote, settledDrafts, unsavedParametersNote, xbfParameters
 } from "./xbfParameters.js";
+import { draftedParametersNote } from "../viewer/parameters.js";
 
 // A structure's `parameters` as the engine serves them: two of the model's own, one of another module.
 const structure = { parameters: [
@@ -81,4 +82,14 @@ test("values on screen and not saved are one line for the agent, the script's va
   assert.equal(unsavedParametersNote(parameters, {}), "");
   assert.equal(unsavedParametersNote(parameters, { wall: 3.5, holes: 8 }),
     "Shown in the viewer, not saved: wall 2 -> 3.5 (bracket.py), holes 6 -> 8 (spec.py); the script still holds the first values; write the new ones only if asked");
+});
+
+test("a model file's values drawn and never saved (a GSL model's sliders) are named for the agent, each with the file's", () => {
+  const parameters = [
+    { name: "r", value: 8, kind: "float", min: 2, max: 15, step: null, unit: null, writable: true, reason: null, source: null },
+    { name: "teeth", value: 20, kind: "int", min: 6, max: 40, step: null, unit: null, writable: true, reason: null, source: null }];
+  assert.equal(draftedParametersNote(parameters, {}, "/models/gear.gsl"), "");
+  assert.equal(draftedParametersNote(parameters, { r: 10.5, teeth: 21 }, "/models/gear.gsl"),
+    "Set in the viewer's Params tab, not in gear.gsl: r = 10.5 (was 8.0), teeth = 21 (was 20); write them into the file if the message asks for them");
+  assert.match(draftedParametersNote(parameters, { teeth: 7 }), /^Set in the viewer's Params tab, not in the file: teeth = 7 \(was 20\);/);
 });

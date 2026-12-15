@@ -1,0 +1,3 @@
+// A ball about the origin whose radius swells and shrinks with the model's clock: 6 at time 0, 10 at a quarter turn.
+@scene(40)
+return length(p) - (6.0 + 4.0 * sin(time));

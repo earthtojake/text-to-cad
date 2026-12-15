@@ -32,7 +32,7 @@ async function menu(name: string) {
 }
 const items = (open: HTMLElement) => within(open).getAllByRole('menuitem').map(item => item.textContent);
 
-it('starts with its control row: Recent at the left, the search and the grid/list switch at the right, and no wordmark or links (the app menu\'s)', async () => {
+it('starts with its control row: Recent at the left, the search and the grid/list switch at the right, and no wordmark or links (Settings\')', async () => {
   render(<ModelLibrary library={library([])} onLayoutChange={() => {}} />);
   await screen.findByText('Nothing opened yet');
   const main = screen.getByRole('main', { name: 'CAD models' });

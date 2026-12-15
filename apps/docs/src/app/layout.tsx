@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Script from "next/script";
-import { Analytics } from "@vercel/analytics/next";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { absoluteUrl, siteConfig } from "@/lib/site";
 import "./globals.css";
@@ -120,7 +119,6 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: themeScript }}
         />
         <TooltipProvider>{children}</TooltipProvider>
-        <Analytics />
       </body>
     </html>
   );

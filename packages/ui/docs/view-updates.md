@@ -30,8 +30,8 @@ Both paths yield until the controls have painted, then apply the latest recipe.
 Only the preparation path loads resources and compiles shader variants. Live
 updates coalesce to the next frame and do not wait for an artificial debounce.
 
-Explode and Clip are popovers from their strip tiles: the slider, the amount and Reset, and
-Clip's axis dropdown with Part colours and Reverse. Editing the slider enables the effect;
+Clip and Explode each open a row to the left of their display-column button. The row holds the slider,
+amount and Reset. Clip's axis menu also offers Part colours and Reverse. Editing the slider enables the effect.
 Reset puts it back to neutral. Clip uses original model bounds for its slider and the rendered
 plane, independent of pose and Explode. Its neutral endpoint is the maximum coordinate
 (minimum when flipped). It has one active axis and plane. The slider starts neutral on the left and

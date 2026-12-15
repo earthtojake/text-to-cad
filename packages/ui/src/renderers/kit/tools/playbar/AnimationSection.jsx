@@ -46,7 +46,8 @@ export const routineAway = runtime => runtime?.enabled === true && (runtime.play
  *
  * @param {{ runtime: object | null, kind?: "animation" | "motion", disabled?: boolean }} props
  *   `runtime`: the routine runtime (`AnimationTimeControl.js`), its presses counted by its owner (`RendererShell.jsx`).
- *   `kind`: "motion" for a mechanism's motions, else "animation".
+ *   `kind`: "motion" for a mechanism's motions, else "animation". The tab is named by the runtime's `tabTitle` where it
+ *   has one, else by its kind.
  */
 export default function AnimationSection(props) {
   return animationControlsHaveContent(props.runtime) ? <AnimationTab {...props} /> : null;
@@ -56,7 +57,9 @@ function AnimationTab({ runtime, kind = "animation", disabled = false }) {
   const { t } = useI18n();
   const words = playbarWords(runtime, t);
   const changed = !disabled && routineAway(runtime);
-  return <ToolPanel id="animation" title={t(kind === "motion" ? "animation.motionTab" : "animation.tab")} label={words.playback} fit="details">
+  // A runtime may name its tab itself (`tabTitle`: a GSL model's clock is its Motion).
+  const title = typeof runtime?.tabTitle === "string" && runtime.tabTitle ? runtime.tabTitle : t(kind === "motion" ? "animation.motionTab" : "animation.tab");
+  return <ToolPanel id="animation" title={title} label={words.playback} fit="details">
     <div className="flex flex-col gap-1" data-animation-section="">
       <AnimationControls runtime={runtime} kind={kind} disabled={disabled} />
     </div>

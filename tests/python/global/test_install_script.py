@@ -676,13 +676,6 @@ class InstallScriptTests(AgentApps):
                          {"schema": "text-to-cad install report/1", "release": "0.11.13", "setup": 0,
                           "apps": {"codex": "updated"}})
         self.assertEqual(self.installs(), [])
-        # Before the docs site serves this script, its deploy asks PyPI's newest cad for this command's help
-        # (scripts/release/newest_cad.py, held by test_newest_cad.py): the words uv was given here, and no others.
-        spec = importlib.util.spec_from_file_location("newest_cad", REPO_ROOT / "scripts/release/newest_cad.py")
-        asked = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(asked)
-        self.assertEqual(self.newest(), [list(asked.HAND_OVER)])
-        self.assertEqual(asked.ASKED, (*asked.HAND_OVER, "--help"))
         # A cad that says it has the command, or gives any answer but argparse's usage error, has its command run for
         # real; where that ends 2 having written no report, it had none either: the newest cad's runs, once.
         for help_code in ("0", "1"):

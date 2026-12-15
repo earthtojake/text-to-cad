@@ -1,6 +1,7 @@
 import { clamp, finiteOr } from "./numbers.js";
 
-function resolveColorGrading(materialSettings = {}) {
+/** The grading a look's material settings ask for (saturation, contrast, brightness), each clamped to its range. */
+export function resolveColorGrading(materialSettings = {}) {
   return {
     saturation: clamp(finiteOr(materialSettings.saturation, 1), 0, 2.5),
     contrast: clamp(finiteOr(materialSettings.contrast, 1), 0, 2.5),

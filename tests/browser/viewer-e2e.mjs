@@ -34,19 +34,17 @@ const root = path.resolve(args.dir || ".");
 // documents the cadgen engine serves -- a STEP and an engine document (.xbf) -- read through
 // the viewer and drawn by one renderer.
 const fixtures = [
-  // `tools` is the file's own tool strip; unavailable tools are hidden. A `threeD` view has Preview beside the
-  // navbar's Display button, and Projection in Display's card; `sections` are the view's panel's tabs it must
-  // have (what there is to read of the file, whatever the tool: a mesh's bodies, a drawing's layers).
-  { format: "stl", file: "smoke.stl", parts: false, tools: ["Select", "Draw", "Clip"], sections: ["Model"], threeD: true },
+  // The strip holds interaction tools. A 3D file also offers a projection toggle and Clip in the display column.
+  { format: "stl", file: "smoke.stl", parts: false, tools: ["Select", "Draw"], sections: ["Model"], threeD: true },
   // A STEP: read by the engine, drawn as an engine document is.
-  { format: "step", file: "assembly.step", parts: true, tools: ["Select", "Draw", "Measure", "Clip"], sections: ["Model"], threeD: true },
+  { format: "step", file: "assembly.step", parts: true, tools: ["Select", "Draw", "Measure"], sections: ["Model"], threeD: true },
   // A drawing is line work, not shaded surfaces: its outline covers a fraction of what a solid does.
   { format: "dxf", file: "smoke.dxf", parts: false, tools: ["Select", "Draw", "Measure"], sections: ["Layers"], threeD: false, minCoverage: 0.003 },
-  { format: "urdf", file: "smoke.urdf", parts: false, tools: ["Select", "Draw", "Measure", "Clip"], sections: ["Links"], threeD: true },
+  { format: "urdf", file: "smoke.urdf", parts: false, tools: ["Select", "Draw", "Measure"], sections: ["Links"], threeD: true },
   // A cadgen engine document: served by the engine, read by the page from it, and picked,
   // measured and laid out as a STEP's is, with a STEP's pick menus on Select's and Measure's chevrons.
   { format: "xbf", file: "smoke.xbf", parts: true,
-    tools: ["Select", "Filter: everything", "Draw", "Measure", "Measure filter: everything", "Clip"], sections: ["Model"], threeD: true },
+    tools: ["Select", "Filter: everything", "Draw", "Measure", "Measure filter: everything"], sections: ["Model"], threeD: true },
 ];
 // Small enough that software WebGL and the PNG encode stay cheap on CI, large enough for the
 // layout to be the desktop one.
@@ -328,18 +326,17 @@ async function formatGate() {
         sections.map((section) => section.getAttribute("aria-label")));
       for (const label of fixture.sections) if (!tabs.includes(label)) failures.push(`${fixture.format}: missing the ${label} tab (panel: ${tabs.join(", ")})`);
       if (!fixture.sections.length && tabs.length) failures.push(`${fixture.format}: a panel on a file with nothing to read (${tabs.join(", ")})`);
-      // How the view is drawn is the navbar's, never the tool strip's: every file's Display button (its card holds
-      // Projection on a 3D view), and Preview beside it on a 3D view alone.
-      if (await page.locator("[data-cad-toolbar] :is([data-display-settings], [data-view-preview])").count()) failures.push(`${fixture.format}: view controls on the tool strip`);
-      const display = page.locator("[data-viewer-navbar] button[data-display-settings]");
-      if (await display.count() !== 1) failures.push(`${fixture.format}: ${await display.count()} Display buttons in the navbar (one on every file)`);
-      else if ((await display.getAttribute("data-view-projection") !== null) !== fixture.threeD) {
-        failures.push(`${fixture.format}: Display's card ${fixture.threeD ? "has no" : "has a"} Projection`);
+      const column = page.locator("[data-view-column]");
+      const items = await column.locator("[data-view-column-item]").evaluateAll(buttons => buttons.map(button => button.dataset.viewColumnItem));
+      if (fixture.threeD ? items.slice(0, 3).join() !== "display,projection,clip" : items.length !== 0) {
+        failures.push(`${fixture.format}: unexpected display column (${items.join(", ")})`);
       }
+      if (strip.includes("Clip") || strip.includes("Explode")) failures.push(`${fixture.format}: display effects on the tool strip`);
       const preview = await page.locator("[data-viewer-navbar] button[data-view-preview]").count();
       if (preview !== (fixture.threeD ? 1 : 0)) failures.push(`${fixture.format}: ${preview} Preview buttons in the navbar`);
-      const menus = await page.getByRole("button", { name: "Menu", exact: true }).count();
-      if (menus !== 1) failures.push(`${fixture.format}: ${menus} app menus (one on every file)`);
+      // The navbar leads with the logo, Home: a link to the home's address, on every file.
+      const logos = await page.locator('[data-viewer-navbar] a[data-navbar-logo="home"]').count();
+      if (logos !== 1) failures.push(`${fixture.format}: ${logos} Home logos in the navbar (one on every file)`);
       const menu = await canvasMenuItems(page, canvas);
       // Every view has the menu, its framing always (`kit/shell/viewMenu.js`); a file of parts, its tree's entries too.
       for (const item of framing) if (!menu.includes(item)) failures.push(`${fixture.format}: menu missing ${item}`);
@@ -680,7 +677,7 @@ async function modeCameraGate() {
 
 // --- navigation: the axis balls, and the person's choice of the view cube ------
 // A new person's 3D view has the axis balls in its top-right corner. A ball looks down its axis, the same ball again
-// from the other side, and the yellow centre ball, Home, brings back the opening view; Display's
+// from the other side, and the yellow centre ball, Home, brings back the opening view; Settings'
 // Navigation puts the view cube there instead, kept in the person's settings for every view after it.
 async function navigationGate() {
   const base = args.url.replace(/\/$/, "");
@@ -731,16 +728,13 @@ async function navigationGate() {
     await page.locator("[data-gizmo-home-hit]").click();
     await lookingFrom(opening, "Home");
 
-    // Display's Navigation and Show grid, the person's (below the card's hairline): the view cube and the grid, for this
-    // view and the next.
-    const display = page.locator("[data-viewer-navbar] button[data-display-settings]");
-    if (await display.getAttribute("data-view-grid") !== "true") failures.push("navigation: a new person's view does not show the grid");
-    await display.click();
-    const lower = await page.locator("[data-display-settings-card] [data-settings-row]").evaluateAll(rows => rows.map(row => row.getAttribute("data-settings-row")));
-    if (lower.join() !== "projection,display,background,navigation,grid") failures.push(`navigation: Display's rows are ${lower.join(", ")}`);
-    await page.getByRole("switch", { name: "Show grid", exact: true }).click();
-    await page.locator('[data-settings-select="navigation"]').click();
-    await page.locator('[role="menu"]').getByText("View cube", { exact: true }).click();
+    if (!await page.evaluate(() => window.__cadStage()?.gridVisible)) failures.push("navigation: the grid is missing on a new view");
+    await page.locator("[data-viewer-navbar] [data-navbar-settings]").click();
+    const dialog = page.locator("[data-settings-dialog]");
+    await dialog.locator('[data-setting="grid"]').getByRole("switch", { name: "Show grid", exact: true }).click();
+    await dialog.locator('[data-setting="navigation"]').getByRole("button", { name: "View cube", exact: true }).click();
+    await dialog.getByRole("button", { name: "Close settings", exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
     await page.locator("[data-view-cube]").waitFor({ timeout: 10_000 }).catch(() => failures.push("navigation: choosing the view cube drew none"));
     if (await page.locator("[data-nav-gizmo]").count()) failures.push("navigation: the axis balls stayed beside the cube");
     const chosen = await page.waitForFunction(async (url) => { const kept = await (await fetch(url)).json(); return kept.navigation?.gizmo === "cube" && kept.grid?.show === false; },
@@ -757,7 +751,7 @@ async function navigationGate() {
     await next.page.locator("[data-view-cube]").waitFor({ timeout: 30_000 }).catch(() => {});
     const shown = [await next.page.locator("[data-view-cube]").count(), await next.page.locator("[data-nav-gizmo]").count()];
     if (shown[0] !== 1 || shown[1] !== 0) failures.push(`navigation: the next view did not open with the chosen cube (cube ${shown[0]}, axis balls ${shown[1]})`);
-    const gridShown = await next.page.waitForFunction(() => document.querySelector("[data-viewer-navbar] button[data-display-settings]")?.getAttribute("data-view-grid") === "false",
+    const gridShown = await next.page.waitForFunction(() => window.__cadStage?.()?.gridVisible === false,
       null, { timeout: 10_000 }).then(() => true).catch(() => false);
     if (!gridShown) failures.push("navigation: the next view did not hide the grid the person turned off");
     // Put back: the gates after this one open on a new person's settings.

@@ -1362,6 +1362,43 @@ class _Thickness:
     per_face: dict[int, dict[str, Any]]
 
 
+#: A face is narrow -- the ball cannot sit on it -- when under this share of its area is clear of its outside
+#: edges (its balls held by no face round a convex edge of its own).
+_NARROW_SHARE = 0.3
+#: A face whose sampled clear share lies within this of ``_NARROW_SHARE`` has it read again on ``_NARROW_POINTS``
+#: points of its own, or ``_NARROW_DENSER`` times its samples if more (at most ``_NARROW_REREAD_FACES`` faces, the
+#: largest first): a face's samples lie on a lattice over its triangulation, whose split of a rectangle (four
+#: corners on one circle) the rounding of the part's placement picks, so tens of samples read a share a few
+#: hundredths either way -- an 8 mm pad's 20 mm top, 0.34 clear, read 0.29 to 0.34 as the part was placed, and the
+#: pad was narrow (its wall its neighbours' 2 mm) in a third of them; a snap lid's 0.33 faces, sampled 12 times,
+#: read 0.25 or 0.33, and 48 times 0.29 to 0.35; 768 times, 0.327 to 0.335.
+_NARROW_BAND = 0.08
+_NARROW_POINTS = 768
+_NARROW_DENSER = 4
+_NARROW_REREAD_FACES = 32
+
+
+def _clear_share(geo: _Geometry, ordinal: int, count: int, convex: set[int], cap: float) -> float | None:
+    """The share of the face's area whose balls no face round a convex edge of its own holds, read on about
+    ``count`` points of its own (``_samples``), as ``_thickness_part`` reads its samples' (None where none is
+    read)."""
+    found = _samples(geo.faces[ordinal - 1], count)
+    if not found:
+        return None
+    points = np.array([point for point, _normal, _share in found])
+    normals = np.array([normal for _point, normal, _share in found])
+    weights = np.array([share for _point, _normal, share in found])
+    ray, _ray_face = geo.cast_faces(points - normals * geo.eps, -normals)
+    vertices, triangles, owners = geo.mesh
+    read, bound = ops.ball_thickness(points, normals, ray + geo.eps, vertices, triangles, others=geo.points,
+                                     point_face=np.full(len(points), ordinal), triangle_face=owners,
+                                     others_face=geo.owner, cap=np.full(len(points), cap))
+    held = (bound >= 0) & np.isin(owners[np.maximum(bound, 0)], sorted(convex))
+    finite = np.isfinite(read)
+    total = float(weights[finite].sum())
+    return float(weights[finite & ~held].sum()) / total if total > 0.0 else None
+
+
 def _thickness_subset(geo: _Geometry) -> np.ndarray:
     """The sampled points the wall is read at: at most ``_THICK_POINTS``, shared among the faces by area (each
     face at least four), evenly through each face's own."""
@@ -1424,6 +1461,20 @@ def _thickness_part(geo: _Geometry) -> _Thickness:
         nominal = ops.weighted_median(values[clean], geo.weights[clean])
     else:
         nominal = ops.weighted_median(values, geo.weights)
+    # Each face's clear share, read again on denser samples of its own where it lies near the line.
+    shares: dict[int, float] = {}
+    for ordinal in range(1, len(geo.faces) + 1):
+        mine = (geo.owner == ordinal) & finite
+        if mine.any():
+            shares[ordinal] = float(geo.weights[mine & clean].sum()) / float(geo.weights[mine].sum())
+    near = sorted((ordinal for ordinal, share in shares.items() if abs(share - _NARROW_SHARE) < _NARROW_BAND),
+                  key=lambda ordinal: -float(geo.areas[ordinal - 1]))
+    for ordinal in near[:_NARROW_REREAD_FACES]:
+        mine = geo.owner == ordinal
+        count = max(_NARROW_POINTS, _NARROW_DENSER * int(mine.sum()))
+        share = _clear_share(geo, ordinal, count, convex.get(ordinal, set()), float(cap[mine][0]))
+        if share is not None:
+            shares[ordinal] = share
     per_face: dict[int, dict[str, Any]] = {}
     for ordinal in range(1, len(geo.faces) + 1):
         mine = (geo.owner == ordinal) & finite
@@ -1434,7 +1485,7 @@ def _thickness_part(geo: _Geometry) -> _Thickness:
         tidy = clean[mine]
         # Narrow: a face the ball cannot sit on -- most of its points held by a face round a convex edge (a
         # rib's top, a plate's end). A face merely narrow is read as it is: its balls are its own wall.
-        narrow = float(w[tidy].sum()) < 0.3 * float(w.sum())
+        narrow = shares[ordinal] < _NARROW_SHARE
         own = across = None
         if narrow:
             median = low = float(v.max())

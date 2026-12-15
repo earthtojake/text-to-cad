@@ -55,7 +55,7 @@ protocol relationship never imports Python or discovers an interpreter.
   release retires the worker and its pending work. Mechanism:
   [docs/resource-ownership.md](docs/resource-ownership.md) §4.
 - **One view state, a mode and a grid**: `common/viewSettings.js` validates the
-  display: a mode (Solid, Shaded, Parts, X-ray, Hidden line, Wireframe), each a look
+  display: a mode (Solid, Shaded, Parts, X-ray, Hidden line, Wireframe, Scribble), each a look
   at its own defaults with nothing to set, the Grid switch, and what modes share
   (appearance, camera, clipping, explode). Preview's own settings are kept apart
   from it, and Preview's look (Render) is no mode but asked for on its own
@@ -178,13 +178,16 @@ Construct `createCadClient({ origin, fetch })` in a host. Its `exports` service
 (`client/exports.js`) asks the session's epoch, submits idempotent jobs, long-polls their
 status and names a ready job's file URL (`fileUrl`). It
 starts no download; the host hands that URL to the browser. Construction is
-inert; subscriptions start catalog polling, which the host's `shouldPoll` gates
+inert; subscriptions start catalog polling (two seconds, backing off to 30 s while the catalog is
+unchanged and starting over on a change or a `refresh`), which the host's `shouldPoll` gates
 (the web's pauses while its page is hidden). The client also carries what every
 CAD view asks of its server, so each host reaches it the same way: the model
 library (`recents`, `changeRecents`, `thumbnail`, `keepThumbnail`), Open
 (`pick`), Reveal (`reveal`), the person's analytics answer and language (`consent`, `language`), What's
 new (`whatsNew`) and what the page did for
-telemetry (`reportActivity`: a touch, a Quick Edit that went, or a crash); every
+telemetry (`reportActivity`: a touch, a Quick Edit that went, or a crash), and Send feedback (`feedback`: the
+person's report, which the server forwards to the project's API, answering its `id` or rejecting with a
+`CadFeedbackError` that carries the status and a 429's `retryAfter`; `feedbackContext`, what the server adds to it); every
 change (POST, PUT, PATCH or DELETE) carries the viewer's guard header. A host reports its page's crashes
 with `createCrashReporter(send, { fileOf })`, which makes each with `crashOf` (a
 cancellation, an `AbortError`, is none) -- the
@@ -218,7 +221,7 @@ server lacks is an `isMissingFileError`, in the engine's words for an id it does
 `entryOf(file)` is the row the catalog has, and `createRenderSession({ file })` keeps the displayed
 file's entry current as polling refreshes it. A cancelled or older request
 cannot overwrite a newer file revision. `folder(path)` lists one folder and
-`search(path, query)` finds the CAD files under it, for the explorer.
+`search(path, query)` finds the CAD files under it.
 
 `CadWorkspaceService` exposes a scoped `resources` provider and, where its host serves
 the engine, where the page reads a document the engine serves

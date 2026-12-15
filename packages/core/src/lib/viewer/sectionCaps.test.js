@@ -80,13 +80,16 @@ test('cap colors use stable appearance and own only cap resources', () => {
   const record = {mesh, material, baseColor: new THREE.Color('#123456')};
   const runtime = {THREE,scene,displayRecords:[record]};
   const plane = new THREE.Plane(new THREE.Vector3(0,0,1),0);
+  // By default the cut is the one section colour, whatever the part's.
   syncSectionCaps(runtime,plane);
   const cap = planeOf(runtime.sectionCaps);
+  assert.equal(cap.material.color.getHex(),0xe9a451);
+  syncSectionCaps(runtime,plane,{partColors:true});
   assert.equal(cap.material.color.getHexString(),'123456');
   assert.equal(cap.material.transparent,false);
   assert.equal(cap.material.opacity,1);
   record.effectStyle={color:'#abcdef'};
-  syncSectionCaps(runtime,plane);
+  syncSectionCaps(runtime,plane,{partColors:true});
   assert.equal(cap.material.color.getHexString(),'abcdef');
   syncSectionCaps(runtime,plane,{partColors:false});
   assert.equal(cap.material.color.getHex(),0xe9a451);

@@ -77,7 +77,7 @@ The rules are the shared UI's documents. Read, in this order:
   floating surface, and touch.
 - [`viewer-ux.md`](../../packages/ui/docs/viewer-ux.md), binding for the layout: what goes where and why
   (`FloatingToolBar`, `SubToolbar`, `ToolPopover`, `FlatPanel` (the view's panel), `ToolStack`, `ToolPanel`, the
-  Display card), what each file shows, and the patterns.
+  display column), what each file shows, and the patterns.
 - [`cad-renderer.md`](../../packages/ui/docs/cad-renderer.md): the renderer kit -- shell, inspector,
   viewport, tools, camera, view settings.
 - [`renderers.md`](../../packages/ui/docs/renderers.md) and
@@ -96,7 +96,7 @@ The steps:
    A 3D mesh view (the `xbf`, `glb` and `mesh` renderers), a flat drawing (`dxf`), or a flat plot
    (`kicad_pcb`, on the kit's `FlatViewFrame` and `useFlatView`).
 2. **Support every standard tool that applies to the type**: Select (its picks are the type's refs,
-   shown as chips), Draw, Measure, Display (the navbar's shared card, with the type's rows), and its panel's tabs (a
+   shown as chips), Draw and Measure. Supply the type's display controls in the corner and its panel tabs (a
    tree, layers).
 3. **Keep parity with the server**: `cad <type> snapshot` draws the same view server-side, and the
    renderer listed in `cadRenderers` also draws the home's picture of a model, off screen
@@ -110,7 +110,7 @@ The steps:
 
 The worked example is the KiCad board view (`packages/ui/src/renderers/board/`): a flat view like a
 drawing's, on `FlatViewFrame`, with Select, Draw and Measure, its Parts, Nets and Layers tabs, the shared
-Display card with its own rows (Side, Mode, in 3D Projection, Style, Background) and Preview's shared Settings card, and
+display column (Side, 2D/3D, Style and Projection in 3D) and Preview's shared Settings card, and
 its refs as chips.
 
 ## Walkthrough: a type and its integration together (KiCad)

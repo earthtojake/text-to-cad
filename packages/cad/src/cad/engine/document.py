@@ -370,7 +370,7 @@ def collect(result: Any, name: str, harvested: Callable[[tuple], "Harvest | None
     root_name = result.__dict__.get("label") or name
     root, signature, color = visit(result, wrapped.Located(_identity()), None, None, root_name)
     location = wrapped.Location()
-    held = not (isinstance(root, Assembly) and location.IsIdentity())
+    held = not location.IsIdentity()
     if not held:
         root.name = root_name
     else:

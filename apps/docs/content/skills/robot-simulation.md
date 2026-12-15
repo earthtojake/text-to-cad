@@ -73,7 +73,6 @@ MuJoCo's model-health findings include contacts at rest, mass counted twice, a s
 - The skill writes and checks descriptions. It does not run a simulation, and the viewer does not play one.
 - A clean check is a guardrail. It cannot show that a joint axis matches the real robot, that a gain is right, or that a planning group suits your task. A flipped joint sign shows only when each joint is swept through its limits or snapshotted at poses.
 - Your agent does not infer axes, signs or mesh units from a picture, so tell it each joint's positive direction and the controller's zero.
-- MuJoCo Studio listens on every network interface with no authentication, so use it on this computer or a trusted network.
 - A vendor STEP has no mechanism, so it is articulated in a model first.
 
 ## The skill

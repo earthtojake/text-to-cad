@@ -39,6 +39,9 @@ Such a tool's own settings folders (the registry's ``homes``: ``BLENDER_USER_CON
 of cad's in the cache folder unless the caller set them (``_homes``): every run of cad's shares them, so what
 one run writes there (an extension it installs, preferences it saves) is there for the next, and a person's own
 preferences and add-ons never load into a run.
+
+A run whose environment has the blender integration is counted, once, as a feature used (``analytics.FEATURES``:
+``blender``), handed to the server's telemetry before the program starts: only that it ran, never what.
 """
 
 from __future__ import annotations
@@ -559,6 +562,10 @@ def main(argv: list[str] | None = None) -> int:
     if command is None:
         said(f"{plan.target} is no command of its environment: run a script, -m MODULE or -c CODE")
         return 2
+    if "blender" in spec.integrations:
+        from cad_server import analytics
+
+        analytics.hand_over({"features": ["blender"]})  # never raises, never waits on the network
     sys.stdout.flush()
     return _start(command)
 

@@ -5,7 +5,7 @@ import { createToolModes } from "../kit/tools/toolModes.js";
 // entities it touches, Shift at its release adding; a right, middle, Ctrl, Cmd or Shift drag pans, the
 // wheel or a pinch zooms, a double-click fits; Draw, the strip's one drawing tool (its `pencil` and `shapes` modes), draws on
 // the sheet; Measure takes distances between points snapped to the drawing's ends, centres and lines, in the unit it
-// declares. A drawing's Display card holds its Background alone: it has no Projection, Style or Preview.
+// declares. It has no Projection, Style or Preview: its one display setting is its Background, the person's (Settings').
 export const DXF_TOOL = Object.freeze({ SELECT: "select", PENCIL: "pencil", SHAPES: "shapes", MEASURE: "measure" });
 
 export const DXF_TOOL_MODES = createToolModes({
@@ -20,6 +20,6 @@ export const DXF_DECLINED_LIVE_COMMANDS = Object.freeze({
 });
 export const DXF_NO_CAMERA = "A DXF is a flat drawing shown head on: it has no camera to pose. "
   + "Zoom and pan it in the view, or call resetCamera to fit the whole drawing again.";
-export const DXF_NO_DISPLAY = "A DXF's one Display setting is its Background, light or dark, which is the person's, set in the "
-  + "view's Display card: the drawing is painted in the pens it declares on that Background, with no surfaces, lighting "
+export const DXF_NO_DISPLAY = "A DXF's one display setting is its Background, light or dark, which is the person's, set in the "
+  + "viewer's Settings: the drawing is painted in the pens it declares on that Background, with no surfaces, lighting "
   + "or render mode to configure.";

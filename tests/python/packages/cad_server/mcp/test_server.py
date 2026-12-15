@@ -476,7 +476,7 @@ class TabServerTest(_Session):
         status, found = self.http("GET", f"http://cad.invalid/api/v1/documents?path={quote(part, safe='')}")
         self.assertEqual((status, [row["entry"]["file"] for row in found["documents"]]), (200, [part.replace(os.sep, "/")]))
         self.assertEqual(self.http("GET", f"/api/v1/local/files?path={quote(part, safe='')}"), (200, STL))
-        # The explorer lists a folder; hidden ones stay out of it.
+        # A folder read lists a folder; hidden ones stay out of it.
         status, folder = self.http("GET", f"/api/v1/local/folder?path={quote(str(self.tmp / 'elsewhere'), safe='')}")
         self.assertEqual((status, folder["entries"]), (200, [{"name": "loose.stl", "kind": "file"}]))
         self.assertEqual(self.http("GET", "/api/v1/documents?path=parts%2Fbracket.stl")[0], 400)
@@ -502,7 +502,7 @@ class TabServerTest(_Session):
         png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + bytes(64)).decode("ascii")
         [entry] = self.http("PATCH", "/api/v1/documents", {"action": "thumbnail", "path": self.bracket, "png": png})[1]["documents"]
         self.assertEqual(self.http("GET", f"/api/v1/documents/{entry['id']}/thumbnail"), (200, base64.b64decode(png)))
-        # The home's Open, and the person's answer on the app menu's Share anonymous usage data: the CAD app's own.
+        # The home's Open, and the person's answer on Settings' Telemetry: the CAD app's own.
         with mock.patch.object(FilePicker, "choose", return_value=self.loose):
             self.assertEqual(self.http("POST", "/api/v1/local/pick", {}), (200, {"path": self.loose.replace(os.sep, "/")}))
         with mock.patch.object(self.server.analytics, "choose", return_value={}) as answered:
@@ -846,8 +846,8 @@ class InlineServerTest(_Session):
     def test_a_step_and_an_engine_document_are_shown_and_the_agent_is_told_so(self) -> None:
         # The page draws both from what the cadgen engine serves of them (``cad_server.viewer.xbf``).
         tools = {tool["name"]: tool for tool in self.server.handle("tools/list", {}, None)["tools"]}
-        self.assertIn("(XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, KiCad PCB, KiCad schematic)", tools["cad_show"]["description"])
-        self.assertIn("(XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, KiCad PCB, KiCad schematic)", self.initialized["instructions"])
+        self.assertIn("(XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, KiCad PCB, KiCad schematic, GSL)", tools["cad_show"]["description"])
+        self.assertIn("(XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, KiCad PCB, KiCad schematic, GSL)", self.initialized["instructions"])
         for name in ("arm.xbf", "arm.step", "ARM.STP"):
             model = self.workspace / "parts" / name
             model.write_bytes(b"\0")

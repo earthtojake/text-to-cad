@@ -44,7 +44,7 @@ it('Cross-section turns on at an X centre cut; its body is the axis dropdown and
   const user = userEvent.setup();
   render(<Tools />);
   await user.click(screen.getByRole('button', { name: 'Cross-section' }));
-  expect(resolveViewSettings(current).clip).toEqual({ enabled: true, axis: 'x', invert: false, partColors: true });
+  expect(resolveViewSettings(current).clip).toEqual({ enabled: true, axis: 'x', invert: false, partColors: false });
   // The slider control: the slider and its share, typed as well; no Flip.
   expect((screen.getByRole('textbox', { name: 'Clip amount value' }) as HTMLInputElement).value).toBe('50');
   expect(screen.queryByRole('checkbox', { name: 'Flip' })).toBeNull();

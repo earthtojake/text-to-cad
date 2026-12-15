@@ -34,9 +34,9 @@ test("each language is named in its own language, the same in every dictionary",
 
 test("Traditional Chinese is Taiwan's own words, not Simplified Chinese converted", () => {
   assert.equal(zhTW["file.missing"], "檔案不存在");
-  assert.equal(zhTW["explorer.folders"], "資料夾");
-  assert.equal(zhCN["explorer.folders"], "文件夹");
-  assert.equal(zhTW["explorer.searching"], "搜尋中…");
+  assert.equal(zhTW["alert.op.readingFolder"], "讀取資料夾");
+  assert.equal(zhTW["settings.search"], "搜尋設定");
+  assert.equal(zhCN["settings.search"], "搜索设置");
 });
 
 test("normalizeLocale takes the exact locale, else the case-folded one, else nothing", () => {

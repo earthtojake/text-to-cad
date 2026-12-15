@@ -6,20 +6,19 @@ import { TreeRowHeading } from "@cad/ui/primitives/tree-row";
 import { parseFileSheetNumberInput } from "../kit/inspector/FileSheet.js";
 import { SliderField } from "../kit/inspector/SliderField.jsx";
 import { CircuitBoard, Cpu, Route, SquareDashed } from "lucide-react";
-import { backgroundGroup, displayGroup, projectionGroup } from "../kit/shell/DisplaySettings.jsx";
+import { displayGroup, projectionGroup } from "../kit/shell/DisplayColumn.jsx";
 import { PanelSelectRow, PanelSwitchRow } from "../kit/inspector/panelRows.jsx";
 import { BoardBottomSideIcon, BoardTopSideIcon } from "./boardSideIcons.jsx";
 
 /**
- * How a board is drawn (`docs/viewer-ux.md`, "The Display card"), by how often it is changed (the rule: on the screen what is
+ * How a board is drawn (`docs/viewer-ux.md`, "The corner"), by how often it is changed (the rule: on the screen what is
  * changed often, in the panel or behind a menu what is changed now and then):
  *
- * - **Display's card** (`boardViewGroups`, `kit/shell/DisplaySettings.jsx`), opened by the navbar's Display
- *   button: **Side** (KiCad's View ▸ Flip Board View), the side the board is seen from, top or bottom: from the
- *   bottom the board is mirrored, its back layers on top; **Mode**, 2D or 3D, and in 3D the camera's **Projection**;
- *   then **Style**, the presets (the modes, `plot2d/boardDisplay.js`'s layer sets, KiCad's layer presets: Board,
- *   Copper, Assembly, Placement, and **Custom** while the Layers tab's eyes have left the mode's set: choosing a mode
- *   goes back to it), and the Background.
+ * - **The display column** (`boardViewGroups`, `kit/shell/DisplayColumn.jsx`), at mid-right: **Side**
+ *   (KiCad's View ▸ Flip Board View), the side the board is seen from, top or bottom: from the bottom the board is
+ *   mirrored, its back layers on top; **2D/3D**; **Style**, the presets (the modes, `plot2d/boardDisplay.js`'s layer
+ *   sets, KiCad's layer presets: Board, Copper, Assembly, Placement, and **Custom** while the Layers tab's eyes have left
+ *   the mode's set: choosing a mode goes back to it); then in 3D the camera's **Projection**.
  * - **Layer display**, in the panel's Layers tab (`LayersSection.jsx`), under its layers, as KiCad's
  *   Appearance panel has them, KiCad's Layer
  *   Display Options: **Others**, every layer but the active one (a press on its row chooses it) **Shown**,
@@ -42,7 +41,6 @@ export const BOARD_MODE_OPTIONS = Object.freeze([
   Object.freeze({ value: "assembly", labelKey: "board.text.assembly", Icon: boardIcon(Cpu) }),
   Object.freeze({ value: "placement", labelKey: "board.text.placement", Icon: boardIcon(SquareDashed) }),
 ]);
-// 2D and 3D as the right panel's Mode row draws them: a flat square and a box.
 const CUSTOM = "custom";
 const percent = value => `${Math.round(value * 100)}%`;
 /** What the layers but the active one are, as Others names them. */
@@ -68,7 +66,7 @@ function Opacity({ id, label, name, value, onChange }) {
 
 /**
  * The board's **Style**: its presets (KiCad's layer presets, `plot2d/boardDisplay.js`'s modes) as a
- * 3D view's Style lists its modes (`kit/shell/DisplaySettings.jsx`), the one on screen ticked, and
+ * 3D view's Style lists its modes (`kit/shell/DisplayColumn.jsx`), the one on screen ticked, and
  * Custom, a state rather than a choice, while the Layers tab's eyes have left the preset's set
  * (choosing a preset goes back to it).
  * @param {{ display: ReturnType<typeof readBoardDisplay>, sheet: object | null, onChange(display: object): void, t?: Function }} options
@@ -109,34 +107,35 @@ export const BOARD_FLIP_SHORTCUT = "⇧F";
 export const BOARD_DIMENSION_SHORTCUT = "3";
 
 /**
- * The board's view settings as Display's card draws them (`kit/shell/DisplaySettings.jsx`), the camera's section
- * first: **Side** (Top, Bottom; ⇧F), **Mode** (2D, 3D; 3), in 3D the camera's **Projection**; then the picture's:
- * **Style**, its presets (`boardPresetMode`), and the **Background**. A side or a mode chosen is counted as the keys
- * count them (`board_side`, `board_dimension`), and does what they do (`onSide` turns a 3D view's camera over).
- * `defaults`: `{ side, dimension, style, projection }`, what a board opened for the first time gets (Reset's).
+ * The board's view settings as the display column draws them (`kit/shell/DisplayColumn.jsx`), in its order: **Side**
+ * (Top, Bottom; ⇧F), a press turning the board over; **2D/3D** (3), the word on screen, a press the other; **Style**,
+ * its presets (`boardPresetMode`), a menu; then while the board is in 3D the camera's **Projection** (5). A side or a
+ * mode chosen is counted as the keys count them (`board_side`, `board_dimension`), and does what they do (`onSide`
+ * turns a 3D view's camera over).
  * @param {{ display: ReturnType<typeof readBoardDisplay>, sheet?: object | null, onChange(display: object): void,
  *   dimension?: "2d" | "3d", onDimensionChange?: ((dimension: "2d" | "3d") => void) | null,
  *   onSide?: ((side: "top" | "bottom") => void) | null, projection?: { value: string, onChange(value: string): void } | null,
- *   background?: object | null, defaults?: object | null, t?: Function, used?: ((control: string) => void) | null }} options
- *   `onSide`: what choosing a side does where it is more than the Display's (a 3D view turns its camera to it).
+ *   t?: Function, used?: ((control: string) => void) | null }} options
+ *   `onSide`: what choosing a side does where it is more than the display's (a 3D view turns its camera to it).
  *   `projection`: the 3D camera's, while the board is in 3D; null in 2D, which has none.
  */
 export function boardViewGroups({ display, sheet = null, onChange, dimension = "2d", onDimensionChange = null, onSide = null, projection = null,
-  background = null, defaults = null, t = english, used = null }) {
+  t = english, used = null }) {
   const side = display.side === "bottom" ? "bottom" : "top";
-  const sideGroup = { id: "side", label: t("board.text.side"), value: side, data: "data-board-side-option", reset: defaults?.side,
-    options: [{ value: "top", label: t("board.text.top"), Icon: BoardTopSideIcon }, { value: "bottom", label: t("board.text.bottom"), Icon: BoardBottomSideIcon }],
+  const sideGroup = { id: "side", kind: "cycle", label: t("board.text.side"), value: side, data: "data-board-side-option", shortcut: BOARD_FLIP_SHORTCUT,
+    options: [{ value: "top", label: t("board.text.top"), hint: t("board.text.top_side"), Icon: BoardTopSideIcon },
+      { value: "bottom", label: t("board.text.bottom"), hint: t("board.text.bottom_side"), Icon: BoardBottomSideIcon }],
     onChange: next => {
       if (next === side) return;
       used?.("board_side");
       if (onSide) onSide(next); else onChange({ ...display, side: next });
     } };
   const solid = dimension === "3d";
-  const modeGroup = onDimensionChange ? { id: "dimension", label: t("board.text.mode"), value: solid ? "3d" : "2d", data: "data-board-dimension-option",
-    reset: defaults?.dimension,
+  const modeGroup = onDimensionChange ? { id: "dimension", kind: "cycle", label: t("board.text.mode"), value: solid ? "3d" : "2d",
+    data: "data-board-dimension-option", shortcut: BOARD_DIMENSION_SHORTCUT,
     // Its options are the words alone ("2D", "3D"): an icon of the same words would say them twice.
-    options: [{ value: "2d", label: t("board.text.view_2d") }, { value: "3d", label: t("board.text.view_3d") }],
+    options: [{ value: "2d", label: t("board.text.view_2d"), hint: t("board.text.view_in_2d") },
+      { value: "3d", label: t("board.text.view_3d"), hint: t("board.text.view_in_3d") }],
     onChange: next => { if (next === dimension) return; used?.("board_dimension"); onDimensionChange(next); } } : null;
-  return [sideGroup, modeGroup, projectionGroup(projection, t, defaults?.projection),
-    displayGroup(boardPresetMode({ display, sheet, onChange, t }), t, defaults?.style), backgroundGroup(background, t, used)].filter(Boolean);
+  return [sideGroup, modeGroup, displayGroup(boardPresetMode({ display, sheet, onChange, t }), t), projectionGroup(projection, t)].filter(Boolean);
 }

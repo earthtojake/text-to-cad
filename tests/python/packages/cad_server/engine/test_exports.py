@@ -667,6 +667,14 @@ class StepTest(unittest.TestCase):
         write_document(document.to_xcaf(tree), path)
         return path
 
+    def test_a_single_part_is_one_product_with_no_usage_occurrence(self) -> None:
+        import build123d as bd
+
+        text = self.write(bd.Box(4, 4, 4), "spline").read_text(encoding="ascii")
+        self.assertEqual(text.count("PRODUCT('spline'"), 1)
+        self.assertNotIn("PRODUCT('part1'", text)
+        self.assertNotIn("NEXT_ASSEMBLY_USAGE_OCCURRENCE", text)
+
     def test_a_colour_written_to_step_reads_back_as_written(self) -> None:
         import build123d as bd
 

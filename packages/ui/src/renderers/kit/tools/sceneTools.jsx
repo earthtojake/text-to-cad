@@ -29,7 +29,7 @@ export function useSceneToolState({ toolModes, previewing, fileKey, revision, me
 }
 
 /**
- * The second half: the strip's tools after Select (Draw, Measure, the model effects), the tool in
+ * The second half: the strip's tools after Select (Draw, Measure, then the model effects, which the shell stands in the display column), the tool in
  * hand's row under the strip, Measure's layer over the view, and Select's press and hover on a
  * measurement.
  *
@@ -46,16 +46,17 @@ export function useSceneTools({ shell, scene, features, state, measurable, clear
   const { view, store } = shell.viewSettings;
   // Clip's slider maps in the box the camera frames, in the file's unit, as `clip.at` is.
   const bounds = scene ? boundsInUnits(sceneFramingBounds(scene), scene.units) : null;
-  const effects = useModelTools({ view, features, store, mesh: bounds ? { bounds } : null, disabled: shell.idle, shell });
+  // The model's effects: handed with the strip's tools, they stand in the display column (`RendererShell.jsx`).
+  const effects = useModelTools({ view, features, store, mesh: bounds ? { bounds } : null, disabled: shell.idle });
   const tools = [
     ...shell.tools.drawing.map(tool => ({ ...tool, disabled: shell.idle })),
     measurable ? shell.tools.own({ id: SCENE_MEASURE_TOOL, label: t("tool.measure"), shortcut: TOOL_SHORTCUTS.measure, icon: <MeasureIcon className="size-3.5" aria-hidden="true" />,
       // A mesh has no vertices, edges or faces to filter: two points on its surface, so no menu.
       onSelect: () => { if (shell.toolMode !== SCENE_MEASURE_TOOL) shell.selectTool(SCENE_MEASURE_TOOL); } }) : null,
-    ...effects.tools
+    ...effects
   ].filter(Boolean);
-  // The row under the strip: a model effect's while it is in hand, else Measure's measurements, as chips.
-  const subToolbar = effects.subToolbar ?? (measuring ? <MeasurementsBar measure={measure} /> : null);
+  // The row under the strip: Measure's measurements, as chips (a model effect's is beside its button).
+  const subToolbar = measuring ? <MeasurementsBar measure={measure} /> : null;
   const runtime = useRef(null);
   const overlay = viewport => {
     runtime.current = viewport.runtimeRef;

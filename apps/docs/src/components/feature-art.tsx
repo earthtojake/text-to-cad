@@ -405,8 +405,42 @@ function RenderArt() {
   );
 }
 
+// An implicit model: two lobes blended into one smooth body, a gyroid infill inside its skin, and a
+// slider for one of its parameters.
+function ImplicitsArt() {
+  const waves = Array.from({ length: 6 }, (_, i) => {
+    const y = 46 + i * 11;
+    return `M60 ${y} q10 -6 20 0 t20 0 t20 0 t20 0 t20 0 t20 0`;
+  });
+  return (
+    <Sheet view="30 14 180 126">
+      <defs>
+        <clipPath id="feature-implicit-body">
+          <path d="M84 36 C100 30 116 44 120 52 C124 44 140 30 156 36 C178 44 180 86 156 100 C140 110 128 100 120 92 C112 100 100 110 84 100 C60 86 62 44 84 36 Z" />
+        </clipPath>
+      </defs>
+      <g className={ink}>
+        <Draw d="M84 36 C100 30 116 44 120 52 C124 44 140 30 156 36 C178 44 180 86 156 100 C140 110 128 100 120 92 C112 100 100 110 84 100 C60 86 62 44 84 36 Z" strokeWidth={1.3} />
+      </g>
+      <g className={faint} clipPath="url(#feature-implicit-body)">
+        {waves.map((d) => (
+          <Draw key={d} late d={d} strokeWidth={0.9} />
+        ))}
+      </g>
+      <g className={accent}>
+        <Draw late d="M70 124 H170" strokeWidth={1.2} />
+        <Fade late>
+          <circle cx={132} cy={124} r={3.2} fill="currentColor" stroke="none" />
+          <text x={70} y={118} style={{ ...label, fontSize: 6.5 }}>@range(2, 15) r = 8.0;</text>
+        </Fade>
+      </g>
+    </Sheet>
+  );
+}
+
 const ART: Record<string, () => ReactNode> = {
   parts: PartsArt,
+  implicits: ImplicitsArt,
   boards: BoardsArt,
   checks: ChecksArt,
   stress: StressArt,

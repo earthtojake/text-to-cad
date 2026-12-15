@@ -201,7 +201,7 @@ it("the host's notice shows at the top-right once the drawing is on screen", asy
   dispose();
 });
 
-it("a DXF's strip is Select (in hand), Draw and Measure, its zoom the corner's pill, no Preview; its Display card the Background alone, no rule and no Reset", async () => {
+it("a DXF's strip is Select (in hand), Draw and Measure, its zoom the corner's pill, no Preview, no display column: its one display setting, the Background, is the viewer's Settings'", async () => {
   const { pane, delivered, dispose } = await openDrawing();
   const inPane = within(pane);
   const strip = inPane.getByRole('group', { name: 'Interaction tools' });
@@ -213,18 +213,9 @@ it("a DXF's strip is Select (in hand), Draw and Measure, its zoom the corner's p
   for (const name of ['Orbit', 'Joints', 'Animation', 'Preview', 'Display settings', 'Projection', 'Explode', 'Clip']) {
     expect(inPane.queryByRole('button', { name }), name).toBeNull();
   }
-  // Its view settings, the navbar's Display: its card the viewport's Background alone, System (the app's theme); a choice is the person's.
-  expect([...pane.querySelectorAll('[data-navbar-view-controls] button')].map(button => button.getAttribute('aria-label'))).toEqual(['Display']);
-  const user = userEvent.setup({ skipHover: true, pointerEventsCheck: 0 });
-  await user.click(inPane.getByRole('button', { name: 'Display' }));
-  const card = document.querySelector<HTMLElement>('[data-display-settings-card]')!;
-  expect([[...card.querySelectorAll('[data-settings-row]')].map(row => [row.getAttribute('data-settings-row'), row.querySelector('[data-field-value]')!.textContent]),
-    card.querySelectorAll('[data-settings-rule]').length, within(card).queryByRole('button', { name: 'Reset' })]).toEqual([[['background', 'System']], 0, null]);
-  // Its dropdown opened as a tap opens it, Dark chosen.
-  fireEvent.pointerDown(within(card).getByRole('button', { name: 'Background' }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
-  expect(screen.getAllByRole('menuitemradio').map(option => [option.textContent, option.getAttribute('data-state')])).toEqual([['System', 'checked'], ['Light', 'unchecked'], ['Dark', 'unchecked']]);
-  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
-  await waitFor(() => expect(inPane.getByRole('button', { name: 'Display' }).getAttribute('data-view-background')).toBe('dark'));
+  // Nothing in the navbar and no display column: the Background, its one display setting, is the person's, in the
+  // viewer's Settings.
+  expect([pane.querySelectorAll('[data-navbar-view-controls] button').length, pane.querySelector('[data-view-column]')]).toEqual([0, null]);
   // A drawing always has its Layers (open, or its pill where the view starts it collapsed), one layer its one row.
   expect(pane.querySelector('[data-flat-panel], [data-flat-panel-pill]')).not.toBeNull();
   // Nothing is picked, drawn or measured yet: Quick Edit is its one row, with no attachments, and nothing went anywhere.
@@ -350,7 +341,7 @@ it('host commands a flat drawing cannot answer are declined in words', async () 
   await expect(controller.select({ selectors: ['h2F'] })).rejects.toThrow(/picked by a person in the viewer under Select/);
   await act(async () => { await controller.clearSelection(); });
   await expect(controller.setCamera({ position: [0, 0, 1], target: [0, 0, 0], up: [0, 1, 0] })).rejects.toThrow(/no camera to pose/);
-  await expect(controller.setDisplaySettings({ mode: 'wireframe' })).rejects.toThrow(/one Display setting is its Background/);
+  await expect(controller.setDisplaySettings({ mode: 'wireframe' })).rejects.toThrow(/one display setting is its Background/);
 
   // What it CAN do: report itself, fit again, and hand over a PNG. No zoom command, no zoom readout.
   const state = controller.readState();

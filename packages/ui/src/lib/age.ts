@@ -9,7 +9,7 @@ export interface Dated {
 
 /**
  * A row's last activity, in seconds: the later of when it was opened and when it was updated, the
- * order the Home and the name menu's Recent list it in, and the time they show; null with neither.
+ * order the Home lists it in, and the time it shows; null with neither.
  */
 export function lastActivity(item: Dated): number | null {
   const times = [item.opened, item.updated].filter((time): time is number => typeof time === "number" && Number.isFinite(time));

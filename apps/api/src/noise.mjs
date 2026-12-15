@@ -19,8 +19,10 @@ const CONNECTION_ERRORS = new Set(['ConnectionError', 'BrokenPipeError', 'Connec
 // What a person's interrupt or logout stops a build worker with: SIGTERM, SIGINT, SIGHUP, as a negative exit status.
 const STOPPED = new Set([-15, -2, -1]);
 // The only code of ours a person's own recursion runs through: the decorator wrapper that calls their model
-// (0.7's `authoring.py`, then `engine/model.py`: `cadgen/` before 0.10, `cad/` from it).
-const THEIR_CYCLE = new Set(['cadgen/authoring.py', 'cadgen/engine/model.py', 'cad/engine/model.py']);
+// (0.7's `authoring.py`, then `engine/model.py`: `cadgen/` before 0.10, `cad/` from it, `cad/_engine/` from
+// 0.12).
+const THEIR_CYCLE = new Set(['cadgen/authoring.py', 'cadgen/engine/model.py', 'cad/engine/model.py',
+  'cad/_engine/model.py']);
 
 // The innermost frame is cadgen's `file` at `fn`, and the person's code called its way there: cadgen only
 // passed on what the model asked of it.

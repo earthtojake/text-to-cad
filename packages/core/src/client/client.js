@@ -33,6 +33,8 @@ function abortError() {
 const DRAWING_RETRY_MAX_MS = 5000;
 // The longest an engine document's 202 (the engine still reading it) may have the client wait.
 const ENGINE_RETRY_MAX_MS = 5000;
+// The longest an unchanged catalog goes unread by the poll; a change, or the page shown again, brings it back to the interval.
+const POLL_BACKOFF_MAX_MS = 30_000;
 
 /** `ms` of waiting that `signal` ends early, as an AbortError. */
 function pause(ms, signal) {
@@ -61,6 +63,20 @@ export function isMissingFileError(error) {
 const JSON_POST = Object.freeze({ 'content-type': 'application/json', 'x-cad-viewer': '1' });
 // The engine's API (`cad_server/viewer/kinds.py`): every route the page calls is under it.
 export const API = '/api/v1';
+
+/**
+ * A report the feedback route did not take (`CadFeedbackError`): the status, the answer's words and, for a 429, when to
+ * try again, in seconds.
+ */
+function feedbackError(status, error, retryAfter, cause) {
+  const failure = new Error(`Feedback not sent: ${error}`, cause ? { cause } : undefined);
+  failure.name = 'CadFeedbackError';
+  failure.status = status;
+  failure.error = error;
+  const wait = Number.parseInt(String(retryAfter ?? ''), 10);
+  if (Number.isFinite(wait) && wait >= 0) failure.retryAfter = wait;
+  return failure;
+}
 
 /**
  * Documents' envelopes (`GET /api/v1/documents/<id>`, `?path=`) as the catalog the client keeps: their
@@ -142,11 +158,20 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     settings => normalizeNavigationGizmo(settings.navigation?.gizmo), DEFAULT_NAVIGATION_GIZMO);
   const grid = createPersonSetting(readSettings, show => changeSettings({ grid: { show } }, 'grid'),
     settings => settings.grid?.show !== false, true);
+  // And whether the navbar shows its Donate and Discord buttons (Settings' Community): each shown by default.
+  const community = Object.freeze({
+    donate: createPersonSetting(readSettings, shown => changeSettings({ community: { donate: shown } }, 'community'),
+      settings => settings.community?.donate !== false, true),
+    discord: createPersonSetting(readSettings, shown => changeSettings({ community: { discord: shown } }, 'community'),
+      settings => settings.community?.discord !== false, true),
+  });
   function onSettingsFocus() {
     forgetSettings();
     background.refresh();
     navigation.refresh();
     grid.refresh();
+    community.donate.refresh();
+    community.discord.refresh();
   }
   page?.addEventListener?.('focus', onSettingsFocus);
 
@@ -285,20 +310,27 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     if (pollTimer !== null) clearTimeout(pollTimer);
     pollTimer = null;
   }
+  // The wait before the next poll: the interval while the catalog changes, doubled (up to a cap) by each poll that
+  // finds it as it was, and the interval again when it changes, a view asks for a read, or a subscriber arrives.
+  let pollDelay = pollIntervalMs;
+  const pollCap = Math.max(pollIntervalMs, POLL_BACKOFF_MAX_MS);
   function schedulePoll() {
     if (disposed || !listeners.size || pollTimer !== null || !(pollIntervalMs > 0)) return;
     pollTimer = setTimeout(async () => {
       pollTimer = null;
-      // Keep the original interval cadence; a slow request is shared by refresh.
-      schedulePoll();
-      if (!shouldPoll()) return;
+      // The next poll is set once this one has read what it reads (a request is bounded by its timeout).
+      if (!shouldPoll()) { schedulePoll(); return; }
+      const before = { entries: snapshot.entries, catalogRevision: snapshot.catalogRevision };
       // Read again the files on screen.
       const files = activeFiles.size ? [...activeFiles.keys()] : [preferredFile];
       for (const file of files) {
         if (disposed || !listeners.size) break;
         try { await refresh({ file, markRefreshing: false }); } catch { /* snapshot reports connection failures */ }
       }
-    }, pollIntervalMs);
+      const unchanged = snapshot.entries === before.entries && snapshot.catalogRevision === before.catalogRevision;
+      pollDelay = unchanged ? Math.min(pollDelay * 2, pollCap) : pollIntervalMs;
+      schedulePoll();
+    }, pollDelay);
   }
 
   // Where each document a view reads is read (its kind's API, `/api/v1/documents/<kind>/<id>`), by
@@ -329,12 +361,18 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       if (disposed) throw new Error('This CAD client has been disposed.');
       listeners.add(listener);
       if (listeners.size === 1) {
+        pollDelay = pollIntervalMs;
         void refresh().catch(() => {});
         schedulePoll();
       }
       return () => { listeners.delete(listener); if (!listeners.size) stopPolling(); };
     },
-    refresh,
+    // A read a view asks for (the page shown again, a build ended) starts the poll's cadence over.
+    refresh(options) {
+      pollDelay = pollIntervalMs;
+      if (pollTimer !== null) { stopPolling(); schedulePoll(); }
+      return refresh(options);
+    },
     async resolveEntry(path, { signal } = {}) {
       preferredFile = path;
       let entry = rowOf(snapshot.entries, path);
@@ -439,6 +477,9 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     // Whether the person's 3D views show the floor grid (Display's Show grid), a live store as the Navigation is. A server
     // before it answers none: the grid shown.
     grid,
+    // Whether the navbar shows its Donate and Discord buttons, a live store each as the grid is. A server before it
+    // answers none: both shown.
+    community,
     // What's new: the releases whose notes the person has seen and the one the engine runs; with
     // `seen`, the releases to add (the server adds, never takes away). A server before it answers none.
     whatsNew(seen) {
@@ -456,6 +497,24 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     },
     dismissUpdate(at) {
       return request(`${API}/local/update`, { method: 'POST', headers: JSON_POST, body: { dismiss: at }, operation: 'update' });
+    },
+    // Send feedback (`POST /api/v1/feedback`): the server forwards the report to the project's API and answers what it
+    // said. Through `fetchImpl`, as every request of the page's goes (the CAD app's through its host's channel).
+    async feedback(report) {
+      let response;
+      try {
+        response = await fetchImpl(cadApiUrl(`${API}/feedback`, { origin }), { method: 'POST', headers: JSON_POST, body: JSON.stringify(report) });
+      } catch (cause) {
+        throw feedbackError(0, 'unreachable', null, cause);
+      }
+      const answer = await response.json().catch(() => null);
+      if (response.ok && typeof answer?.id === 'string' && answer.id) return { id: answer.id };
+      throw feedbackError(response.ok ? 502 : response.status, typeof answer?.error === 'string' ? answer.error : `HTTP ${response.status}`,
+        response.headers?.get?.('retry-after'));
+    },
+    // What the server adds to a report (`GET /api/v1/feedback`), which the feedback dialog shows before it is sent.
+    feedbackContext() {
+      return request(`${API}/feedback`, { timeoutMs: 10_000, operation: 'feedback' });
     },
     reportActivity(activity) {
       void Promise.resolve(fetchImpl(cadApiUrl(`${API}/local/activity`, { origin }), { method: 'POST', headers: JSON_POST, body: JSON.stringify(activity) })).catch(() => {});
@@ -481,6 +540,28 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
         await pause(Math.min(Math.max(Number(reply.retryMs) || 0, 0), DRAWING_RETRY_MAX_MS), signal);
         if (disposed) throw abortError();
       }
+    },
+    async fieldPayload(file, { signal } = {}) {
+      // A `.gsl` drawn as its field: what the page marches it with (`GET <document>/field`), a shader
+      // library omega's gsl writes of the model on the SERVER, kept there by the model's bytes. Bytes it
+      // has not compiled yet it compiles off the request, answering 202 { state: 'compiling', retryMs }
+      // until it has, and the client asks again after `retryMs`, as a board's plot does.
+      if (!file) throw new Error('Missing file');
+      const api = await documentApi(file, { signal, operation: 'compiling' });
+      for (;;) {
+        const reply = await request(`${api}/field`, { signal, timeoutMs: 10_000, operation: 'compiling' });
+        if (reply?.state !== 'compiling') return reply;
+        await pause(Math.min(Math.max(Number(reply.retryMs) || 0, 0), DRAWING_RETRY_MAX_MS), signal);
+        if (disposed) throw abortError();
+      }
+    },
+    async fieldTexture(file, name, { signal } = {}) {
+      // One texture a field reads (`GET <document>/field/textures/<name>`), as its raw texels.
+      if (!file) throw new Error('Missing file');
+      const api = await documentApi(file, { signal, operation: 'compiling' });
+      const response = await fetchImpl(cadApiUrl(`${api}/field/textures/${encodeURIComponent(name)}`, { origin }), { signal, cache: 'no-store' });
+      if (!response.ok) throw new Error(`The field's texture ${name} could not be read (${response.status}).`);
+      return response.arrayBuffer();
     },
     async boardModels(file, { signal } = {}) {
       // A `.kicad_pcb`'s 3D models table (`GET <board>/models`): each model its footprints name, answered by the

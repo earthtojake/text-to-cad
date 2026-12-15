@@ -1,0 +1,11 @@
+// Two bodies that wear their own look: `warm`, a ball whose red follows its radius slider, in a shiny plastic made smoother,
+// and `cool`, a cube in a named colour with no material of its own.
+@scene(40)
+@range(2.0, 8.0)
+r = 6.0;
+warm = length(p - [-9.0, 0.0, 0.0]) - r;
+warm.color = [r / 8.0, 0.25, 0.1];
+warm.material = material.withRoughness(material.shinyPlastic, 0.2);
+cool = box([3.0, -6.0, -6.0], [15.0, 6.0, 6.0]);
+cool.color = color.teal;
+return warm, cool;

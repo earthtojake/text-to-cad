@@ -417,7 +417,7 @@ def _raised(error: BaseException) -> dict[str, Any]:
     whole traceback's frames, innermost last (each ``{file, line, function}``, the file as Python has it). The
     error text keeps the model's frames alone (``_model_traceback``); these are every frame, the library's
     included, so whoever reads the report can tell a mistake in the library's code from the model's own
-    (the server's ``analytics.told_signature``, which decides both a crash report and a page's Report Issue)."""
+    (the server's ``analytics.told_signature``, which decides both a crash report and a page's Report bug)."""
     kind = type(error)
     frames = [{"file": frame.filename, "line": int(frame.lineno or 0), "function": frame.name}
               for frame in traceback.extract_tb(error.__traceback__)]

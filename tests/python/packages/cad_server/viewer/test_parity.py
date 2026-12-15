@@ -246,7 +246,7 @@ class NaturalSort(unittest.TestCase):
 
 class ShippedCollationTable(unittest.TestCase):
     def test_the_shipped_table_is_the_one_the_fixture_was_built_from(self) -> None:
-        # A stale collation.json would serve a different explorer order with no
+        # A stale collation.json would serve a different folder order with no
         # other symptom. This is the only thing that catches it.
         self.assertTrue(natural_sort.COLLATION_PATH.is_file())
         ours = sorted(GOLDEN["sortCorpus"], key=natural_sort.collation_key)

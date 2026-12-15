@@ -229,7 +229,8 @@ _PREVIEW_ROUTES = "structure, parts/<key> (/faces|edges|vertices/<ordinal>, /gro
 PREVIEW_MARK = "~preview-"
 # What each kind's collection answers, by how its document type is viewed (``cad.registry``).
 _VIEW_ROUTES = {"document": _ENGINE_ROUTES + ", source", "drawing": "drawing, source",
-                "robot": "structure, parts/<digest>, source", "mesh": "source", "plot": "plot, models, drc, source"}
+                "robot": "structure, parts/<digest>, source", "mesh": "source", "plot": "plot, models, drc, source",
+                "field": "field, field/textures/<name>, source"}
 # The status a refused change of a model's parameters is answered with, by its ``code``
 # (``cad.engine.parameters.CODES``): 400 for a request that names what the model has not or gives a value it
 # does not take -- the same request fails again --; 409 for one the model's state refuses now -- no live worker
@@ -273,6 +274,17 @@ class ApiError(Exception):
         send_json(response, self.status, {"error": self.error, "hint": self.hint, **self.extra}, self.headers)
 
 
+
+def _field_hint(status: int, error: str) -> str:
+    """What to do about a field the page cannot have. gsl compiled the model but could not write its GPU
+    shader (its own WGSL to GLSL step) is gsl's fault, not the model's: the mesh commands still work."""
+    if status != 400:
+        return _FUNNEL_HINTS.get(status, _ROUTES_HINT)
+    if "WGSL to GLSL" in error:
+        return ("the model compiles, but gsl could not write the viewer's shader of it: a fault in gsl, not in the "
+                "model. `cad gsl validate FILE` and `cad gsl snapshot FILE OUT.png` still work; report it to omega-core")
+    return "fix the model as gsl says: `cad run gsl compile -t ast --no-meta -o - FILE` names the line"
+
 class CadApp:
     """``handle(request, response)`` writes exactly one response.
 
@@ -284,7 +296,7 @@ class CadApp:
     each document it shows by id, ``/<id>`` (``cad.engine.ids``): a model's, or a file's once it
     is registered here (``remember``: by the launcher, or by the catalog's answer for its path).
     ``start`` is the folder of the most recent launch (the working folder by default): what its
-    relative files were read from; the explorer never opens there, and it bounds nothing.
+    relative files were read from; it bounds nothing.
     """
 
     # The link for the engine's page (``GET /api/v1/local/link``): the page's own address
@@ -295,6 +307,7 @@ class CadApp:
         from cad_server._internal.picker import available
 
         from .drawings import DrawingRenders
+        from .fields import FieldAnswers
         from .plots import BoardAnswers
         from .prompt_files import PromptFiles
 
@@ -302,6 +315,8 @@ class CadApp:
         self.drawings = DrawingRenders(on_crash=lambda error: self._crashed(error, bugs_only=True))
         # A board's plot and DRC, made with KiCad off the request and kept by its bytes (``plots.py``).
         self.boards = BoardAnswers(on_crash=lambda error: self._crashed(error, bugs_only=True))
+        # A GSL model's field, written by omega's gsl off the request and kept by its bytes (``fields.py``).
+        self.fields = FieldAnswers(on_crash=lambda error: self._crashed(error, bugs_only=True))
         # The engine's documents (an .xbf, a STEP): each served off the request, and the page's
         # reads dispatched directly to its document server (``documents.py``).
         self.engine_documents = documents or EngineDocuments(on_crash=lambda error: self._crashed(error, bugs_only=True))
@@ -326,6 +341,8 @@ class CadApp:
         self._kinds: dict[str, str] = {}
         # The engine shares one recorder across its page and MCP sessions.
         self.analytics = None
+        # Whose page this app serves: the browser viewer's (``viewer``) or the CAD app's (``app``, set where a card's
+        # requests arrive). A person's telemetry answer is kept as given there, and feedback names it as its ``source``.
         self.consent_by = "viewer"
 
     @property
@@ -357,7 +374,7 @@ class CadApp:
             "platform": sys.platform if sys.platform in ("darwin", "win32") else "linux",
             # The OS identity of the engine serving this page.
             "user": os_user(),
-            # The person's home folder: where the explorer starts with nowhere else to start.
+            # The person's home folder.
             "home": to_posix_path(os.path.expanduser("~")),
             # The folder of the most recent launch, its relative files' folder. Not a boundary.
             "start": self.start,
@@ -599,6 +616,9 @@ class CadApp:
         if head == "settings" and not rest:
             return self._methods(request, {"GET": lambda: send_json(response, 200, self.settings()),
                                            "PUT": lambda: send_json(response, 200, self._change_settings(request))})
+        if head == "feedback" and not rest:
+            return self._methods(request, {"GET": lambda: send_json(response, 200, self.feedback_context()),
+                                           "POST": lambda: send_json(response, *self._feedback(request))})
         if head == "look" and rest in ([], ["environment"]):
             # The look the regular display modes draw in, and its environment, as the engine serves them.
             return self._methods(request, {"GET": lambda: self._relay(request, response, "/api/v1/look" + "".join(
@@ -630,30 +650,33 @@ class CadApp:
         chose (``cad_server/language.py``), the model area's Background (``background``,
         ``cad_server/background.py``), the control a 3D view's corner turns the camera with
         (``navigation``, ``cad_server/navigation.py``), whether its 3D views show the grid (``grid``,
-        ``cad_server/grid.py``), whether usage stats are shared (``telemetry``: null
+        ``cad_server/grid.py``), whether the navbar shows its Donate and Discord buttons (``community``,
+        ``cad_server/community.py``), whether usage stats are shared (``telemetry``: null
         where this server keeps none), and the releases whose What's new they have seen, with the one
         this installation runs (``whats_new``, ``cad_server/whats_new.py``)."""
-        from cad_server import background, grid, language, navigation, whats_new
+        from cad_server import background, community, grid, language, navigation, whats_new
 
-        return {"background": background.read(), "grid": grid.read(), "language": language.read(), "navigation": navigation.read(),
+        return {"background": background.read(), "community": community.read(), "grid": grid.read(), "language": language.read(), "navigation": navigation.read(),
                 "telemetry": self._consent(share) if self.analytics is not None else None, "whats_new": whats_new.read()}
 
     def _change_settings(self, request) -> dict:
-        """``PUT /api/v1/settings`` with part of the settings -- ``{"background": {"mode"}}``, ``{"grid": {"show"}}``,
+        """``PUT /api/v1/settings`` with part of the settings -- ``{"background": {"mode"}}``, ``{"community": {"donate"?, "discord"?}}``, ``{"grid": {"show"}}``,
         ``{"language": {"locale"}}``, ``{"navigation": {"gizmo"}}``, ``{"telemetry": {"share"}}``, ``{"whats_new": {"seen"}}`` or several --
         answered with the settings as they now are. It takes what ``GET`` answers: the telemetry's read-only
         ``reason``, ``policy`` and ``saved`` and What's new's ``release`` ride along and are ignored, a null telemetry (a server that keeps
         none) changes nothing, and What's new's ``seen`` is added to what is kept, never taken from it, so a
         page that puts back what it read, one value changed, changes that value."""
-        from cad_server import background, grid, language, navigation, whats_new
+        from cad_server import background, community, grid, language, navigation, whats_new
 
         self._limit(request, 4096)
         payload = json.loads(request.body() or b"{}")
-        if type(payload) is not dict or not set(payload) <= {"background", "grid", "language", "navigation", "telemetry", "whats_new"}:
-            raise ValueError("a settings change is {\"background\"?: {\"mode\"}, \"grid\"?: {\"show\"}, \"language\"?: {\"locale\"}, \"navigation\"?: {\"gizmo\"}, "
-                             "\"telemetry\"?: {\"share\"}, \"whats_new\"?: {\"seen\"}}")
+        if type(payload) is not dict or not set(payload) <= {"background", "community", "grid", "language", "navigation", "telemetry", "whats_new"}:
+            raise ValueError("a settings change is {\"background\"?: {\"mode\"}, \"community\"?: {\"donate\"?, \"discord\"?}, \"grid\"?: {\"show\"}, "
+                             "\"language\"?: {\"locale\"}, \"navigation\"?: {\"gizmo\"}, \"telemetry\"?: {\"share\"}, \"whats_new\"?: {\"seen\"}}")
         if "background" in payload:
             background.change(payload["background"])
+        if "community" in payload:
+            community.change(payload["community"])
         if "language" in payload:
             language.change(payload["language"])
         if "navigation" in payload:
@@ -669,9 +692,39 @@ class CadApp:
                     or not set(telemetry) <= {"share", "reason", "policy", "saved"}:
                 raise ValueError("a telemetry change is {\"share\": true or false}")
             if self.analytics is None:
-                raise ApiError(409, "this server keeps no usage stats", "change it in the app menu of CAD's page in your browser")
+                raise ApiError(409, "this server keeps no usage stats", "change it in Settings on CAD's page in your browser")
             share = telemetry["share"]
         return self.settings(share)
+
+    def feedback_context(self) -> dict:
+        """``GET /api/v1/feedback``: what this server adds to a report (``cad_server/feedback.py``), so the page shows it
+        before the person sends it: where it comes from (``source``: this page's, ``consent_by``) and, unless the
+        person leaves it out, the release it runs (``version``), the platform and the agent app the page's uses are
+        counted under (``app``, where one is detected)."""
+        from cad_server import feedback
+        from cad_server.analytics import installation_version, platform_name
+
+        app = self.analytics.app() if self.analytics is not None else None
+        return feedback.context(source=self.consent_by, version=installation_version(), platform=platform_name(), app=app)
+
+    def _feedback(self, request) -> tuple[int, dict, list]:
+        """``POST /api/v1/feedback``: a person's report from the page's feedback dialog, ``{"kind", "message",
+        "email"?, "language"?, "alert"?, "screenshots"?, "include_context"}`` (24 MiB at most, its screenshots each
+        5 MiB: 413 past either), forwarded to the API (``cad_server/feedback.py``) with
+        what this server adds (``feedback_context``; all but ``source`` left out where ``include_context`` is
+        false). A field that is the server's to say (``source``, ``version``) is refused, as any other the page does
+        not send. Answered with the API's status and JSON (``{"id"}`` or ``{"error"}``, and a 429's
+        ``Retry-After``), or ``502 {"error": "unreachable"}``. Sent whatever the telemetry setting: the person
+        pressed Send."""
+        from cad_server import feedback
+
+        self._limit(request, feedback.MAX_BODY_BYTES)
+        payload = json.loads(request.body() or b"null")
+        try:
+            sent = feedback.report(payload, self.feedback_context())
+        except feedback.TooLarge as refusal:
+            raise ApiError(413, str(refusal), "add a smaller screenshot") from None
+        return feedback.send(sent)
 
     @staticmethod
     def _limit(request, limit: int) -> None:
@@ -921,6 +974,10 @@ class CadApp:
             return self._methods(request, {"GET": lambda: self._handle_board(request, response, path, rest[0])})
         if kind == "kicad_pcb" and rest == ["models"]:
             return self._methods(request, {"GET": lambda: self._handle_board_models(response, path)})
+        if kind == "gsl" and rest == ["field"]:
+            return self._methods(request, {"GET": lambda: self._handle_field(request, response, path)})
+        if kind == "gsl" and len(rest) == 3 and rest[:2] == ["field", "textures"]:
+            return self._methods(request, {"GET": lambda: self._handle_field_texture(response, path, rest[2])})
         if kind == "kicad_sch" and rest == ["plot"]:
             return self._methods(request, {"GET": lambda: self._handle_schematic(request, response, path)})
         if kind in ROBOT_KINDS and (rest == ["structure"] or (len(rest) == 2 and rest[0] == "parts")):
@@ -1089,7 +1146,7 @@ class CadApp:
     # --- local: this computer's -------------------------------------------------
 
     def _local(self, request, response, rest) -> None:
-        """``/api/v1/local``: what a local engine does on this computer -- the explorer,
+        """``/api/v1/local``: what a local engine does on this computer -- the folder reads,
         files by path, Quick Edit's files, Reveal, Open in, the clipboard, Open's chooser, the page's link,
         the page's activity, cad's update (the update button)."""
         route = rest[0] if rest else ""
@@ -1240,7 +1297,7 @@ class CadApp:
         self._report_activity(payload)
         response.send_empty(204)
 
-    # --- the model library, the explorer and the home's Open -------------
+    # --- the model library, the folder reads and the home's Open ---------
 
     @property
     def recents(self):
@@ -1335,7 +1392,7 @@ class CadApp:
         response.send_bytes(200, png, "image/png", RAW_FILE_HEADERS)
 
     def _handle_folder(self, response, query):
-        """``GET /api/v1/local/folder``: the explorer's reads (``folders.py``): one folder's entries,
+        """``GET /api/v1/local/folder``: the folder reads (``folders.py``): one folder's entries,
         or, with ``q``, the CAD files under it whose path holds ``q``. A path that is not absolute
         is ``folders``' ValueError: a 400, through the funnel."""
         from .folders import list_folder, search_folder
@@ -1369,7 +1426,7 @@ class CadApp:
     # --- usage stats (telemetry) --------------------------------------------
 
     def _consent(self, share=None) -> dict:
-        """The app menu's Share anonymous usage data toggle: whether usage stats are shared (``share``,
+        """Settings' Telemetry switch: whether usage stats are shared (``share``,
         the key a change names too) and why, and, from the person's click, their answer, which changes it whenever. Nothing asks: telemetry is on by default once a
         ``cadgen`` command has said so (``cad_server/analytics.py``)."""
         from cad_server.analytics import PRIVACY_URL
@@ -1505,6 +1562,34 @@ class CadApp:
         if status >= 400 and "hint" not in body:
             body = {**body, "hint": _FUNNEL_HINTS.get(status, _ROUTES_HINT)}
         response.send_json(status, body)
+
+    def _handle_field(self, request, response, path):
+        """``GET /api/v1/documents/gsl/<id>/field``: what the page marches a GSL model with, the shader library
+        omega's gsl writes of it: ``fields.py`` owns the rules. It is made off the request and kept by the
+        model's bytes, answered 202 while it is made, 304 for the key a request names (``If-None-Match``),
+        compressed where the browser takes it. A model gsl does not compile is a 400 in gsl's words; a gsl that
+        cannot run on this computer a 503, ``gsl_unavailable``, with its own hint."""
+        from .compressed import Coded, send
+
+        status, body, key = self.fields.response(path or "", if_none_match=request.header("if-none-match"))
+        tag = (("etag", f'"{key}"'),) if key else ()
+        if status == 304:
+            response.send_bytes(304, b"", "", tag)
+            return
+        if isinstance(body, Coded):
+            send(request, response, status, body, "application/json; charset=utf-8", tag)
+            return
+        if status >= 400 and "hint" not in body:
+            body = {**body, "hint": _field_hint(status, str(body.get("error", "")))}
+        response.send_json(status, body)
+
+    def _handle_field_texture(self, response, path, name):
+        """``GET /api/v1/documents/gsl/<id>/field/textures/<name>``: one texture the model's field reads, as
+        raw texels in the format its field names: a file the field's payload names, and no other."""
+        found = self.fields.texture(path or "", name)
+        if found is None:
+            raise ApiError(404, f"the field has no texture {name!r}", "read its names from the document's field")
+        response.stream_file(found, os.stat(found), "application/octet-stream", RAW_FILE_HEADERS)
 
     def _handle_board_models(self, response, path):
         """``GET /api/v1/documents/kicad_pcb/<id>/models``: the board's 3D models table (``plots.BoardAnswers.models``):

@@ -6,7 +6,7 @@ import {
 import { ToolbarButton } from '@cad/ui/primitives/toolbar-button';
 import { cn } from '@cad/ui/utils';
 import { FLOATING_SURFACE_CLASS } from '../lib/floatingSurface.js';
-import SubToolbar, { SUB_TOOLBAR_WIDTH_CLASS } from '../renderers/kit/tools/SubToolbar.jsx';
+import SubToolbar from '../renderers/kit/tools/SubToolbar.jsx';
 import { DRAWING_SHORTCUTS, undoShortcuts } from '../renderers/kit/tools/toolShortcuts.js';
 import { ViewerHostContext } from '../host/context.js';
 import { toolFamily } from './tools.js';
@@ -14,10 +14,10 @@ import { useControlUsage } from '../usage/controls.js';
 import { useI18n } from '@cad/ui/i18n';
 
 /**
- * The drawing tools' sub-toolbar (`AnnotationToolbar`): two rows under the strip's Draw tool, on one surface, no rule
- * between them. The first is the tools that put ink down, a button each, the one in hand pressed (Pen, Highlighter,
+ * The drawing tools' sub-toolbar (`AnnotationToolbar`): one scrollable row under the strip's Draw tool. First come the
+ * tools that put ink down, a button each, the one in hand pressed (Pen, Highlighter,
  * Line, Arrow, Rectangle, Ellipse, Text: `DRAWING_CREATE_ENTRIES`) — choosing one is how Draw changes what it draws
- * with, its family taken up (`takeFamily`); the second, the Eraser, which takes ink already down
+ * with, its family taken up (`takeFamily`); next, the Eraser, which takes ink already down
  * (`DRAWING_EDIT_ENTRIES`), then what is drawn next, its colour, stroke width and placement (on the surface under each
  * point, or on the plane of the surface the mark starts on), then Undo, Redo and Clear, all the annotation session's
  * (`session.js`). The style is the tool in hand's own — the pen's, the highlighter's, the shapes' — and the eraser,
@@ -52,9 +52,9 @@ export const SHAPE_TOOL_ENTRIES = [
  */
 export const DRAWING_ROW_ENTRIES = ['freedraw', 'highlighter', 'line', 'arrow', 'rectangle', 'ellipse', 'text', 'eraser']
   .map(id => [...PENCIL_TOOL_ENTRIES, ...SHAPE_TOOL_ENTRIES].find(entry => entry.id === id));
-/** The drawing row's first row: the seven tools that put ink down. */
+/** The seven drawing tools that put ink down. */
 export const DRAWING_CREATE_ENTRIES = DRAWING_ROW_ENTRIES.slice(0, 7);
-/** Its second row's first: the tool that takes ink already down, the Eraser. */
+/** After the drawing tools, the tool that takes ink already down, the Eraser. */
 export const DRAWING_EDIT_ENTRIES = DRAWING_ROW_ENTRIES.slice(7);
 /**
  * The two families that draw, the tool modes the strip's one Draw tool takes up (`drawStripTool`): freehand
@@ -290,19 +290,18 @@ export function AnnotationStylePickers({ color, width = null, placement = null, 
 }
 
 const icon = Icon => <Icon className="size-3" strokeWidth={2} aria-hidden="true" />;
-const GROUP = 'flex items-center gap-1';
+const GROUP = 'flex shrink-0 flex-nowrap items-center gap-1';
 
 /**
- * The drawing tools' sub-toolbar (`kit/tools/SubToolbar.jsx`), under the strip while Draw is in hand: two rows on one
- * surface, the same for both families, no rule between them. First the tools that put ink down, as buttons, the one in
+ * The drawing tools' sub-toolbar (`kit/tools/SubToolbar.jsx`), under the strip while Draw is in hand: one row for both families. First the tools that put ink down, as buttons, the one in
  * hand pressed (Pen, Highlighter, Line, Arrow, Rectangle, Ellipse and Text; choosing one is all Draw needs to draw
  * with it); then the Eraser, and what is drawn next, its Colour (`annotationColors`, for the viewer's `colorScheme`,
  * or any from the wheel), Stroke width and Placement, each a dropdown laid out as the strip's are (kept per drawing
  * kind: the pen's, the highlighter's, the shapes'; greyed out under the Eraser), then Undo, Redo and Clear annotations.
  * Undo and Redo walk the view's one history (the session's `undo`, `redo`), as ⌘Z and ⇧⌘Z do (`useViewerShortcuts.js`),
  * each off where the history has no step that way, its tooltip its key (`undoShortcuts`, for the host's platform).
- * A flat view, where ink has nowhere to lie but the drawing, has no placement to choose (`placements={false}`). On a
- * phone, where the rows are as wide as the view, each wraps rather than scrolls.
+ * A flat view, where ink has nowhere to lie but the drawing, has no placement to choose (`placements={false}`).
+ * The row scrolls horizontally when its controls exceed the viewer's width.
  * @param {{ annotation: import('./session.js').AnnotationSession, colorScheme?: 'light' | 'dark', placements?: boolean }} props
  */
 export function AnnotationToolbar({ annotation, colorScheme = 'light', placements = true, takeFamily = null }) {
@@ -319,14 +318,11 @@ export function AnnotationToolbar({ annotation, colorScheme = 'light', placement
     active={!disabled && annotation.tool === id} aria-pressed={!disabled && annotation.tool === id} onClick={() => choose(id)}>
     {icon(Icon)}
   </ToolbarButton>;
-  // Two rows of seven on one surface, left-aligned on the row's padding, the gap between them the row's own 4px, no rule:
-  // the tools that put ink down (`DRAWING_CREATE_ENTRIES`), then the Eraser, which takes ink already down, beside what
-  // is drawn next — its Colour, Stroke width and Placement — then Undo, Redo and Clear.
-  return <SubToolbar label={t('annotate.controls')} data-annotation-controls="" className={cn('text-to-cad-annotation-toolbar flex-col flex-nowrap items-start', SUB_TOOLBAR_WIDTH_CLASS, 'data-[touch]:w-auto')}>
-    <div role="group" aria-label={t('annotate.drawTools')} className={cn(GROUP, 'flex-wrap')} data-annotation-row="create">
+  return <SubToolbar label={t('annotate.controls')} data-annotation-controls="" className="text-to-cad-annotation-toolbar">
+    <div role="group" aria-label={t('annotate.drawTools')} className={GROUP} data-annotation-row="create">
       {DRAWING_CREATE_ENTRIES.map(toolButton)}
     </div>
-    <div className={cn(GROUP, 'flex-wrap')} data-annotation-row="style">
+    <div className={GROUP} data-annotation-row="style">
       <div role="group" aria-label={t('annotate.editTools')} className={GROUP}>{DRAWING_EDIT_ENTRIES.map(toolButton)}</div>
       <AnnotationStylePickers label={t('annotate.style')} className={GROUP} disabled={disabled || erasing}
         colors={annotationColors(colorScheme)} color={style.color} width={style.strokeWidth}

@@ -85,9 +85,12 @@ class PluginZipTests(unittest.TestCase):
                  "an agent app's unsandboxed run", "codex --sandbox danger-full-access",
                  "claude --dangerously-skip-permissions", "codex --yolo", "chromium --no-sandbox",
                  '"defaultMode": "bypassPermissions"', "network_access = true", "disable the sandbox",
-                 "turn off the sandbox", "sandbox: off", 'sandbox_mode = "none"']
+                 "turn off the sandbox", "sandbox: off", 'sandbox_mode = "none"',
+                 "ask the person to approve that one `cad run`, through the app's own approval prompt, for that socket",
+                 "a local socket, which the person approves"]
         left = ["Inspecting, DRC, exports and snapshots run inside the sandbox.",
                 "A shell sandbox that refuses local sockets stops an edit", "a joint outside its range",
+                "No findings is not a manufacturability approval.",
                 "a sandboxed shell reaches the server", "It needs network access to fetch the three source files."]
         for text in found:
             self.assertTrue(plugin_zip.SANDBOX_OFF.search(text), text)

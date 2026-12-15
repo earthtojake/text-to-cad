@@ -87,6 +87,7 @@ class EveryTestRunsInCI(unittest.TestCase):
             r"^apps/web/(src|scripts)/.*\.test\.[cm]?js$",              # apps/web/scripts/run-tests.mjs
             r"^apps/mcp/src/.*\.test\.tsx?$",                          # apps/mcp vitest.config.mjs
             r"^apps/api/src/[^/]*\.test\.mjs$",                         # test-api.sh (node --test)
+            r"^apps/api/test/[^/]*\.test\.mjs$",                        # test-api-worker.sh (apps/api vitest.config.mjs)
             r"^scripts/test/check-(dependencies|kit-boundaries|ui-strings)\.test\.mjs$",  # test-js.sh
             r"^tests/python/packages/cad(_server|_mcp)?/(.*/)?test_[^/]*\.py$",  # test-python.sh, test-floor.sh
             r"^tests/python/packages/kicad/(.*/)?test_[^/]*\.py$",       # test-kicad.sh
@@ -474,7 +475,7 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
         for path in ("README.md", "CONTRIBUTING.md", "AGENTS.md", "docs/contributing/testing.md",
                      "skills/cad/SKILL.md", ".claude-plugin/plugin.json", "models/README.md",
                      "packages/cad/src/cad_server/engine/README.md",
-                     "packages/cad/src/cad_server/engine/docs/kinematics.md", "apps/api/package.json",
+                     "packages/cad/src/cad_server/engine/docs/kinematics.md", "apps/api/README.md",
                      ".github/workflows/release-publish.yml", "scripts/release/bump-version.sh"):
             with self.subTest(path=path):
                 self.assertEqual(jobs_for(path), set())
@@ -538,6 +539,9 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             "apps/web/README.md": jobs_on("web_client"),
             "apps/mcp/package.json": jobs_on("mcp", "packaging"),
             "apps/docs/package.json": jobs_on("docs", "core_js"),
+            # The API's Worker is tested in workerd; its handler's tests are static's, which runs on every change.
+            "apps/api/src/worker.mjs": jobs_on("api"),
+            "apps/api/package.json": jobs_on("api"),
             # The documentation site sets the install guide, the migration guides and its own pages,
             # and resolves their links: its build is their check. Its copy of the registry runs the
             # registry's test.
@@ -570,6 +574,8 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             "scripts/test/test-installed.sh": jobs_on("packaging"),
             # The fea skill's own suite needs the kernel.
             "skills/fea/SKILL.md": jobs_on("skills"),
+            # The implicits skill's GSL is compiled by the omega extra's gsl, installed in the skills job.
+            "skills/implicits/SKILL.md": jobs_on("skills"),
         }
         for path, expected in cases.items():
             with self.subTest(path=path):
@@ -581,11 +587,15 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
         # A fixture one language writes and another asserts is current runs that one test beside its own jobs.
         robot = route("packages/ui/src/renderers/robot/__fixtures__/anything.json")
         self.assertEqual(robot["packages_tests"], f"{PACKAGES}/cad_server/test_robot_payload.py")
+        field = route("packages/ui/src/renderers/field/__fixtures__/ball.gsl")
+        self.assertEqual(field["packages_tests"], f"{PACKAGES}/cad_server/viewer/test_field_fixtures.py")
         # The site's copies of the references run the tests that hold each to its generator.
         for copy, test in (("cli-reference", "cad_server/test_cli_reference.py"),
                            ("library-reference", "cad/test_library_reference.py")):
             self.assertEqual(route(f"apps/docs/src/lib/docs/{copy}.generated.json")["packages_tests"],
                              f"{PACKAGES}/{test}")
+        implicits = route("skills/implicits/SKILL.md")
+        self.assertEqual(implicits["skills_policy"], "tests/python/global/test_omega_reference.py")
         # The floor is the release tier's alone: no change to the packages selects it.
         self.assertFalse(jobs_on("floor") & packages)
 

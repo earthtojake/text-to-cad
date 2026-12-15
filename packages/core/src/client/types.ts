@@ -45,7 +45,7 @@ export interface CadServerInfo {
   pick?: boolean;
   /** `darwin`, `win32` or `linux`: which file manager Reveal opens. */
   platform?: string;
-  /** The person's home folder, `/`-separated: where the explorer starts with nowhere else to. */
+  /** The person's home folder, `/`-separated. */
   home?: string;
   /** The engine process answering (`os.getpid()`). */
   pid?: number;
@@ -256,7 +256,7 @@ export type ViewportBackground = 'light' | 'dark' | 'system';
 export type NavigationGizmo = 'axes' | 'cube';
 /**
  * One of the person's settings kept for every CAD view and shown live (`personSetting.js`): Display's Background,
- * Navigation and Show grid. Read as its first listener subscribes and as the person comes back to the page; `update` shows a choice
+ * Navigation and Show grid, and the navbar's Donate and Discord buttons. Read as its first listener subscribes and as the person comes back to the page; `update` shows a choice
  * at once and keeps it.
  */
 export interface PersonSetting<Value extends string | boolean> {
@@ -299,7 +299,7 @@ export interface CadWorkspaceService {
   openInApps(id: string, options?: CadRequestOptions): Promise<CadOpenInApps>;
   /** Open one of the document's files (`target`, from `openInApps`) in one of its apps, or `"default"`, the OS's own (`POST /api/v1/local/open`). */
   openIn(id: string, target: string, app: string): Promise<void>;
-  /** Whether the person's usage stats are sent; with `share`, their answer (the app menu's toggle). */
+  /** Whether the person's usage stats are sent; with `share`, their answer (Settings' Telemetry switch). */
   consent(share?: boolean): Promise<CadConsent>;
   /** The model area's Background, the person's for every CAD view: System (the default: the app's theme), Light or Dark. */
   background: PersonSetting<ViewportBackground>;
@@ -313,6 +313,11 @@ export interface CadWorkspaceService {
   navigation?: PersonSetting<NavigationGizmo>;
   /** Whether the person's 3D views show the floor grid, for every CAD view (on by default): a live store. Optional, as `navigation`. */
   grid?: PersonSetting<boolean>;
+  /**
+   * Whether the navbar shows its Donate and Discord buttons, for every CAD view (each shown by default): Settings'
+   * Community. A live store each. Optional, as `navigation`: without it, both are shown.
+   */
+  community?: { donate: PersonSetting<boolean>; discord: PersonSetting<boolean> };
   /** What's new: the releases whose notes the person has seen and the one the engine runs (null from a server before it); with `seen`, releases to add to them. */
   whatsNew(seen?: readonly string[]): Promise<CadWhatsNew | null>;
   /** A fresh link (`<expires>.<mac>`) for the page's own address, and when it expires (Unix seconds). */
@@ -326,6 +331,14 @@ export interface CadWorkspaceService {
   startUpdate(): Promise<Pick<CadServerInfo, 'release' | 'instance' | 'cadUpdate'>>;
   /** A failed update put away for every page, by its attempt's start (`at`). */
   dismissUpdate(at: number): Promise<Pick<CadServerInfo, 'release' | 'instance' | 'cadUpdate'>>;
+  /**
+   * Send feedback (`POST /api/v1/feedback`): the person's report, which the page's server forwards to the project's
+   * API with its release, platform and agent app (unless `include_context` is false). Answers the report's `id`;
+   * a report not taken rejects with a `CadFeedbackError`. Sent whatever the telemetry setting: the person pressed Send.
+   */
+  feedback(report: CadFeedbackReport): Promise<{ id: string }>;
+  /** What the server adds to a report (`GET /api/v1/feedback`): where it comes from, and its release, platform and agent app where known. */
+  feedbackContext(): Promise<{ source: 'viewer' | 'app'; version?: string; platform?: string; app?: string }>;
   /**
    * A `.kicad_pcb` drawn on the server as geometry per layer (its document's `plot`); the client never parses KiCad's files.
    * A `.kicad_sch`'s: `sheet` (a sheet's path, `/` the root) draws that sheet's page alone, `index: false` leaves the
@@ -377,6 +390,7 @@ export interface CadClientOptions {
   resources?: CadResourceProvider;
   origin?: string;
   fetch?: typeof globalThis.fetch;
+  /** The catalog poll's first interval; it doubles, up to 30 s, while the catalog is unchanged. 0 polls nothing. */
   pollIntervalMs?: number;
   /** Host visibility policy, evaluated at each polling interval. */
   shouldPoll?: () => boolean;
@@ -393,6 +407,32 @@ export interface CadPageCrash {
    * one of the page's own chunks its debug id, by which PostHog finds the chunk's source map. */
   frames: { file: string; function: string; line: number; column: number; chunk_id?: string }[];
 }
+
+/**
+ * A report as the page sends it (`feedback`), as JSON: up to 24 MiB with its screenshots. `alert` is a bug's error card, its paths already written as the file's
+ * name (`@cad/ui`'s `bugReport.js`); `language` the locale the page reads in. The server adds `source`, `version`,
+ * `platform` and `app`, the last three only where `include_context` is true, and refuses a report naming any of them.
+ */
+export interface CadFeedbackReport {
+  kind: 'bug' | 'idea' | 'other';
+  /** What the person wrote: required, but where `alert` is sent, which is then the report (absent, not empty). */
+  message?: string;
+  email?: string;
+  language?: string;
+  alert?: CadFeedbackAlert;
+  /** The person's own screenshots, sent whatever `include_context` says: at most 3, each at most 5 MiB decoded. */
+  screenshots?: CadFeedbackScreenshot[];
+  include_context: boolean;
+}
+export interface CadFeedbackAlert { title: string; message?: string; reason?: string; details?: string; file?: string }
+/** A screenshot as a report carries it: its type and its bytes in standard base64, with no `data:` prefix. */
+export interface CadFeedbackScreenshot { type: 'image/png' | 'image/jpeg' | 'image/webp'; data: string }
+/**
+ * A report not taken: `status` as the server answered it (`0`: no answer from the page's own server; `502` with
+ * `error` `unreachable`: none from the API), `error` the answer's words, and `retryAfter`, in seconds, where a 429
+ * said when to try again.
+ */
+export interface CadFeedbackError extends Error { status: number; error: string; retryAfter?: number }
 
 /** What `reportActivity` tells the page's server. */
 export interface CadActivity {

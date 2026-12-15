@@ -17,12 +17,20 @@ export function readDefaultFileParam() {
 }
 
 /**
+ * The address of the document `id` (`""` or null: the home, `/`), keeping the query the page carries: a link to it
+ * opens in a new tab as this page would show it (the navbar's logo, Home, links to `documentHref("")`).
+ */
+export function documentHref(id) {
+  const rest = new URLSearchParams(window.location.search).toString();
+  return `/${id || ""}${rest ? `?${rest}` : ""}`;
+}
+
+/**
  * Name the document `id` in the URL (`""` or null is none: the home, `/`), as a new history entry or
  * in place of this one. The query the page carries is kept.
  */
 export function writeDocumentId(id, { history = "push" } = {}) {
-  const rest = new URLSearchParams(window.location.search).toString();
-  const next = `/${id || ""}${rest ? `?${rest}` : ""}${window.location.hash}`;
+  const next = `${documentHref(id)}${window.location.hash}`;
   if (next === `${window.location.pathname}${window.location.search}${window.location.hash}`) return;
   if (history === "push") window.history.pushState({}, "", next);
   else window.history.replaceState({}, "", next);

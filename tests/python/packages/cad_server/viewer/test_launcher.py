@@ -184,8 +184,32 @@ class LauncherTest(unittest.TestCase):
 
         for name, reason in (('model.py', 'wrong_type'), ('gone.step', 'not_found')):
             with self.subTest(name=name), self.assertRaises(Unopened) as refused:
-                EngineApp.document(mock.Mock(), name, str(self.root))
+                EngineApp.document(mock.Mock(), name, str(self.root), mock.Mock())
             self.assertEqual(refused.exception.reason, reason)
+
+    def test_a_file_launched_and_never_opened_keeps_its_page_after_a_restart(self):
+        # An agent prints a file's link and nobody opens it before the engine restarts: the engine that follows
+        # finds the file by the record the launch wrote, so the link and `cad viewer <id>` still reach it; and
+        # Recents, which lists what a page opened, lists neither file.
+        from cad.engine.ids import file_id
+
+        parts = [self.root / 'a.stl', self.root / 'b.stl']
+        for part in parts:
+            part.write_text('solid x\nendsolid x\n', encoding='utf-8')
+        first = self.launch(*[part.name for part in parts])
+        a, b = (file_id(part) for part in parts)
+        self.assertEqual([row['id'] for row in first['documents']], [a, b])
+        self.stop_engine()
+        engine_daemon.start(self.env)  # its cleanup's stop_engine stops it
+        again = self.launch()
+        self.assertNotEqual(again['pid'], first['pid'], 'another engine, over the same state folder')
+        status, _, data = self.get(again, f'/api/v1/documents/{a}')
+        self.assertEqual(status, 200, data)
+        self.assertEqual(os.path.realpath(json.loads(data)['entry']['file']), os.path.realpath(parts[0]))
+        self.assertEqual([(row['id'], os.path.realpath(row['file'])) for row in self.launch(b)['documents']],
+                         [(b, os.path.realpath(parts[1]))])
+        status, _, data = self.get(again, '/api/v1/documents')
+        self.assertEqual((status, [row['id'] for row in json.loads(data)['documents']]), (200, []))
 
     def test_every_route_requires_token_and_keeps_host_and_post_gates(self):
         launch = self.launch()
@@ -298,7 +322,7 @@ class LauncherTest(unittest.TestCase):
 
     @unittest.skipIf(os.name == 'nt', 'Windows never deletes the folder a process runs in')
     def test_a_launch_from_a_folder_deleted_under_it_opens_home_and_reads_no_relative_file(self):
-        # A shell left in a folder removed under it: the page's explorer starts at home, and a relative FILE is
+        # A shell left in a folder removed under it: a relative FILE is
         # one that is not there, said in the contract's one document -- never a traceback.
         gone = self.root / 'gone'
         gone.mkdir()

@@ -122,8 +122,8 @@ class PluginManifestPolicyTest(unittest.TestCase):
 
     def test_the_install_short_link_reaches_the_homepage_install_box(self) -> None:
         # texttocad.dev/install is the short link to the install box in the hero (`#install`): the docs
-        # site redirects it, so moving the anchor or dropping the redirect breaks the link.
-        config = (REPO_ROOT / "apps" / "docs" / "next.config.ts").read_text(encoding="utf-8")
+        # site redirects it (its _redirects), so moving the anchor or dropping the redirect breaks the link.
+        config = (REPO_ROOT / "apps" / "docs" / "src" / "app" / "%5Fredirects" / "route.ts").read_text(encoding="utf-8")
         self.assertIn('{ source: "/install", destination: "/#install"', config)
         hero = (REPO_ROOT / "apps" / "docs" / "src" / "components" / "hero-section.tsx").read_text(encoding="utf-8")
         self.assertIn('id="install"', hero)

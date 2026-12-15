@@ -28,7 +28,7 @@ htmlcov/
 .cache
 .agents/
 .vite
-.vercel
+.wrangler
 node_modules
 dist
 coverage

@@ -65,18 +65,23 @@ These words mean one thing each, in the code, the commands and every document.
   `xbf` is the `.xbf` file the engine writes of one, and takes files alone. A document type is a file cad
   shows: each has a view. A file cad writes or checks and never shows is none, whatever cad does with it: an
   MJCF, MuJoCo's own model file, is an export's destination and the mujoco integration's to check, and
-  MuJoCo Studio shows it.
+  MuJoCo Studio shows it. A GSL model (`.gsl`), omega's, is a document type though it is text an agent writes:
+  cad shows it as the field it is (its view is `field`, the page marching it with no mesh), and the omega
+  integration's `gsl` is the tool behind its operations.
 - **Document**: one instance of a document type, either a file read on its own or one built from code.
 - **Integration**: our support for one third-party tool, named for the tool's own project (`build123d`,
-  `kicad`, `trimesh`, `mujoco`, `coacd`, `netgen`, `calculix`, `blender`), never for a capability. It is
+  `kicad`, `trimesh`, `mujoco`, `coacd`, `netgen`, `calculix`, `blender`, `omega`), never for a capability. It is
   three things: one extra, `cad[<name>]`, grouping the dependencies our code for it needs; our code for it --
   helpers that take its objects, producers and operations; and a process kind: in-process, separate process,
   or both. An integration has an operation of its own only on a file of its tool's that is no document type:
-  `check`, answering findings as a type's check does (`cad mujoco check robot.xml`, `cad.mujoco.check`).
-  The `orcaslicer` integration (`cad orcaslicer presets|complete`, `cad.orcaslicer`) is deprecated: it
-  completed the presets OrcaSlicer stores, from its own folders, for its command line, and cannot from
-  OrcaSlicer 2.5 on, which keeps the built-in ones in binary caches; a project saved from the app slices as
-  it is (law 28). It is kept, unlisted, for the 30 days law 14's first tier gives a command the skills used.
+  `check`, answering findings as a type's check does (`cad mujoco check robot.xml`, `cad.mujoco.check`),
+  or `thumbnails`, writing into one the pictures its printer's screen shows (`cad orcaslicer thumbnails
+  plate_1.gcode --image part.png`, `cad.orcaslicer.thumbnails`): OrcaSlicer's command line writes a G-code
+  that names its thumbnails and holds none. The `orcaslicer` integration's `presets` and `complete` are
+  deprecated: they completed the presets OrcaSlicer stores, from its own folders, for its command line, and
+  cannot from OrcaSlicer 2.5 on, which keeps the built-in ones in binary caches; a project saved from the app
+  slices as it is (law 28). They are kept, unlisted, for the 30 days law 14's first tier gives a command the
+  skills used.
 - **Dependency**: one installable package or binary, named only in the distribution's metadata and lock
   files, never in the API, the CLI or the docs. It becomes an integration only when we write code for that
   tool: OCP is a dependency of `build123d`, not an integration.
@@ -101,7 +106,10 @@ makes an edit cost what it changed, documents and their exports, kinematics and 
 materials, references to geometry, snapshots drawn by OCCT; the viewer (`cad viewer [FILE]`: a
 launcher for the engine’s one page, every document at `/<id>`, every file read by its absolute path); CAD beside an agent's chat (`cad mcp`: a stateless stdio peer of the engine’s
 HTTP MCP endpoint, with tools and the app page owned by the engine); the URDF and SRDF checks; a MuJoCo model's
-check (`cad.mujoco.check`: an MJCF compiled by MuJoCo's own compiler, what collides as what, its contact excludes); a 3D
+check (`cad.mujoco.check`: an MJCF compiled by MuJoCo's own compiler, what collides as what, its contact excludes); a GSL
+model's mesh checked against its field (`cad.gsl.validate`: omega's `gsl` meshes it, and the mesh is held closed,
+manifold, outward, inside its `@scene` box and to the volume omega's evaluator proves), and written as a GLB, an
+STL or a 3MF once it passes (`cad.gsl.export`: with values for the model's names, kept by what made it); a 3D
 document's manufacturing check (`cad.<type>.dfm(source, process="cnc"|"sheet"|"molding"|"printing")`:
 exact geometry measured by the build123d integration, a mesh by trimesh, judged against general, cited rules); a
 B-rep document's interference check (`cad.<type>.interference(source, poses=..., fits=...)`: every
@@ -276,8 +284,10 @@ renumbers the list and every citation in the same change.
     both run in the background and fail silently, and no start, command, build or tool call waits on
     them. The waits are the ones a person asks for by name (`cad update`; `cad plugin install`, which
     runs each agent app's own command and fetches the plugin from GitHub; `cad telemetry off`) and the
-    first fetch of an integration's environment, which says so in a line. The
-    pages load nothing from the internet (the server's **cad's own update** and **Telemetry**).
+    first fetch of an integration's environment, which says so in a line. A page's Send feedback is
+    one too: its server forwards the report and waits on the API for its answer, for at most 10 s
+    (30 s with screenshots), only because the person pressed Send. The pages load nothing from the internet (the server's
+    **cad's own update**, **Telemetry** and **HTTP**).
     *Pressure-test*: with every integration's environment made, and every request refused, then
     hanging, start a server, open a view, call each tool, and run a build, a snapshot and each
     integration's operation: each works, and nothing waits on a request.
@@ -347,7 +357,8 @@ renumbers the list and every citation in the same change.
     module of the server imports an integration's code. A command line an extra installs runs the same
     way (`cad run kicad-cli …`), headless in private homes, never one on PATH. cad runs the program its
     extra pins, unless `CAD_CCX` or `CAD_KICAD_CLI` names another copy of it. An integration with no
-    extra (`orcaslicer`, the standard library alone) runs in the command's own process.
+    extra (`orcaslicer`, the standard library and Pillow, cad's own dependency) runs in the command's own
+    process.
 28. **cad wraps a tool only where it adds something.** *The package.* A helper or a typed command for
     a third-party tool exists only where cad adds what the tool lacks, and says what: one result shape
     for a check (`cad kicad_pcb drc`), a safety guarantee (an edit that saves only when its block

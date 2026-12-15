@@ -60,7 +60,8 @@ test('the starting view is the app\'s frame before the server answers', async ()
   // The home's address: the home's navbar with its logo, no panel, and the indicator on the page's background.
   const home = await starting('http://cad.local/');
   try {
-    assert.ok(home.document.querySelector('[data-starting-view] header[data-viewer-navbar] .cad-navbar-logo'));
+    // The logo is Home, the same link to the home's address the app's is.
+    assert.equal(home.document.querySelector('[data-starting-view] header[data-viewer-navbar] a.cad-navbar-logo')?.getAttribute('href'), '/');
     assert.ok(home.document.querySelector('[data-starting-home] [data-loading-step]'));
     assert.equal(home.document.querySelector('aside[data-panel-loading]'), null);
     assert.deepEqual(home.fetched, []);

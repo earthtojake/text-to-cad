@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { ToolbarTooltipScope } from "@cad/ui/primitives/toolbar-button";
 import { cn } from "@cad/ui/utils";
-import { NAVBAR_ROW_CLASS } from "../../../lib/navbarRow.js";
+import { NAVBAR_CONTROLS_CLASS, NAVBAR_ROW_CLASS } from "../../../lib/navbarRow.js";
 import { SETTINGS_CARD_GAP_PX, SettingsCardDock } from "../view-settings/SettingsCard.jsx";
 
 /** How long Preview's chrome stays up after the pointer last moved, as a video player's controls do:
@@ -151,7 +151,7 @@ export function usePreviewIdle(root, active, held) {
  * host's notice, everything a person edits with — is hidden and inert while `active`. The host's
  * navbar is gone too (FileViewer hides it while the renderer says Preview is up); in its place, over
  * the view's top edge, Preview's own bar: the file's name at the left, as words, and `controls` at
- * the right (its settings and the way out), nothing else, on the frosted surface: the model shows through it.
+ * the right (its settings and the way out), nothing else, with no surface of its own: the picture runs under it.
  * It comes and goes with the playbar (`idle`, `usePreviewIdle`). Under its right end `panel`,
  * Preview's settings, a settings card docked at the view's right edge (`SettingsCard.jsx`'s dock, the Display
  * card's place under the navbar, here under the bar), sliding in from it while `panelOpen` and out again as it closes.
@@ -178,20 +178,22 @@ export default function PreviewChrome({ active, name = "", controls = null, pane
   </>;
 }
 
-// The navbar's row (`NAVBAR_ROW_CLASS`: the control and 12px, 40px, a phone's 48px, THE scale in `globals.css`, its rule
-// under it) on the frosted surface the panel is (`globals.css`, "The frosted surface"), so it reads as the navbar it
-// stands in for while the model shows through: the only part of the frame that redraws as it comes and goes. The name
-// is the navbar's, in the foreground; its controls the navbar's, muted.
+// The navbar's row (`NAVBAR_ROW_CLASS`: the control and 12px, 40px, a phone's 48px, THE scale in `globals.css`) with no
+// surface, no blur and no rule: the picture runs under it to the view's top edge, as a presentation does. Its ink is the
+// backdrop's (`scheme`), so it reads on the backdrop as the navbar's does on the navbar; its hover and open fills are a
+// wash of that ink (`globals.css`), which reads on any backdrop. The only part of the frame that redraws as it comes and
+// goes. The name is the navbar's, in the foreground; its controls the navbar's, in the foreground too (`globals.css`:
+// with no surface under them the muted ink was too faint).
 function PreviewBar({ name, controls, idle, scheme }) {
   const shown = usePreviewShown(idle);
   const reach = shown ? "pointer-events-auto" : "pointer-events-none";
   return <div data-preview-bar="" data-state={shown ? "visible" : "hidden"} {...idle?.hold("bar")}
     data-scheme={scheme ?? undefined}
-    className={cn(NAVBAR_ROW_CLASS, "pointer-events-none absolute inset-x-0 top-0 z-30 justify-between border-border text-foreground", scheme, PREVIEW_FADE_CLASS,
+    className={cn(NAVBAR_ROW_CLASS, "pointer-events-none absolute inset-x-0 top-0 z-30 justify-between border-transparent bg-transparent text-foreground", scheme, PREVIEW_FADE_CLASS,
       shown ? "opacity-100" : "opacity-0")}>
     <span data-preview-name="" className={cn("min-w-0 truncate px-1 text-sm text-foreground", reach)}>{name}</span>
-    {/* Its controls stand where the navbar's view buttons stood (`NavbarViewControls.jsx`): 2px apart, so Preview
+    {/* Its controls stand where the navbar's view buttons stood (`NavbarViewControls.jsx`): 4px apart, so Preview
         settings' cube is where Display's was. */}
-    {controls ? <div data-preview-controls="" className={cn("flex shrink-0 items-center gap-0.5", reach)}>{controls}</div> : null}
+    {controls ? <div data-preview-controls="" className={cn(NAVBAR_CONTROLS_CLASS, reach)}>{controls}</div> : null}
   </div>;
 }

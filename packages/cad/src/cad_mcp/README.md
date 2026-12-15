@@ -30,7 +30,9 @@ It holds no tool, view or document: the server does. What it does on its own, in
 - **Reaches the server running, never another**: each request asks the server's door for its HTTP endpoint and
   token. Where none runs, or one older than the release its start left running, a tool call is answered with cad's
   one line saying so, which
-  the agent relays, and anything else with an error carrying it. Which release it accepts is decided in one place,
+  the agent relays, and anything else with an error carrying it. Where its start failed, the line ends with why, in
+  parentheses (what the start failed with: the server's own reason, or its exit code), not only in the transport's
+  log. Which release it accepts is decided in one place,
   `cad_mcp.shim.start_server`.
 - **Says a server older than itself**: where the server it joined is older than this release (the plugin's),
   ``cad X is older than Y: run `cad update` `` (`shim.older`), added to the server's `instructions` and, once a

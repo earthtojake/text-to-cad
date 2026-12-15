@@ -13,8 +13,6 @@ import { useViewerHost } from "../../host/context.js";
 import { useViewerMobile } from "../../file-viewer/responsive.js";
 import { annotationAt, withGroups } from "../../annotation/geometry.js";
 import { promptView } from "../../annotation/views.js";
-import { backgroundGroup } from "../kit/shell/DisplaySettings.jsx";
-import { useControlUsage } from "../../usage/controls.js";
 import FlatViewFrame, { flatViewTools } from "../kit/shell/FlatViewFrame.jsx";
 import { useFlatHandover, useFlatTools } from "../kit/shell/useFlatView.js";
 import { readFileView, writeFileView } from "../kit/shell/fileView.js";
@@ -63,7 +61,7 @@ import { useSchematicDocument } from "./useSchematicDocument.js";
  * symbol enters its sheet, and a right-click opens the view's menu (every view's, `kit/shell/viewMenu.js`:
  * the reference, Select, Isolate and a pin's net, Show sheet on a sheet symbol, Up one sheet over bare
  * paper, and the framing). Each sheet keeps its view with the file: going back to one, or reopening the file, finds it where it was left.
- * Ink and measurements are the sheet's they were made on: showing another sheet lets them go. A schematic's one view setting is its Background (its Display card's one row): it has no layers, and its colours are the Background's.
+ * Ink and measurements are the sheet's they were made on: showing another sheet lets them go. A schematic's one view setting is its Background (the person's, in Settings): it has no layers, and its colours are the Background's.
  * A selected net is lit across the sheet shown, the rest stepped back, as KiCad's net highlight.
  */
 
@@ -93,10 +91,8 @@ function SchematicSurface({ view, data }) {
   const workspace = useWorkspaceDocument({ view, data });
   // The viewport's theme (`kit/look/useViewportTheme.js`): the person's Background, whatever the app's light or dark.
   // The picture — its paper, its strokes, the marks over it — is drawn in its scheme; the chrome keeps the app's.
-  const viewport = useViewportTheme(workspace.services.preferences, workspace.services.onPreferenceChange);
-  // Its view settings, Display's card (`kit/shell/DisplaySettings.jsx`): a drawing's one, the viewport's Background.
-  const usage = useControlUsage();
-  const viewGroups = [backgroundGroup({ value: viewport.background, onChange: viewport.setBackground }, t, usage.used)];
+  const viewport = useViewportTheme(workspace.services.preferences);
+  // Its one view setting, the viewport's Background, is the person's: Settings'. It has no display column.
   const colorScheme = viewport.scheme;
 
   // ---- the file's view: the sheet shown, its transform, what is isolated ----
@@ -562,7 +558,7 @@ function SchematicSurface({ view, data }) {
     <FlatViewFrame surface={SCHEMATIC_SURFACE} viewport={viewport} containerRef={containerRef} busy={document.loading || document.updating}
       file={file} mobile={mobile} compact={compact} chromeHidden={chromeHidden} failed={failed} loading={document.loading} loadingLabel={t("schematic.text.reading_schematic")}
       updating={document.updating} updateStatus={{ pending: true, label: t("schematic.text.updating_schematic") }} tools={index ? strip : []}
-      toolRow={index ? toolRow : null} viewGroups={viewGroups} panel={panel} panelControl={handover.panelControl} toolStack={handover.toolStack} onToolStackChange={handover.changeToolStack} notice={view.notice}
+      toolRow={index ? toolRow : null} panel={panel} panelControl={handover.panelControl} toolStack={handover.toolStack} onToolStackChange={handover.changeToolStack} notice={view.notice}
       quickEdit={index ? handover.quickEdit : null} alert={alert} cardAlert={handover.cardAlert} alertDismissal={handover.alertDismissal}
       shown={shown} onReload={view.reload} canvasRef={canvasRef} contextMenuItems={contextMenuItems}
       zoom={zoom} inspect={inspect}>

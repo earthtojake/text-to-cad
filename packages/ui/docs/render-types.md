@@ -40,9 +40,8 @@ renderer slice; no shared component learns its name.
 `tests/python/global/test_viewer_format_capability_policy.py` counts `RENDER_FORMAT.X` checks and
 `isMeshRenderFormat` / `isRobotRenderFormat` calls in the non-test sources of the engine document
 renderer (`packages/ui/src/renderers/xbf`): both budgets are 0 and may not grow. It also asserts
-that those sources, the file list's icon resolver (`file-viewer/navigation/entryIconKind.js`), the
-shared explorer (`file-viewer/navigation/FolderExplorer.jsx`) and the file source that feeds it
-(`cad-viewer/catalog.ts`) contain neither. `scripts/test/check-kit-boundaries.mjs`
+that those sources, the file list's icon resolver (`file-viewer/navigation/entryIconKind.js`) and the
+file source (`cad-viewer/catalog.ts`) contain neither. `scripts/test/check-kit-boundaries.mjs`
 (`npm run check:boundaries`) holds the kit the same way: `renderers/kit` names no file format and
 imports no file-family core module, `renderCapabilities.js` among them
 ([the rule and its check](cad-renderer.md#kit)). The table has a unit test of its own,

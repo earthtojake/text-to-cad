@@ -47,7 +47,7 @@ function LayerEye({ id, hidden, onToggle, label = null }) {
  * so the view and a snapshot never disagree; a set the preset does not draw reads as Custom. Under the
  * layers, **Layer display** (the other layers, the pours, the opacities), as
  * KiCad's Appearance panel has them (`BoardDisplay.jsx`): how the board is drawn, changed now and then, so
- * the panel's; the preset (Style) and the side (Side), changed often, are the Display card's. Last in Other,
+ * the panel's; the preset (Style) and the side (Side), changed often, are the display column's. Last in Other,
  * **3D models**: the parts' models in the 3D view (how many parts stand on one, and an eye), a seldom-used
  * control kept here in both modes so the panel never differs between them; in 2D it changes nothing drawn.
  *
@@ -117,7 +117,7 @@ export default function LayersSection({ sheet, display, onDisplayChange, colorSc
       </ul>)}
       {modelsRow && !groups.some(group => group.id === "other") ? <ul data-layer-group="other">{modelsRow}</ul> : null}
     </div>
-    {/* ONE hairline, as the Joints tab and the Display card draw theirs (the rows' line, 12px of air over and under it),
+    {/* ONE hairline, as the Joints tab and Preview's Settings card draw theirs (the rows' line, 12px of air over and under it),
         then the settings on the panel's lines. */}
     <div className="mt-3 border-t border-border pt-3" data-board-layer-rule="" />
     <div data-board-display-settings="layer-display">

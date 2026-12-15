@@ -27,7 +27,7 @@ cad_server/
                          #   registry), each a shell over the function or parser that does the work
   viewer/                # the engine's HTTP application (engine_app), launcher (main), routes
                          #   (http_app: /api/v1, its document kinds in kinds), files by
-                         #   absolute path (backend), a file's catalog row (scanner), the explorer's reads (folders), the model library
+                         #   absolute path (backend), a file's catalog row (scanner), a folder's reads (folders), the model library
                          #   every CAD view shares (recents), a STEP's and an .xbf's serve
                          #   by the engine and in-process document reads (documents), a DXF's
                          #   payload, drawn in a kernel process (drawings), a KiCad board's or schematic's plot (plots), a robot's
@@ -52,7 +52,9 @@ cad_server/
   background.py          # the model area's Background (Light, Dark or System) the person chose for the CAD views
   navigation.py          # the control a 3D view's corner turns the camera with: the axis balls or the view cube
   grid.py                # whether the person's 3D views show the floor grid
+  community.py           # whether the views' navbar shows its Donate and Discord buttons
   whats_new.py           # the releases whose What's new the person has seen
+  feedback.py            # a page's Send feedback, forwarded to the API with the release, platform and app
   updates.py             # the hourly read of the version feed, and PyPI asked for `cad update`
   notices.py             # the project's notices the feed carries: said after a command, in `cad doctor`
                          #   and to the viewer (`cadNotices`)
@@ -80,12 +82,19 @@ cad_server/
   names it: `cad model export <id>`, `cad xbf export`, `cad step snapshot`, `cad glb inspect`,
   `cad urdf validate`. `model` is a model the engine holds, by its document id, with no file. `export`,
   `snapshot` and `inspect` are shared by every type that has them; every other operation is named for
-  what it does -- `dfm`, `interference`, `solve`, `ranges`, `drc`, `erc`, `validate` -- each a check whose
+  what it does -- `dfm`, `interference`, `solve`, `ranges`, `drc`, `erc`, `validate`, `mesh` -- each a check whose
   findings carry a severity, a code and a location (`--json`). `cad <type> --help` lists a type's
   operations, `cad <type> <operation> --help` its options, and a file of another type is refused by name
-  (`cli/document_types.py`, each type's module `cli/<type>.py`).
-- **Integrations**, for a tool's own files that are no document type: `cad mujoco check MODEL.xml`
-  (`cli/integrations.py`). `cad orcaslicer presets|complete` are deprecated: unlisted, still run, and say so.
+  (`cli/document_types.py`, each type's module `cli/<type>.py`). A GSL model, omega's (`.gsl`), is a
+  document type, shown as its field: `cad gsl validate MODEL.gsl [--define NAME=NUMBER] [--depth N] [--strict]`
+  meshes it with omega-core's `gsl` and judges the mesh against the field, since `gsl` exits 0 on one it got
+  wrong (or judges the STL `--mesh` gives), in the environment of `cad[omega]` where this one lacks it; `cad gsl
+  export MODEL.gsl OUT.{glb,stl,3mf} [--define NAME=NUMBER] [--depth N]` writes that mesh once it passes, and
+  `cad gsl snapshot MODEL.gsl OUT.png` draws it as a GLB's still, both from the mesh kept by what made it; `cad
+  run gsl ...` is `gsl` as it is.
+- **Integrations**, for a tool's own files that are no document type: `cad mujoco check MODEL.xml` and `cad
+  orcaslicer thumbnails PLATE.gcode --image PICTURE.png` (`cli/integrations.py`). `cad orcaslicer
+  presets|complete` are deprecated: unlisted, still run, and say so.
 - **The server**: `cad server start` starts it, detached, and says so; `cad server stop` stops it;
   `cad server status` says whether it runs, its release, its workers and what they build.
   `cad server start --foreground` runs it in this process; `cad server --rotate-token` replaces the page
@@ -355,7 +364,7 @@ with their size, and the person deletes them once no such release is left.
 
 `analytics.py` describes each batch by the release that counted it and `app`, the agent app that ran it,
 detected (the MCP handshake's client name, else the markers an app sets in its shell, else `unknown`). A
-no, wherever it is said (`cad telemetry off`, the app menu's switch), is kept in the settings and asks the
+no, wherever it is said (`cad telemetry off`, Settings' Telemetry switch), is kept in the settings and asks the
 receiver to delete what was sent under the install id.
 
 **A run of `cad plugin install` is counted as it ends** (`cli/plugin.py`'s `_count`,
@@ -381,6 +390,25 @@ command's is.
 The engine's HTTP API is `/api/v1` (`viewer/http_app.py`, its document kinds `viewer/kinds.py`; the routes
 are listed in the engine README's **Wire format**): the pages are at the root, and every route they call
 is under it.
+
+**Send feedback** (`POST /api/v1/feedback`, `feedback.py`). The page's feedback dialog cannot reach the API itself
+(the CAD app's page is in a frame whose policy reaches only the engine), so it posts the report here: `{kind,
+message?, email?, language?, alert?, screenshots?, include_context}`, `kind` one of `bug`, `idea`, `other`; `message`
+what the person wrote, which a bug that carries its `alert` may leave out (empty, it is sent as none); `alert`, a
+bug's, the error card it came from (`title`, `message`, `reason`, `details`, `file`: the page writes the file's path
+as its name before it sends); `screenshots`, up to three the person added, each `{type, data}` (`image/png`,
+`image/jpeg` or `image/webp`, its bytes in standard base64 with no `data:` prefix, 5 MiB at most decoded), passed on
+as they came. The server adds where it comes from (`source`: `viewer`, or `app` for the CAD app's page) and,
+unless the person left them out (`include_context: false`), the release it runs (`version`), the platform and the
+agent app its telemetry counts the page's use under (`app`, none where it detects none), and posts it to the API's
+`/feedback` (`_internal/api.py`) with a 10 s timeout, 30 s with screenshots. `GET /api/v1/feedback` answers what it adds, which the dialog
+shows before the person sends it. A field that is the server's to say (`source`, `version`,
+`platform`, `app`, `schema`), and any the page does not send, is refused (400), as is a screenshot of another type,
+a fourth, or one that is not base64; a screenshot over 5 MiB, or a body over 24 MiB, is 413. Lengths are otherwise
+the API's to check. The page gets the API's answer as it came: `201 {"id"}`, `400 {"error"}`,
+`413`, `429` with its `Retry-After`, `503`; no answer at all is `502 {"error": "unreachable"}`. It is sent whatever
+the telemetry setting says, since the person pressed Send, and nothing is kept: a report that did not go is the
+page's to send again. A test points `CAD_API_URL` at a receiver of its own.
 
 The viewer exposes `POST /api/v1/local/clipboard` for explicit viewport PNG copies. It uses the same host
 and custom-header gates as other mutation routes, limits images to 20 MiB, and delegates native delivery

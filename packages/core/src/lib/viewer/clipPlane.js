@@ -1,10 +1,11 @@
 export const STEP_CLIP_AXES = Object.freeze(["x", "y", "z"]);
-// No clip object at all is no clip; a supplied one cuts unless it says `enabled: false`.
+// No clip object at all is no clip; a supplied one cuts unless it says `enabled: false`. The cut faces are the one
+// section colour (`sectionCaps.js`) unless `partColors` says `true`: each part's own colour is the person's choice.
 export const DEFAULT_STEP_CLIP_SETTINGS = Object.freeze({
   enabled: false,
   axis: "x",
   invert: false,
-  partColors: true
+  partColors: false
 });
 
 const AXIS_INDEX = Object.freeze({
@@ -41,7 +42,7 @@ export function normalizeStepClipSettings(value = null) {
     enabled: value.enabled !== false,
     axis: normalizeAxis(value.axis),
     invert: value.invert === true,
-    partColors: value.partColors !== false,
+    partColors: value.partColors === true,
     ...(at !== null ? { at } : {})
   };
 }

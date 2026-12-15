@@ -97,10 +97,8 @@ export async function runAnnotateScenario({ page, pane, errors, update }) {
   assert.deepEqual(row.map(([name]) => name), ['Pen', 'Highlighter', 'Line', 'Arrow', 'Rectangle', 'Ellipse', 'Text',
     'Eraser', 'Colour', 'Stroke width', 'Placement', 'Undo', 'Redo', 'Clear annotations']);
   assert.equal(await controls.getByRole('button', { name: 'Pen', exact: true }).getAttribute('aria-pressed'), 'true', 'the pen is in hand');
-  // Two rows of seven on one surface: the tools that put ink down on the first line, the rest on the second, under them.
   const tops = row.map(([, top]) => top);
-  assert.ok(tops.slice(0, 7).every(top => top === tops[0]) && tops.slice(7).every(top => top === tops[7]) && tops[7] > tops[0],
-    `seven on one line, seven on the next: ${JSON.stringify(tops)}`);
+  assert.ok(tops.every(top => top === tops[0]), `all drawing controls share one line: ${JSON.stringify(tops)}`);
   assert.equal(await controls.evaluate(row => Boolean(row.closest('[data-cad-tool-stack], [data-tool-panel]'))), false, 'not a panel of the stack');
   const [stripBox, rowBox] = await Promise.all([strip.boundingBox(), controls.boundingBox()]);
   assert.ok(rowBox.y >= stripBox.y + stripBox.height, 'the row hangs under the strip');

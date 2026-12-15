@@ -210,6 +210,25 @@ class ThicknessTest(unittest.TestCase):
         steps = _check(ramp).measurements["transitions"]["items"]
         self.assertGreater(min([step["transition_ratio"] for step in steps] or [99]), 3.0)
 
+    def test_a_pad_reads_its_section_wherever_it_stands(self) -> None:
+        # the pad's 20 mm top is 0.34 clear of its edges for an 8 mm ball; its samples, a lattice over the two
+        # triangles its rectangle is split into (by the diagonal the placement's rounding picks), read 0.29 to 0.34
+        # of it clear, and under 0.3 the top was narrow: the pad read its neighbours' 2 mm and was not too thick
+        pad = bd.extrude(bd.Rectangle(80, 60), 2, taper=3) + bd.Pos(0, 0, 5) * bd.Box(20, 20, 6)
+        for place in (bd.Location(),
+                      bd.Location((-126.57603161147873, -257.86590026404446, 159.7727318462442),
+                                  (-0.19920039016301794, 0.6931672437623573, -0.226972936588131), 344.89525799513285),
+                      bd.Location((208.3858639816827, -299.6730377666577, -174.16955116223332),
+                                  (0.8205438562083629, -0.06002544797266718, 0.9607178823485842), 143.07277970854122),
+                      bd.Location((35.577084966236896, -31.54507349938706, -185.58935082578034),
+                                  (0.46378843142870063, -0.7380658325667606, 0.28743024742233425), 41.94287555029402)):
+            with self.subTest(place=place):
+                up = bd.Vector(0, 0, 1).wrapped.Transformed(place.wrapped.Transformation())
+                result = _check(pad.moved(place), pull=f"{up.X():.15g},{up.Y():.15g},{up.Z():.15g}")
+                walls = [item["thickness_mm"] for item in result.measurements["thickness"]["items"]]
+                self.assertEqual(sum(abs(wall - 8.0) < 0.05 for wall in walls), 5, walls)  # the top and its sides
+                self.assertEqual(sum(f.code == "molding.wall_too_thick" for f in result.findings), 5)
+
     def test_a_step_reads_its_run_over_its_rise(self) -> None:
         # 2 to 3 mm: a sharp step reads 0, a 2 mm ramp 2 (under Hubs' 3: it fails), a 4 mm ramp 4 (it passes).
         for run, ratio, fails in ((0.0, 0.0, True), (2.0, 2.0, True), (4.0, 4.0, False)):

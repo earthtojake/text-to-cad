@@ -1,7 +1,7 @@
 /**
  * api.texttocad.dev: what text-to-cad talks to -- the version feed its hourly check reads, and the receiver
- * text-to-cad's telemetry is sent to -- served by this project's one function (`api/v1.js`, which vercel.json
- * sends every /v1 path to). A plain fetch handler over a `store` (PostHog's, posthog.mjs), so the host it runs on and
+ * text-to-cad's telemetry is sent to -- served by this project's Worker (worker.mjs), which hands it every /v1
+ * path. A plain fetch handler over a `store` (PostHog's, posthog.mjs), so the host it runs on and
  * the service behind it can change without a release of anything that calls it (README.md).
  *
  *   GET    /v1/releases        the version feed, PyPI's latest and the latest of each major (versions.mjs) ->
@@ -15,22 +15,26 @@
  *                              the limit per address and per install id (limit.mjs)
  *   POST   /v1/install         one report of where a run of the install command failed, with no working cad
  *                              to count it (install.mjs) -> 204, or 429 past the limit per address
+ *   POST   /v1/feedback        what a person sent from the viewer's or the CAD app's feedback form, through the
+ *                              local cad server (feedback.mjs) -> 201 {id}, 413 past its size, 429 past the limit
+ *                              per address, or 503 when it cannot be stored
  *   GET    /v1/health          -> 200, or 503 naming a missing setting (posthog.mjs: SETTINGS)
  *                              or PostHog's status when it will not take the project's keys
  *
  * It keeps no IP address and passes on nothing the batch does not name. The one thing it adds is the
- * country the host places the request in, on each of the batch's events and on a report of a failed install:
- * never the address it came from, nor anything finer.
+ * country the host places the request in, on each of the batch's events, on a report of a failed install and on
+ * a person's feedback: never the address it came from, nor anything finer.
  */
 import { Invalid, isUuid, Later, MAX_BYTES, rowsOf } from './events.mjs';
+import { feedbackOf, MAX_FEEDBACK_BYTES, screenshotsOf } from './feedback.mjs';
 import { MAX_REPORT_BYTES, reportOf } from './install.mjs';
 import { withoutNoise } from './noise.mjs';
 
 const COUNTRY = /^[A-Z]{2}$/; // ISO 3166-1 alpha-2, as the host gives it; anything else is no country
 const JSON_TYPE = /^application\/json\s*(?:;|$)/i; // a parameter, such as `; charset=utf-8`, is still JSON
-// The feed is the brake on a release for 0.11.12 to 0.11.18: a hold, or a release's hour coming to an end, reaches the
-// edge within six minutes of the function knowing it (five fresh, one more served stale while it refreshes). A failing
-// PyPI or function never blanks it: the edge serves the last answer on for a week. The notices are kept the same way.
+// The feed is the brake on a release for 0.11.12 to 0.11.18: a release's hour coming to an end reaches every location
+// within five minutes of the host knowing it, and a hold at once (a new version of the Worker: cache.mjs). A failing
+// PyPI never blanks it: each location serves the last answer on for a week. The notices are kept the same way.
 const FEED_CACHE = 'public, s-maxage=300, stale-while-revalidate=60, stale-if-error=604800';
 const LATER_SECONDS = 3600; // when a sender may try a schema this receiver does not read yet again
 
@@ -66,7 +70,7 @@ const senderOf = batch => {
   return parts.length ? ` (${parts.join(', ')})` : '';
 };
 // Which endpoint, by a name of ours: a path is the caller's to choose.
-const ENDPOINTS = new Set(['/v1/events', '/v1/forget', '/v1/install']);
+const ENDPOINTS = new Set(['/v1/events', '/v1/forget', '/v1/install', '/v1/feedback']);
 const refuse = (status, path, reason, batch) => {
   console.warn(`telemetry ${ENDPOINTS.has(path) ? path : 'request'} refused ${status}: ${reason}${senderOf(batch)}`);
   return reply(status, { error: reason });
@@ -79,12 +83,40 @@ async function json(request, most = MAX_BYTES, what = 'batch') {
 }
 
 // One more request under `key`, or the 429 that refuses it and says when to ask again: nothing is queued.
-function limited(limiter, key, path) {
-  const taken = limiter.take(key);
+async function limited(limiter, key, path) {
+  const taken = await limiter.take(key);
   if (taken.ok) return null;
   const refused = refuse(429, path, 'too many requests');
   refused.headers.set('retry-after', String(taken.retryAfter));
   return refused;
+}
+
+// A person's feedback (feedback.mjs), from the viewer's or the CAD app's form, which the local cad server posts on. The
+// address counts against a limit of its own before the body is read (limit.mjs), and the body is read whole only
+// within its size. A refusal is `Invalid`, answered 400 as any route's.
+async function feedback(request, path, { store, limiter, client, country }) {
+  const tooLarge = () => refuse(413, path, 'the feedback is too large');
+  if (Number(request.headers.get('content-length')) > MAX_FEEDBACK_BYTES) return tooLarge();
+  const refused = limiter && client ? await limited(limiter, `address ${client}`, path) : null;
+  if (refused) return refused;
+  const bytes = await request.arrayBuffer();
+  if (bytes.byteLength > MAX_FEEDBACK_BYTES) return tooLarge();
+  let body;
+  try { body = JSON.parse(new TextDecoder().decode(bytes)); } catch { throw new Invalid('the body is not JSON'); }
+  const row = { id: crypto.randomUUID(), created_at: new Date().toISOString(), ...feedbackOf(body), country };
+  const screenshots = screenshotsOf(body);
+  // Unstored, a report is answered so: the form keeps what the person wrote, for them to send again.
+  if (!store) {
+    console.error('feedback not stored: no database');
+    return reply(503, { error: 'feedback not stored' });
+  }
+  try {
+    await store.add(row, screenshots);
+  } catch (error) {
+    console.error('feedback not stored:', codeOf(error));
+    return reply(503, { error: 'feedback not stored' });
+  }
+  return reply(201, { id: row.id });
 }
 
 /**
@@ -99,10 +131,12 @@ function limited(limiter, key, path) {
  *   `releases` and `versions`: the version feed's two addresses (versions.mjs). `notices`: the project's notices
  *   (notices.mjs: `noticesOf`), none by default. `limiter`: how often one caller may
  *   ask to forget (limit.mjs), by `client`, the address the host says the request came from, and by install id.
- *   `installLimiter`: how often one `client` may report a failed install.
+ *   `installLimiter`: how often one `client` may report a failed install. `feedback`: where a person's feedback is
+ *   kept (feedback.mjs: `feedbackStore`), none when the host has no database. `feedbackLimiter`: how often one `client`
+ *   may send feedback.
  */
 export async function handle(request, store, { missing = [], country, versions, releases, notices = [], limiter, installLimiter,
-  client } = {}) {
+  feedback: feedbackKept, feedbackLimiter, client } = {}) {
   const { pathname } = new URL(request.url);
   const path = pathname.replace(/\/+$/, '');
   const placed = COUNTRY.test(country ?? '') ? country : null;
@@ -111,9 +145,9 @@ export async function handle(request, store, { missing = [], country, versions, 
     // Unhealthy without its settings, or with a service that will not take its keys: a deploy's check fails
     // rather than shipping an API that drops every batch or cannot delete what an opt-out asks it to. The
     // service's answer by its code alone.
-    // One feed for everyone at each address, never a reply to anything a request says: PyPI's, which the edge
-    // keeps five minutes and serves on while PyPI or the function fails. It asks no telemetry service, so it
-    // answers even when telemetry cannot. With no feed at all, a 503 the edge keeps nowhere.
+    // One feed for everyone at each address, never a reply to anything a request says: PyPI's, which each location
+    // keeps five minutes and serves on while PyPI fails. It asks no telemetry service, so it answers even when
+    // telemetry cannot. With no feed at all, a 503 kept nowhere.
     const feedOf = path === '/v1/releases' ? releases : path === '/v1/versions' ? versions : undefined;
     if (feedOf && request.method === 'GET') {
       const feed = await feedOf();
@@ -149,8 +183,11 @@ export async function handle(request, store, { missing = [], country, versions, 
     // Where a run of the install command failed, from a computer with no working cad to count it: one report, under
     // an id made for that run alone, so nothing here is kept under an id that lasts and there is nothing to forget.
     // Open to anyone, so one address may report only so often (limit.mjs): a run reports at most once.
+    if (path === '/v1/feedback' && request.method === 'POST') {
+      return await feedback(request, path, { store: feedbackKept, limiter: feedbackLimiter, client, country: placed });
+    }
     if (path === '/v1/install' && request.method === 'POST') {
-      const refused = installLimiter && client ? limited(installLimiter, `address ${client}`, path) : null;
+      const refused = installLimiter && client ? await limited(installLimiter, `address ${client}`, path) : null;
       if (refused) return refused;
       await store.report(reportOf(await json(request, MAX_REPORT_BYTES, 'report')), { country: placed });
       return reply(204);
@@ -162,13 +199,13 @@ export async function handle(request, store, { missing = [], country, versions, 
     // client takes as a deletion it still owes.
     if (path === '/v1/forget' && request.method === 'POST') {
       if (limiter && client) {
-        const refused = limited(limiter, `address ${client}`, path);
+        const refused = await limited(limiter, `address ${client}`, path);
         if (refused) return refused;
       }
       const { install } = await json(request) ?? {};
       if (!isUuid(install)) return refuse(400, path, 'not an install id');
       if (limiter) {
-        const refused = limited(limiter, `install ${install.toLowerCase()}`, path);
+        const refused = await limited(limiter, `install ${install.toLowerCase()}`, path);
         if (refused) return refused;
       }
       await store.forget(install);

@@ -19,7 +19,8 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
     "mesh",
     "drawing",
     "robot",
-    "plot"
+    "plot",
+    "field"
   ],
   "documentTypes": [
     {
@@ -206,6 +207,22 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
         "snapshot",
         "inspect",
         "erc"
+      ],
+      "decorator": false
+    },
+    {
+      "id": "gsl",
+      "title": "GSL",
+      "wire": "gsl",
+      "extensions": [
+        ".gsl"
+      ],
+      "mime": "text/plain; charset=utf-8",
+      "view": "field",
+      "operations": [
+        "export",
+        "snapshot",
+        "validate"
       ],
       "decorator": false
     }

@@ -25,3 +25,21 @@ it("Measure's row lists its measurements as chips, each with its card and its X,
   fireEvent.click(screen.getByRole('button', { name: 'Clear measurements' }));
   expect(clear).toHaveBeenCalledOnce();
 });
+
+it('leaves room for Clear and groups measurements beyond the first line under More', () => {
+  // jsdom has no layout: three measurement chips fit before a fourth starts the next line.
+  const top = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+    if (!this.hasAttribute('data-quick-edit-ref')) return 0;
+    return Math.floor(Array.from(this.parentElement!.children).indexOf(this) / 3) * 24;
+  });
+  try {
+    const measurements = Array.from({ length: 9 }, (_, index) => item(`m${index}`, index + 1));
+    render(<MeasurementsBar measure={{ measurements, onDelete() {}, hover() {}, clear() {} } as any} />);
+    const row = screen.getByRole('toolbar', { name: 'Measurements' });
+    expect(row.querySelectorAll('[data-quick-edit-ref]')).toHaveLength(2);
+    expect(row.querySelector('[data-quick-edit-ref-more]')!.textContent).toContain('7');
+    expect(row.lastElementChild?.getAttribute('aria-label')).toBe('Clear measurements');
+  } finally {
+    top.mockRestore();
+  }
+});

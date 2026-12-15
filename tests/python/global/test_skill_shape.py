@@ -19,7 +19,7 @@ SKILLS = sorted(path for path in (REPO / "skills").iterdir() if path.is_dir())
 MAX_DESCRIPTION = 1024
 #: The skills that make something a person keeps, which say how to check each change. The other two review a
 #: file someone else made: their whole text is the check.
-MAKES = {"cad", "engineering-drawing", "pcb", "print3d", "render", "robot-simulation"}
+MAKES = {"cad", "engineering-drawing", "implicits", "pcb", "print3d", "render", "robot-simulation"}
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 FENCED = re.compile(r"^ *```.*?^ *```", re.S | re.M)
 

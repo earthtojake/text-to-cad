@@ -14,8 +14,7 @@ import { PANEL_ACTION_CLASS } from "../inspector/PanelActions.jsx";
 import { SliderField } from "../inspector/SliderField.jsx";
 
 /**
- * A settings card (`docs/design-system.md`, "The settings cards"): the view's **Display** card and Preview's **Settings**,
- * docked at the view's right edge, the sidebar's peek card's mirror. Its box is `SETTINGS_CARD_WIDTH_PX` wide on a
+ * A settings card (`docs/design-system.md`, "The settings cards"): Preview's **Settings**, docked at the view's right edge, the sidebar's peek card's mirror. Its box is `SETTINGS_CARD_WIDTH_PX` wide on a
  * desktop (`--cad-card-min` on a phone), its surface the peek card's (its border, the
  * sidebar's colour, its shadow and radius), and it slides in from the right edge and back out as the peek does from the
  * left (`file-viewer/panelPeek.js`'s `PANEL_PEEK_IN_RIGHT_CLASS` and `PANEL_PEEK_OUT_RIGHT_CLASS`, the peek's durations and
@@ -48,12 +47,6 @@ import { SliderField } from "../inspector/SliderField.jsx";
 export const SETTINGS_CARD_WIDTH_PX = 288;
 /** The card's gap to the view's edges, the peek card's. */
 export const SETTINGS_CARD_GAP_PX = PANEL_PEEK_GAP_PX;
-/**
- * The card's layer (`docs/design-system.md`, "Layering"): the view's top layer's (`ViewFrame.jsx`'s strip and Quick Edit),
- * drawn after it, so over the strip, the corner's cube or zoom and the picture; menus, tooltips and dialogs, portalled
- * to the page's end on the same layer, stand over it.
- */
-export const SETTINGS_CARD_LAYER_CLASS = "z-50";
 // Its content's inset from the card's outer edge: the peek card's (the panel's inset, less the gap), and so less its
 // 1px border as padding. The title's 16px line stands 4px above the inset line, so its capitals' tops are on it; the X's
 // 12px glyph ends on the inset line at the right and is centred on the title's capitals; Reset's 28px button hangs 8px
@@ -147,8 +140,8 @@ const inkKind = row => (row.kind === "switch" ? "switch" : row.kind === "heading
 /**
  * The card: its title and X at the top, its sections, and its Reset at the bottom right (the panel's own, as Params'
  * is: off while there is nothing to put back). Over a short view its sections scroll between the title and Reset,
- * which stay. `closeOnEscape`: Escape in it (a popup of its own first) is `onClose`'s, as the X is (Display's; Preview's
- * Escape is Preview's own, its way out).
+ * which stay. `closeOnEscape`: Escape in it (a popup of its own first) is `onClose`'s, as the X is (Preview's
+ * Escape is Preview's own, its way out, so its card has none).
  * @param {{ title: string, closeLabel: string, onClose(): void, sections: object[][], resetLabel?: string,
  *   onReset?: (() => void) | null, resetDisabled?: boolean, resetProps?: object, closeOnEscape?: boolean }} props  Other props go on the card.
  */

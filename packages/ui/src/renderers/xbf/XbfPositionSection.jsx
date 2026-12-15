@@ -201,7 +201,7 @@ function PositionBody({ kinematics, values, couplings = null, preset, onValues, 
       onValueChange={next => write(control, next ?? currentValue)} />;
   };
   // Its mechanism's motion, where the shell hands it here (`JointsMotionContext`): the tab's top section, then one
-  // hairline and the joints, as the Display card's sections are (the tab is "Joints": no heading repeats it); one
+  // hairline and the joints, as Preview's Settings card's sections are (the tab is "Joints": no heading repeats it); one
   // Reset for both.
   const held = routine && !routine.disabled ? routine : null;
   return <ToolPanel id="position" title={t("position.title")} label={t("position.controls")} fit="details">

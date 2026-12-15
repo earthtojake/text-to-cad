@@ -109,7 +109,7 @@ function measurePanel() {
   const shown = element => {
     for (let node = element; node && node !== panel; node = node.parentElement) {
       const style = getComputedStyle(node);
-      if (style.visibility === 'hidden' || style.display === 'none' || node.hidden || node.getAttribute('aria-hidden') === 'true' && style.visibility !== 'visible' && node.closest('[data-tab-ruler], [data-more-ruler]')) return false;
+      if (style.visibility === 'hidden' || style.display === 'none' || node.hidden) return false;
       if (node.classList.contains('invisible') || node.classList.contains('sr-only')) return false;
     }
     const rect = element.getBoundingClientRect();
@@ -173,23 +173,15 @@ const open = async (t, file, viewport = { width: 1280, height: 800 }) => {
   return { page, pane, errors };
 };
 
-/** Every tab's id, shown or in the row's ⋯; a single tab's panel answers one with no id. */
+/** Every tab's id; a single tab's panel answers one with no id. */
 async function tabIds(pane) {
   return pane.locator('[data-flat-panel] [data-flat-panel-section], [data-flat-panel] [role=tabpanel]').evaluateAll(nodes =>
     [...new Set(nodes.map(node => node.getAttribute('data-flat-panel-section') || node.id.replace(/^flat-panel-body-/, '')).filter(Boolean))]);
 }
 async function chooseTab(page, pane, id) {
-  // The row's fit settles after a choice (a tab from ⋯ takes the last shown one's place): read it once it has.
-  await settle(page);
+  // Every tab is in the head's row (scrolled into view as it is chosen).
   const tab = pane.locator(`[data-flat-panel] [data-flat-panel-tab="${id}"]`);
-  if (await tab.count()) { await tab.click(); return; }
-  const more = pane.locator('[data-flat-panel] [data-flat-panel-more]');
-  if (await more.count()) {
-    // A menu still closing from the last choice takes no press: open it once it has gone.
-    await page.locator('[data-flat-panel-more-menu]').waitFor({ state: 'detached' });
-    await more.click();
-    await page.locator(`[data-flat-panel-more-tab="${id}"]`).click();
-  }
+  if (await tab.count()) { await tab.click(); await settle(page); }
 }
 const settle = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
@@ -261,12 +253,12 @@ for (const file of Object.keys(FILES)) {
       assert.equal(clientWidth, 215, `${file}, ${tab}: the 216px panel, inside its 1px rule`);
       assert.deepEqual(offInset({ clientWidth, items }), [], `${file}, ${tab}: every piece on the inset`);
     }
-    // The navbar's panel toggle's icon, over the panel, on the same line.
-    const toggle = await page.evaluate(() => {
-      const icon = document.querySelector('[data-testid="one"] [data-navbar-panel="left"] svg').getBoundingClientRect();
-      return icon.left - document.querySelector('[data-testid="one"] [data-flat-panel]').getBoundingClientRect().left;
+    // The navbar's first glyph, the logo's drawn mark (2px inside its 16px image), over the panel, on the same line.
+    const mark = await page.evaluate(() => {
+      const image = document.querySelector('[data-testid="one"] [data-viewer-navbar] [data-navbar-logo] img').getBoundingClientRect();
+      return image.left + 2 - document.querySelector('[data-testid="one"] [data-flat-panel]').getBoundingClientRect().left;
     });
-    assert.ok(Math.abs(toggle - INSET) <= 0.5, `${file}: the navbar's toggle's icon at ${toggle}px`);
+    assert.ok(Math.abs(mark - INSET) <= 0.5, `${file}: the navbar's logo's mark at ${mark}px`);
     // Opening the search (its icon, or /) and closing it move nothing under the head: the body's top, the open tab's
     // first row and the scroll stay at their pixel, in a single title's row (the drawing) and the tabs' (the model, its
     // last tab open: not one the search covers).

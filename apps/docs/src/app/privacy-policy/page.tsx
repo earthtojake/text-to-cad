@@ -4,13 +4,13 @@ import { IssuesLink, LegalPage, LegalSection } from "@/components/legal-page";
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description:
-    "How Thompson Labs LLC handles personal data for text-to-cad: what is collected, including text-to-cad's telemetry (usage counts and crash reports), its install command's failure report, its hourly version check and its automatic updates, why, who receives it, how long it is kept, and your controls.",
+    "How Thompson Labs LLC handles personal data for text-to-cad: what is collected, including text-to-cad's telemetry (usage counts and crash reports), its install command's failure report, its hourly version check and its automatic updates, and the feedback you send, why, who receives it, how long it is kept, and your controls.",
   alternates: { canonical: "/privacy-policy" },
 };
 
 export default function PrivacyPolicyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="November 27, 2026">
+    <LegalPage title="Privacy Policy" updated="December 10, 2026">
       <LegalSection>
         <p>
           This policy describes how Thompson Labs LLC (“we”, “us”) handles personal data for
@@ -137,8 +137,8 @@ export default function PrivacyPolicyPage() {
             install script where it happened -- never the error’s message, a path or a file name. Our
             server adds the country the request comes from, which it works out from your IP address; it
             keeps neither the address nor anything finer than the country (to refuse a flood of reports,
-            it counts those from one address for ten minutes, under a scrambled form of the address held
-            only in memory). Like any request, it reaches our host with your IP address, the time and the
+            it counts those from one address for a minute, under a scrambled form of the address, never
+            the address itself). Like any request, it reaches our host with your IP address, the time and the
             user agent of the program that sent it (curl, wget, PowerShell or Python). When you run the
             install command, it says in a line near its start that it may send this report, wherever it
             could. When text-to-cad itself runs it (releases 0.11.12 and 0.11.13 do, and an earlier
@@ -146,6 +146,19 @@ export default function PrivacyPolicyPage() {
             says no such line: it then sends a report only if text-to-cad had already told you on that
             computer what it sends, or you had said yes, and never for a failure before the script’s
             Python part runs. Section 5 says when none is sent.
+          </li>
+          <li>
+            <strong>Feedback, when you send it:</strong> the feedback form in the CAD app and the viewer
+            sends nothing until you press Send. Then it sends to api.texttocad.dev: whether it is a bug, an
+            idea or something else; what you wrote (which a bug reported from an error may leave out); your
+            email address, only if you give one so we can reply; up to three screenshots, only if you take
+            or add them, shown with a file’s name instead of its path and drawn again in your browser, which
+            drops a photo’s metadata, such as where it was taken; and, unless you turn off Include
+            diagnostics, the text-to-cad version, your operating system, which agent app ran it, its
+            language and, for a bug, the error you were shown, with every file and folder path taken out.
+            Our server adds the country the request comes from, which it works out from your IP address; it
+            keeps neither the address nor the user agent. Feedback is kept privately and never
+            combined with telemetry.
           </li>
           <li>
             <strong>The version check and automatic updates:</strong> at most once an hour, text-to-cad’s
@@ -171,8 +184,7 @@ export default function PrivacyPolicyPage() {
           </li>
           <li>
             <strong>This website:</strong> page views, with the referring page, browser, device type
-            and country, and which product on the Shop page you click through to a store, through
-            Vercel Web Analytics, which sets no cookies. Each request also
+            and country, counted by Cloudflare Web Analytics, which sets no cookies. Each request also
             includes standard metadata: your IP address, the time and the user agent.
           </li>
         </ul>
@@ -188,8 +200,8 @@ export default function PrivacyPolicyPage() {
             Request metadata: only to deliver, secure and troubleshoot api.texttocad.dev and this
             website.
           </li>
-          <li>Page-view and Shop-click statistics: only to understand, in aggregate, how this website is used.</li>
-          <li>Version checks: only to answer them; we keep nothing from them beyond our host’s request logs.</li>
+          <li>Page-view statistics: only to understand, in aggregate, how this website is used.</li>
+          <li>Version checks: only to answer them; we keep nothing from them.</li>
           <li>
             Telemetry: only to understand, in aggregate, how many people use text-to-cad and how
             often, how many files they work on and in which formats, what they build and how long it
@@ -204,6 +216,10 @@ export default function PrivacyPolicyPage() {
             The install command’s failure reports: only to see, in aggregate, where installs fail before
             text-to-cad works, and to fix that.
           </li>
+          <li>
+            Feedback: only to read it, to fix what it reports and weigh what it asks for, and, when you
+            gave your email, to reply to you.
+          </li>
         </ul>
         <p>
           We do not sell personal data, use it for advertising, or build profiles of you, and we do
@@ -214,7 +230,7 @@ export default function PrivacyPolicyPage() {
       <LegalSection title="3. Who receives it">
         <ul>
           <li>
-            <strong>Vercel Inc.</strong>, which hosts this website and api.texttocad.dev
+            <strong>Cloudflare, Inc.</strong>, which hosts this website and api.texttocad.dev
             and processes their requests for us, and <strong>PostHog, Inc.</strong>, which stores and
             analyzes telemetry and the install command’s failure reports for us. PostHog never sees your
             IP address: only our server sends them to it, with the country it worked out and PostHog’s
@@ -239,21 +255,23 @@ export default function PrivacyPolicyPage() {
       <LegalSection title="4. How long we keep it">
         <ul>
           <li>
-            Vercel, our host, records each request to api.texttocad.dev and this website
-            in its request logs, with the IP address, time and user agent it arrived with. We use those
-            logs only to run and secure the services, and they are deleted within 30 days.
+            Cloudflare, our host, receives each request to api.texttocad.dev and this website with the
+            IP address, time and user agent it arrived with, and uses them only to deliver and protect the
+            services. We keep no request logs: api.texttocad.dev’s log holds only the lines our server
+            writes (below), never an IP address, and they are deleted within 7 days.
           </li>
           <li>
-            Website analytics are kept as aggregate page-view statistics. The visitor identifier
-            Vercel derives from a request is discarded after 24 hours.
+            Website analytics are kept by Cloudflare as aggregate page-view statistics, with no identifier
+            of a visitor.
           </li>
           <li>
             Telemetry is kept by PostHog for as long as our plan with it keeps events, currently one
             year, then deleted. We do not store IP addresses with it. Your install ID travels in the
-            body of each request, which our host’s request logs do not record, and we never combine
-            telemetry with those logs. The one exception is a batch our server refuses as malformed:
-            its logs then keep the name of the rule it broke and the text-to-cad version that sent it,
-            never your install ID or any other value from it. Turning telemetry off deletes everything stored under your
+            body of each request, which no log records, and we never combine telemetry with request
+            metadata. The exceptions are a batch our server refuses, as malformed or
+            as newer than it reads, and a crash report it leaves out as never text-to-cad’s bug: its logs then
+            keep the name of the rule the batch broke, or of what it left out and how many, with the
+            text-to-cad version that sent it, never your install ID or any other value from it. Turning telemetry off deletes everything stored under your
             install ID; PostHog carries the deletion out in the background, which can take some days.
             If our server cannot be reached at that moment, text-to-cad asks again until it can.
           </li>
@@ -262,6 +280,10 @@ export default function PrivacyPolicyPage() {
             do not store IP addresses with them. A report carries no install ID and nothing that lasts
             beyond its one run, so turning telemetry off cannot find one that was already sent; a
             malformed report is logged as a malformed batch is, by the name of the rule it broke alone.
+          </li>
+          <li>
+            Feedback, and any screenshots with it, is kept until we have dealt with it, or until you ask us
+            to delete it.
           </li>
           <li>Everything text-to-cad stores locally stays on your computer until you delete it.</li>
         </ul>
@@ -332,6 +354,10 @@ export default function PrivacyPolicyPage() {
             removes everything it stored on your computer, including its recent-files list.
           </li>
           <li>You can block this website’s analytics with your browser’s settings or a content blocker.</li>
+          <li>
+            Feedback is sent only when you press Send. To have feedback you sent deleted, send feedback
+            quoting the reference it gave you; we delete it.
+          </li>
           <li>
             You can ask us what personal data we hold about you, or ask us to delete it, using the
             contact below.

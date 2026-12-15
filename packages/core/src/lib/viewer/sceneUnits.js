@@ -16,6 +16,8 @@
 export const GLB_SCENE_UNITS = Object.freeze({ unit: "m", perWorld: 0.001 });
 /** @type {SceneUnits} */
 export const ROBOT_SCENE_UNITS = Object.freeze({ unit: "m", perWorld: 1 });
+/** A field (a GSL model) is drawn in its own millimetres. @type {SceneUnits} */
+export const FIELD_SCENE_UNITS = Object.freeze({ unit: "mm", perWorld: 1 });
 /** @type {SceneUnits} */
 export const UNITLESS_SCENE_UNITS = Object.freeze({ unit: "", perWorld: 1 });
 

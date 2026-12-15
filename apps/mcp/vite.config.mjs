@@ -176,7 +176,7 @@ function inlineDocument() {
   };
 }
 
-// Which build this is, for the version the app menu shows (src/App.tsx): none for the release's
+// Which build this is, for the version Settings' About shows (src/App.tsx): none for the release's
 // own, this checkout's commit for any other (@cad/ui/build-id).
 const appRoot = fileURLToPath(new URL('.', import.meta.url));
 const { version } = JSON.parse(fs.readFileSync(new URL('package.json', import.meta.url), 'utf8'));

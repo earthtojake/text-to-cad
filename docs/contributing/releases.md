@@ -21,7 +21,7 @@ tests, so those still run when a stamp is wrong.
 - **Making one**: [shipping](#shipping-a-release),
   [the OpenAI upload](#submitting-the-plugin-to-openai), [resuming](#resuming-and-republishing),
   [rehearsing](#rehearsing-on-build-test), [fallbacks](#local-and-manual-fallbacks),
-  [the docs site](#redeploying-the-docs-site)
+  [the docs site](#the-docs-site)
 - **What it stands on**: [the install branches](#the-install-branches),
   [the version feed](#the-version-feed), [repository settings](#repository-settings)
 
@@ -40,7 +40,8 @@ What a release builds, and where it goes:
 - **The plugin ZIP**, `cad-openai-plugin-<version>.zip`, to the GitHub Release
   ([Submitting the plugin to OpenAI](#submitting-the-plugin-to-openai)).
 - **The pages' source maps**, to PostHog and the GitHub Release.
-- **The docs site**, deployed from the release commit.
+- **The docs site**, built by Cloudflare from the release commit, which the release pushes to the
+  `release` branch ([The docs site](#the-docs-site)).
 
 ## Versions a release cannot take
 
@@ -331,7 +332,7 @@ The steps, for whoever ships one:
    [refuses it](#what-the-version-check-refuses).
 5. **Merge it** once everything is green, on the user's explicit word. That is the release:
    `Publish Release` (`release-publish.yml`) runs [on the merge commit](#what-publish-release-does).
-6. **Afterwards**: if the release sends a new telemetry schema, check that `Deploy API` succeeded
+6. **Afterwards**: if the release sends a new telemetry schema, check that the API's deploy succeeded
    ([The version feed](#the-version-feed)); upload the plugin ZIP to OpenAI
    ([Submitting the plugin to OpenAI](#submitting-the-plugin-to-openai)); and if the run stopped,
    [resume it](#resuming-and-republishing).
@@ -428,18 +429,17 @@ On the merge commit, in this order (the workflow's comments say why each step is
    holds is downloaded and checked against PyPI's sha256 for the GitHub Release to attach; a file
    PyPI holds that the run did not build stops the release.
 6. **Install branches.** `plugin_branch.py` commits the plugin alone onto `latest`, `claude-plugin`
-   and `codex-plugin`, in one atomic push. Only now does an installer see the version.
+   and `codex-plugin`, in one atomic push. Only now does an installer see the version. The same push
+   moves `release` to the release commit, and Cloudflare builds and deploys the docs site from it, its
+   header naming the release ([The docs site](#the-docs-site)).
 7. **Announce**, in the same job. The `v<VERSION>` tag and the GitHub Release, with these assets:
    `cad`'s wheel and sdist as PyPI serves them (the `pypi` job's artifact,
    `dist-<version>-released`; the aliases' are empty, and PyPI keeps them), the plugin ZIP, the
    source maps (`text-to-cad-sourcemaps-<version>.zip`, to upload a version's maps again) and the
    one-line installer, `install.sh`, `install.ps1` and `install.py`, with their `SHA256SUMS`. The
    installer files are kept for the record and install no particular release: wherever they are run
-   from, `install.sh` and `install.ps1` download the newest `install.py` from texttocad.dev. Then
-   `Deploy Docs`, whose header names the release: it starts once that job ends, and runs where the
-   branches moved though the tag failed; PyPI lists the release by then, so its check of PyPI's newest
-   cad ([Redeploying the docs site](#redeploying-the-docs-site)) passes. Nothing here touches
-   [the version feed](#the-version-feed), which reads PyPI itself.
+   from, `install.sh` and `install.ps1` download the newest `install.py` from texttocad.dev. Nothing
+   here touches [the version feed](#the-version-feed), which reads PyPI itself.
 
 `main` has the new version from the merge on, a few minutes before PyPI has the wheels. Only an
 install of `main` itself sees that: a command that names no branch, and a marketplace added in
@@ -502,8 +502,7 @@ gh workflow run release-publish.yml --ref main            # or -f publish=false 
   the resume. A fix anywhere else in the tree ships with a new bump, since the resume builds the
   release commit as it was.
 - The PyPI upload is idempotent, and a push of the install branches that changes nothing is a no-op.
-- A failed docs deploy is redeployed on its own
-  ([Redeploying the docs site](#redeploying-the-docs-site)).
+- A failed build of the docs site is retried on Cloudflare ([The docs site](#the-docs-site)).
 - A run that pushed the tag and failed before the GitHub Release is not resumed this way, since the
   gate skips it: finish it with `publish-github-release.sh`
   ([Local and manual fallbacks](#local-and-manual-fallbacks)).
@@ -512,7 +511,7 @@ gh workflow run release-publish.yml --ref main            # or -f publish=false 
 
 `build-test` is a long-lived branch whose only job is to run `Publish Release` without side effects:
 there it builds and installs, uploads and pushes nothing, and prints what it would have uploaded,
-deployed and tagged (`publish-github-release.sh --dry-run`). To rehearse a release, reset the branch,
+pushed and tagged (`publish-github-release.sh --dry-run`). To rehearse a release, reset the branch,
 open a bump against it, and merge that:
 
 ```bash
@@ -549,35 +548,29 @@ replaced. The files are the run's artifacts (`dist-<version>-released`, `cad-ope
 `sourcemaps-<version>`) and the installer scripts with their `SHA256SUMS`. Unlike `Publish Release`,
 the script creates a draft unless `--publish` is passed; `--dry-run` prints what it would do.
 
-## Redeploying the docs site
+## The docs site
 
-`Deploy Docs` (`.github/workflows/deploy-docs.yml`) redeploys without a release, from a ref that
-defaults to `main`:
+texttocad.dev is built and deployed by Cloudflare's Workers Builds, not by GitHub, which holds none of
+its settings: the Worker `texttocad-docs` is connected to this repository with `release` as its
+production branch, and builds and deploys each commit that reaches it
+([its settings](../../apps/docs/README.md#deploys)). Only `Publish Release` writes `release`: it moves
+it to the release commit in the push that moves the install branches, after PyPI lists the release.
+So the site, the version in its header and the install command it serves change with a release and
+at no other time, and the cad that install command hands the agent apps to, PyPI's newest, is always
+one with `cad plugin install`. A page fixed on `main` reaches the site with the next release.
 
-```bash
-gh workflow run deploy-docs.yml -f ref=main
-gh workflow run deploy-docs.yml -f ref=v0.5.0  # a past release: its tag
-```
+- **A failed build, or a redeploy.** In the Cloudflare dashboard, Workers & Pages, `texttocad-docs`,
+  Deployments: the newest build of `release`, **Retry build**. It builds the same commit again.
+- **Back to an earlier release.** The same page lists the versions earlier builds deployed;
+  **Rollback** serves one again at once, with no build. The next release's build replaces it.
+- **A branch's site, before it merges.** Built and served on your computer, as the Worker serves it:
+  `npm run build:docs`, then `npx wrangler dev` in `apps/docs`
+  ([Build and deploy](../../apps/docs/README.md#build-and-deploy)). Non-production branch builds are
+  off, so no branch gets an address of its own on Cloudflare.
 
-The site serves the install command, which hands the agent apps to PyPI's newest cad. So a production
-deploy first asks that cad whether it has `cad plugin install` (`scripts/release/newest_cad.py`: uv
-runs `cad@latest plugin install --help` in a home folder of its own, which installs nothing), and
-deploys nothing where it has not or could not be asked. Between the merge of a change to the hand-over
-and the release that carries it, production cannot be redeployed from `main`, for a fix to a page
-either. A release's own deploy passes; a preview is not asked, nor is a ref from before the check (a
-past release's tag).
-
-To look at a branch's site before it merges, deploy it as a preview: a URL of its own behind Vercel
-Authentication, with production untouched. Dispatch from the branch, so the run uses its workflow
-and scripts; the run's summary gives the URL:
-
-```bash
-gh workflow run deploy-docs.yml --ref my-branch -f ref=my-branch -f preview=true
-```
-
-`Deploy API` (`.github/workflows/deploy-api.yml`) deploys `api.texttocad.dev` on every change to
-`apps/api` on `main`, and redeploys `main` on dispatch (`gh workflow run deploy-api.yml`). It follows
-no release.
+`api.texttocad.dev`, a Cloudflare Worker, is deployed by Cloudflare's Workers Builds, not by a workflow here, on
+every change to `apps/api` on `main`; a retry of its latest build in the dashboard redeploys
+([Build and deploy](../../apps/api/README.md#build-and-deploy)). It follows no release.
 
 ## The install branches
 
@@ -615,9 +608,9 @@ Every copy holds `main`'s skills byte for byte, so the same Setup block, which i
 line, `uv tool install cad`. No copy names our install script or pipes a download to a shell
 (`plugin_zip.text_errors` and `plugin_branch.PIPE_TO_SHELL` fail the build): the directory flags
 `curl ... | sh` as an install-time risk. Nor does one tell anyone to switch a sandbox off or widen it
-whole (`plugin_zip.SANDBOX_OFF`), which the directory refuses: a step names the folder, host or socket it
-needs. No skill pre-approves a tool (`allowed-tools`), which the
-directory refuses too; no manifest of ours declares a hook; no copy names a store in its commands.
+whole, or to approve a run that reaches a socket (`plugin_zip.SANDBOX_OFF`), which the directory refuses: a
+step names the folder or host it needs, or stops and says so where the sandbox refuses what it needs. No
+skill pre-approves a tool (`allowed-tools`), which the directory refuses too; no manifest of ours declares a hook; no copy names a store in its commands.
 
 What each built copy changes from `main`'s text, each change a strict substitution that fails the
 build when what it replaces is not there exactly once:
@@ -673,21 +666,20 @@ the full account) serves the feed at two addresses, both from one read of PyPI:
 What a release depends on:
 
 - **Nothing in a release touches the feed.** It reads the index of `cadgen`, the last of the four
-  projects a release uploads, so a release it names is installable under every name. Its edge keeps
-  an answer five minutes.
+  projects a release uploads, so a release it names is installable under every name. Each Cloudflare
+  location keeps an answer five minutes.
 - **It says when.** 0.11.12 to 0.11.18 update when it names a newer release of their major, to
   PyPI's newest of that major. The install command, `cad update`, the plugin's server line and the skills' `uv tool install cad`
   read no feed: they take PyPI's newest (on 0.11.12 to 0.11.18, `cad update` and the server line: of
   the installed major).
 - **So a hold slows 0.11.12 to 0.11.18, and nothing else.** Holding a release back
-  (`CAD_HELD_RELEASES`, an environment variable of the Vercel project, then `gh workflow run
-  deploy-api.yml --ref main`: [Holding a release](../../apps/api/README.md#holding-a-release)) keeps
+  (`CAD_HELD_RELEASES`, a variable of the API's Worker, saved in the Cloudflare dashboard, which deploys
+  it at once: [Holding a release](../../apps/api/README.md#holding-a-release)) keeps
   the feed from naming it, but they install PyPI's newest of their major once the feed names any newer
   one, and later releases read no feed. To pull a release from everyone, yank it on PyPI.
 - **A notice reaches the computers a release cannot.** Where an update keeps failing in a way no
   message of cad's foresaw, or a change of how cad installs leaves computers behind, post a notice
-  (`CAD_NOTICES`, an environment variable of the Vercel project, served at `/v1/notices`, then the
-  same redeploy:
+  (`CAD_NOTICES`, a variable of the API's Worker, served at `/v1/notices`, saved the same way:
   [Posting a notice](../../apps/api/README.md#posting-a-notice)): one line of text, and a link on
   texttocad.dev or the repository, for every cad older than a release you name. cad says it after a
   command's output once a day, in `cad doctor` and in the viewer, until it is taken down; releases
@@ -695,13 +687,14 @@ What a release depends on:
   posted, nothing anywhere changes ([Decisions](decisions.md#notices-reach-what-a-release-cannot)).
 - **A new telemetry schema ships with its receiver.** Telemetry passes through the same API to
   PostHog. A release that sends a new schema carries the receiver that reads it, deployed by its
-  merge (`Deploy API`, which needs the project's PostHog settings in Vercel: `/v1/health` checks
+  merge (Workers Builds, which needs the Worker's PostHog secrets: `/v1/health` checks
   them). Until that deploy is live, the receiver answers the new schema's batches "try later" (503)
-  and the senders keep them, so check that `Deploy API` succeeded after the merge.
+  and the senders keep them, so check that the API's build succeeded after the merge (Cloudflare's dashboard, or
+  its commit status).
 
 ## Repository settings
 
-What the workflows count on, in GitHub's, PyPI's and Vercel's settings and not in the tree:
+What the workflows count on, in GitHub's, PyPI's and Cloudflare's settings and not in the tree:
 
 - **`main`** requires a pull request with one status check, `CI` ([the gate](testing.md#the-gate)),
   from GitHub Actions as its source, and strict: up to date with `main`, which is what makes a merged
@@ -726,7 +719,8 @@ What the workflows count on, in GitHub's, PyPI's and Vercel's settings and not i
   branch (or a workflow changed on one) can mint a token PyPI takes. A project PyPI does not have yet
   takes a pending publisher, the same three names, before its first release. No other job asks for
   `id-token`.
-- **The install branches**, `latest`, `claude-plugin` and `codex-plugin`, have two rulesets.
+- **The install branches**, `latest`, `claude-plugin` and `codex-plugin`, and `release`, which the
+  docs site is built from ([The docs site](#the-docs-site)), have two rulesets.
   `Install branches` refuses their deletion and any force push, from anyone.
   `Install branches: release only` lets only a deploy key update them, so `Publish Release` is their
   only writer: it pushes them with its own write deploy key, whose private half is the
@@ -738,9 +732,14 @@ What the workflows count on, in GitHub's, PyPI's and Vercel's settings and not i
   deploy key is their one bypass). A new install branch needs both rulesets extended to it before
   its first release, the owner's change once in the repository's settings: without it the branch is
   not protected, though the release's push still succeeds.
+- **The docs site and the API** are deployed by Cloudflare's Workers Builds, connected to this repository through
+  the Cloudflare GitHub app: nothing in GitHub holds a secret or variable for either. The Worker `texttocad-docs`
+  builds `release` ([its settings](../../apps/docs/README.md#deploys)) and `texttocad-api` builds `apps/api` on
+  `main` ([its set-up](../../apps/api/README.md#build-and-deploy)), each with its own build token; the API's PostHog
+  settings are secrets of its Worker. Their custom domains are their `wrangler.jsonc`'s, which each deploy attaches.
 - **The source map upload** needs three more secrets: `POSTHOG_CLI_API_KEY`, a PostHog personal API
   key scoped to the telemetry project with `error_tracking:write` alone (not the receiver's, which
-  lives in Vercel); `POSTHOG_CLI_PROJECT_ID`; and `POSTHOG_CLI_HOST` (`https://us.posthog.com` or
+  is a secret of the API's Worker); `POSTHOG_CLI_PROJECT_ID`; and `POSTHOG_CLI_HOST` (`https://us.posthog.com` or
   `https://eu.posthog.com`).
 - **Tags and releases.** Keep the tag ruleset, `Release tags`: no deletion or update of a tag
   `v[0-9]*.[0-9]*.[0-9]*` or of the bare form before 0.5.0. Keep immutable releases too, if the

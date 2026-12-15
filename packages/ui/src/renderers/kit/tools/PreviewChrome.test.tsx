@@ -28,12 +28,14 @@ it("puts Preview's own bar over the view's top edge, the name at its left and it
   expect(screen.queryByRole('button', { name: 'Exit preview' })).toBeNull();
 });
 
-it("draws Preview's bar as the navbar it stands in for: the navbar's row, its rule, the file's name in the foreground", () => {
+it("draws Preview's bar as the navbar's row with no surface, the picture under it, the file's name in the foreground", () => {
   const view = render(<PreviewChrome active name="arm.step" scheme="dark" />);
   const bar = view.container.querySelector<HTMLElement>('[data-preview-bar]')!;
   const name = view.container.querySelector<HTMLElement>('[data-preview-name]')!;
-  // Its surface is the frosted one (`globals.css`, keyed on `data-preview-bar`), in the backdrop's scheme.
-  expect(['h-[calc(var(--cad-control)+12px)]', 'border-b', 'border-border', 'dark'].map(name => bar.classList.contains(name))).toEqual([true, true, true, true]);
+  // The navbar's row in the backdrop's scheme, with no fill and no rule (the row's border drawn transparent, so its
+  // height is the navbar's); what is drawn as it stands is held by the browser spec.
+  expect(['h-[calc(var(--cad-control)+12px)]', 'bg-transparent', 'border-transparent', 'border-border', 'dark'].map(name => bar.classList.contains(name)))
+    .toEqual([true, true, true, false, true]);
   expect([name.classList.contains('text-foreground'), name.classList.contains('text-muted-foreground')]).toEqual([true, false]);
 });
 

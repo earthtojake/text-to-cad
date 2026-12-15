@@ -160,7 +160,7 @@ test('a drawing pane resized in one step paints the drawing at its new size in t
   const [widened] = await page.evaluate(() => window.__dxfProbe.records);
   assertPaintedAtNewSize(widened, ratio, await settledPicture(page), 'one-step widening');
 
-  // 3. A drag resizes once per frame (the explorer floating over the view resizes nothing: `FileViewer.browser.test.mjs`): every frame is painted at its own size, once.
+  // 3. A drag resizes once per frame: every frame is painted at its own size, once.
   await page.evaluate(() => window.__dxfProbe.mark());
   const paintsPerFrame = await page.evaluate(() => new Promise(resolve => {
     const perFrame = [];

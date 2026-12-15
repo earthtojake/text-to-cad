@@ -26,7 +26,7 @@ test("the page's bar before its script is the navbar's", () => {
   // The navbar: the control and 12px with its border inside (`border-b` in a border-box), on the chrome's colour: 40px
   // (a 28px control) and 48px (a phone's 36px) in a phone's view, a viewer under `VIEWER_MOBILE_BREAKPOINT` wide (the
   // page's whole width here).
-  assert.match(ui('lib/navbarRow.js'), /NAVBAR_ROW_CLASS = "flex h-\[calc\(var\(--cad-control\)\+12px\)\] shrink-0 items-center gap-2 border-b /u);
+  assert.match(ui('lib/navbarRow.js'), /NAVBAR_ROW_CLASS = "flex h-\[calc\(var\(--cad-control\)\+12px\)\] shrink-0 items-center gap-1 border-b /u);
   assert.match(ui('file-viewer/navigation/ViewerNavbar.jsx'), /cn\(NAVBAR_ROW_CLASS, "relative border-border bg-sidebar /u);
   const controls = [...ui('styles/globals.css').matchAll(/--cad-control: (\d+)px;/gu)].map(([, px]) => Number(px) + 12);
   assert.deepEqual(controls, [40, 48]);

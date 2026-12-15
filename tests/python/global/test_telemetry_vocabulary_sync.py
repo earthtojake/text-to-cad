@@ -3,7 +3,7 @@
 The page names what a person used (`@cad/ui`'s `usage/controls.js`), cadgen notes only names it
 knows (`cad_server/analytics.py`: `CONTROLS`), and the receiver refuses any other (`apps/api/src/events.mjs`:
 `CONTROLS`). A name one of them lacks is a count lost without a word: the page's never noted, or a whole
-batch refused. The kinds a file is counted as are its document type's (the library's registry,
+batch refused. The receiver is every release's, so it also reads the names other releases send. The kinds a file is counted as are its document type's (the library's registry,
 `cad.registry`, kernel-free), as the schemas spell them, and the receiver keeps the kinds of the types since
 removed, which released clients still send; the causes a crash of no kernel process names are
 cadgen's and the receiver's alike. Read from source, so this needs nothing installed.
@@ -39,7 +39,9 @@ class TheControlsAreOneVocabulary(unittest.TestCase):
         receiver = names(RECEIVER, "export const CONTROLS = new Set([", "]);")
         self.assertGreater(len(page), 100)
         self.assertEqual(len(page), len(set(page)), "each name once")
-        self.assertEqual(page, receiver, "the receiver's list, in the page's order")
+        # Every name the page sends, in the page's order, among the receiver's: it reads other releases' names too.
+        rest = iter(receiver)
+        self.assertTrue(all(name in rest for name in page), "the page's names, in its order, in the receiver's list")
         self.assertEqual(sorted(page), sorted(cadgen))
         # A name says what was used, never a value: snake_case words of the page's choosing.
         for name in page:
@@ -63,13 +65,14 @@ class TheKindsAreOneVocabulary(unittest.TestCase):
         extra = names(CADGEN, "KINDS = frozenset({", "})")
         receiver = set(names(RECEIVER, "const KINDS = new Set([", "]);")
                        + names(RECEIVER, "const KINDS_6 = new Set([", "]);")
-                       + names(RECEIVER, "const KINDS_8 = new Set([", "]);"))
+                       + names(RECEIVER, "const KINDS_8 = new Set([", "]);")
+                       + names(RECEIVER, "const KINDS_14 = new Set([", "]);"))
         self.assertEqual(formats | set(extra) | RETIRED_KINDS, receiver)
         self.assertFalse(RETIRED_KINDS & (formats | set(extra)), "a retired kind is no current sender's")
         self.assertIn("model", extra)
         self.assertIn("xbf", formats)
         schema = ast.literal_eval(assignments["SCHEMA"])
-        self.assertRegex(RECEIVER.read_text(encoding="utf-8"), rf"\[{schema}, \{{[^\n]*kinds: KINDS_8")
+        self.assertRegex(RECEIVER.read_text(encoding="utf-8"), rf"\[{schema}, \{{[^\n]*kinds: KINDS_14")
 
 
 class TheKernelCausesAreOneVocabulary(unittest.TestCase):

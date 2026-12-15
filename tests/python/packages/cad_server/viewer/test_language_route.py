@@ -1,4 +1,4 @@
-"""The app menu's Language: read and changed through `/api/v1/settings`, kept in the person's settings,
+"""Settings' Language: read and changed through `/api/v1/settings`, kept in the person's settings,
 where every CAD view -- another viewer, the CAD app -- reads the same choice."""
 
 from __future__ import annotations

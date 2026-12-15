@@ -159,7 +159,9 @@ const canRenderSurface = renderer => Boolean(renderer?.readRenderTargetPixels &&
 
 // The parts' depth over `box` (CSS pixels of the viewport, `size`; it may reach past the viewport) in
 // one render of the parts alone, `res` pixels across it, read back: `null` where the renderer cannot
-// draw to floats.
+// draw to floats. A part whose geometry is not its surface (a field, marched in its shader) brings
+// the shader that draws its depth (`userData.depthMaterial`): it is drawn by it in a second render
+// over the first, depth-tested against it.
 function renderSurface(runtime, targets, box, size, res) {
   const { THREE, renderer, scene, camera } = runtime;
   if (!canRenderSurface(renderer)) return null;
@@ -168,7 +170,8 @@ function renderSurface(runtime, targets, box, size, res) {
     material = new THREE.ShaderMaterial({ vertexShader: SURFACE_VERTEX, fragmentShader: SURFACE_FRAGMENT, side: THREE.DoubleSide, clipping: true });
     surfaceMaterials.set(renderer, material);
   }
-  const parts = new Set(targets);
+  const own = targets.filter(target => target.userData?.depthMaterial?.isMaterial);
+  const parts = new Set(targets.filter(target => !own.includes(target)));
   material.clippingPlanes = Array.isArray(runtime.activeClipPlanes) && runtime.activeClipPlanes.length ? runtime.activeClipPlanes : null;
   const target = new THREE.WebGLRenderTarget(res.w, res.h, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   // Only the parts are drawn: the rest of the scene (edges, ink, the floor, caps) steps aside.
@@ -191,6 +194,7 @@ function renderSurface(runtime, targets, box, size, res) {
     renderer.setClearColor(0x000000, 0);
     renderer.clear();
     renderer.render(scene, camera);
+    if (own.some(object => hidden.includes(object))) renderOwnDepth(renderer, scene, camera, own.filter(object => hidden.includes(object)), parts);
     renderer.readRenderTargetPixels(target, 0, 0, res.w, res.h, pixels);
   } finally {
     if (view) camera.setViewOffset(view.fullWidth, view.fullHeight, view.offsetX, view.offsetY, view.width, view.height);
@@ -213,6 +217,26 @@ function renderSurface(runtime, targets, box, size, res) {
     }
   }
   return depth;
+}
+
+// The second render of `renderSurface`: the parts that draw their own depth, each by its own shader, over
+// what the first drew (not cleared), the other parts stepping aside.
+function renderOwnDepth(renderer, scene, camera, own, parts) {
+  const autoClear = renderer.autoClear, overrideMaterial = scene.overrideMaterial;
+  const materials = own.map(object => object.material);
+  const stepped = [...parts].filter(object => object.visible);
+  try {
+    renderer.autoClear = false;
+    scene.overrideMaterial = null;
+    for (const object of stepped) object.visible = false;
+    own.forEach(object => { object.material = object.userData.depthMaterial; object.visible = true; });
+    renderer.render(scene, camera);
+  } finally {
+    own.forEach((object, index) => { object.material = materials[index]; object.visible = false; });
+    for (const object of stepped) object.visible = true;
+    scene.overrideMaterial = overrideMaterial;
+    renderer.autoClear = autoClear;
+  }
 }
 
 // The same, without a GPU: a ray through each pixel's centre.

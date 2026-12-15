@@ -142,6 +142,14 @@ export const features = [
     page: "/docs/cad",
   },
   {
+    id: "implicits",
+    name: "Implicit models",
+    path: "skills/implicits/SKILL.md",
+    summary: "Shapes defined by a signed-distance field, made only when you ask for one, drawn live in the viewer with a slider for each of the model's parameters, and meshed into a checked STL, 3MF or GLB when a file is wanted.",
+    file: "lattice.gsl",
+    page: "/docs/implicits",
+  },
+  {
     id: "boards",
     name: "Circuit boards",
     path: "skills/pcb/SKILL.md",

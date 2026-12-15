@@ -1,4 +1,4 @@
-import type { CadWorkspaceService } from '@cad/core/client';
+import type { CadFeedbackReport, CadWorkspaceService } from '@cad/core/client';
 import type { PromptContextPort } from '@cad/core/prompt';
 import type { FileActions, FileSource } from '../file-viewer/types.js';
 import type { ControlCount } from '../usage/controls.js';
@@ -33,33 +33,42 @@ export interface PromptFiles {
   folders?(): Promise<{ start?: string; home?: string }>;
 }
 /**
- * What the app menu links to — the running version (its release notes), the source and the
- * community — and how a link is followed. Build it with
+ * What Settings and the navbar link to — the running version (its release notes), the source, the
+ * community and where to donate — and how a link is followed. Build it with
  * `viewerLinks` (`@cad/ui/links`), which fills in the defaults.
  */
 export interface ViewerLinks {
   /**
-   * The version this host runs, as the app menu shows it and a new issue names it: `0.7.4` for the
+   * The version this host runs, as Settings' About shows it: `0.7.4` for the
    * release's own build, `0.7.4-dev.<build>` for a custom build of it (`viewerLinks`' `build`).
    */
   version: string;
   /** The release notes of the release it is, or a custom build was built on. */
   release: string;
+  /** The maker's X account: Settings' About's "Made by". */
   x: string;
+  /** The project's source: Settings' About's GitHub. */
   github: string;
+  /** The community's chat: the navbar's Discord icon (Settings' Community shows or hides it). Empty: neither is offered. */
   discord: string;
-  /**
-   * Where a person opens a new issue (GitHub's `issues/new`): the app menu's Send feedback (over
-   * every file and on the home) and an alert's Report Issue fill one in for them to finish, through GitHub's `title`, `labels`
-   * and `body` parameters: a title begun ("Feedback: ", "Issue: ") and, for Report Issue, the
-   * `bug` label. Empty: none of them is offered.
-   */
-  issues: string;
+  /** Where a person donates to the project: the navbar's Donate button. Absent or empty: none is offered. */
+  donate?: string;
   /**
    * Follow a link. A host whose page cannot open one itself (a page in a sandboxed frame) supplies
    * this; without it a link opens the ordinary way, in a new tab.
    */
   open?(url: string): Promise<void>;
+}
+/**
+ * Send feedback: the feedback dialog's report, sent to the project (`FeedbackDialog`, opened from Settings' About and
+ * from an alert card's Report bug). `send` answers the report's id, or rejects with the status the report was refused
+ * with (`CadFeedbackError`, `@cad/core/client`: `status`, `error`, a 429's `retryAfter`). `context` is what goes with a
+ * report the person leaves its diagnostics in, as the sender will add it (its `version`, `platform` and agent `app`),
+ * which the dialog shows before it is sent. `createCadClient`'s `feedback` and `feedbackContext` are both.
+ */
+export interface FeedbackPort {
+  send(report: CadFeedbackReport): Promise<{ id: string }>;
+  context?(): Promise<{ version?: string; platform?: string; app?: string }>;
 }
 /** One export the page started and has not yet handed to the browser: its request and the name it downloads as. */
 export interface ExportRecord { request: import('@cad/core/client').ExportRequest; filename: string }
@@ -82,15 +91,18 @@ export interface ViewerHost {
   /** Makes a Quick Edit's views and annotation as one snapshot JSON file. Absent: a prompt carries none of them. */
   promptFiles?: PromptFiles;
   /**
-   * Show a file, by its absolute path, in this view: a pick in the explorer, a renderer's link.
+   * Show a file, by its absolute path, in this view: a renderer's link, a card of the home's.
    * `home` shows the host's home in this view: its recent models, what it shows with no file. A
-   * host with a home offers it, and the navbar's logo is the way to it from a file. A view that
-   * shows one file alone (a host's file handler, whose own file tree is its navigation) offers
-   * neither: it has no explorer, and a renderer's link to another file is plain text there.
+   * host with a home offers it, and the navbar's logo, Home, is the way to it from a file (over the
+   * home, to Recents); `homeHref`, where the home has an address of its own (the web page's `/`),
+   * makes the logo a real link, so a new tab is the browser's. A view that shows one file alone (a
+   * host's file handler, whose own file tree is its navigation) offers neither: its logo opens
+   * Settings, and a renderer's link to another file is plain text there.
    */
   navigation: {
     openFile?(path: string): void;
     home?(): void;
+    homeHref?: string;
   };
   /**
    * The person's navigation: the control every 3D view's corner turns the camera with, the axis balls (`axes`, the
@@ -105,8 +117,19 @@ export interface ViewerHost {
    * file keeps its own, as before.
    */
   showGrid?: { value: boolean; onChange(value: boolean): void } | null;
-  /** The navbar's links: the version, X, Discord, GitHub and new issues. A host with none gets none. */
+  /**
+   * Whether the navbar shows its Donate and Discord buttons (each shown by default), which Settings' Community hides or
+   * shows. Kept for every CAD view by the host as `showGrid` is (`CadViewer`: its client's `community`). Absent: both
+   * shown, where `links` has their address, with no Community section.
+   */
+  community?: {
+    donate: { value: boolean; onChange(value: boolean): void } | null;
+    discord: { value: boolean; onChange(value: boolean): void } | null;
+  } | null;
+  /** The links Settings' About and the navbar show: the version, X, Discord and GitHub. A host with none gets none. */
   links?: ViewerLinks;
+  /** Where a report goes: Settings' About's Send feedback and an alert card's Report bug. Absent: neither is offered. */
+  feedback?: FeedbackPort;
   /**
    * What the person used, for the host to count: its telemetry, never what they made. Absent, nothing is
    * counted. `quickEdit`: a Quick Edit reached its destination -- copied, queued or sent. `controls`: which of

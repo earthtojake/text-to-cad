@@ -21,19 +21,8 @@ function ClipIcon(props) {
   </svg>;
 }
 
-/**
- * Explode and Clip: the model's effects, each a tool of the strip as Draw is. Pressed, it is the tool in hand (its
- * button pressed) and its row hangs under the strip (`SubToolbar`, the drawing tools' width): what leads it (Explode's
- * name; Clip's axis, whose dropdown holds its settings too), then its slider, the amount beside it, then Reset, which
- * takes the effect away (the amount back at zero, Clip's axis and settings kept), idle while none is set. In hand it
- * stands over Select, the mode underneath (`useRendererShell`'s `effectTool`), so a press on the model picks as
- * Select's does and the camera is as ever. Another tool taken up puts it down and leaves what it set on the model,
- * its tile's dot saying so while it is not in hand. (Measure's results are Quick Edit's chips.)
- *
- * Each is offered where the view's features list it (`ViewFeatures`): a renderer decides which of its
- * files have them, and lists Explode only where there are parts to separate.
- */
-export function useModelTools({ view, features, store, mesh, disabled, shell }) {
+/** Clip and Explode edit persistent display effects. The column opens their controls independently of the interaction tool. */
+export function useModelTools({ view, features, store, mesh, disabled }) {
   const { t } = useI18n();
   const controls = useControlUsage();
   const applied = [
@@ -45,32 +34,26 @@ export function useModelTools({ view, features, store, mesh, disabled, shell }) 
   // hands the plane as `zeroPoseBounds`).
   const clipBounds = mesh?.declaredBounds || mesh?.bounds || null;
   const definitions = [
+    { id: "clip", label: t("clip.label"), reset: t("clip.reset"), Icon: ClipIcon,
+      controls: <CrossSectionControls viewSettings={view} onViewSettingsPatch={store.patch} bounds={clipBounds} /> },
     { id: "exploded", label: t("explode.label"), reset: t("explode.reset"), Icon: ExplodeIcon,
       // Named, as Clip's axis and Animation's Play lead theirs: a bare slider says nothing of what it moves.
       controls: <ExplodeControls viewSettings={view} onViewSettingsPatch={store.patch}
-        label={<FieldLabel className="shrink-0 pl-1.5 pr-1">{t("explode.label")}</FieldLabel>} /> },
-    { id: "clip", label: t("clip.label"), reset: t("clip.reset"), Icon: ClipIcon,
-      controls: <CrossSectionControls viewSettings={view} onViewSettingsPatch={store.patch} bounds={clipBounds} /> }
+        label={<FieldLabel className="shrink-0 pl-1.5 pr-1">{t("explode.label")}</FieldLabel>} /> }
   ].filter(tool => features.settings.includes(tool.id));
   // Neutral is the amount at zero, nothing else: Clip's axis and its settings (Part colours, Reverse) stay as set.
   const neutral = id => id === "exploded" ? { exploded: { enabled: false, amount: 0 } } : { clip: { enabled: false } };
-  const inHand = shell?.effectTool ?? null;
-  const rows = {};
-  const tools = definitions.map(tool => {
+  return definitions.map(tool => {
     const changed = applied.includes(tool.id);
-    const active = inHand === tool.id;
-    const icon = <tool.Icon className="size-3" strokeWidth={2} aria-hidden="true" />;
+    const icon = <tool.Icon strokeWidth={2} aria-hidden="true" />;
     // Its row, unnamed but for what leads it: the slider control (what leads it, the slider, the amount), Reset.
-    rows[tool.id] = <SubToolbar label={t("effects.controls", { tool: tool.label })} className={SLIDER_SUB_TOOLBAR_CLASS} data-model-tool={tool.id}>
+    const row = <SubToolbar label={t("effects.controls", { tool: tool.label })} className={SLIDER_SUB_TOOLBAR_CLASS} data-model-tool={tool.id}>
       {tool.controls}
       <ToolbarButton label={tool.reset} disabled={!changed} onClick={() => { controls.used(tool.id === "exploded" ? "explode_reset" : "clip_reset"); store.patch(neutral(tool.id)); }}>
         <RotateCcw className="size-3" strokeWidth={2} aria-hidden="true" />
       </ToolbarButton>
     </SubToolbar>;
-    // Counted as used each time it is taken up (`usage/controls.js`: `explode`, `clip`), as its popover's opening was.
-    // Their own group on the strip, after the tools that pick. Its dot while it is set and not in hand.
-    return { id: tool.id, label: tool.label, group: "model", disabled, active, changed: changed && !active, icon,
-      onSelect: () => { if (active) return; controls.used(tool.id === "exploded" ? "explode" : "clip"); shell?.selectEffectTool(tool.id); } };
+    return { id: tool.id, label: tool.label, group: "model", disabled, changed, icon, row,
+      onOpen: () => controls.used(tool.id === "exploded" ? "explode" : "clip") };
   });
-  return { tools, subToolbar: inHand ? rows[inHand] ?? null : null };
 }

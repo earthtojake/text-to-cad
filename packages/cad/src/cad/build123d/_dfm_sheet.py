@@ -2957,7 +2957,7 @@ def _outline_features(analysis: _Analysis | None, loops: list[plane.Loop], thick
             notches.append({"width_mm": _r(pocket.width), "length_mm": _r(pocket.depth),
                             "length_to_width": _r(pocket.depth / pocket.width), "area_mm2": _r(pocket.area, 3),
                             "location": ref, "xyz": xyz})
-        for tab in plane.tabs(loop, material_left=plane.area(loop) > 0):
+        for tab in plane.tabs(loop, material_left=plane.area(loop) > 0, least=least):
             ref, xyz = locate(tab.tip)
             tabs.append({"width_mm": _r(tab.width), "length_mm": _r(tab.length),
                          "length_to_width": _r(tab.length / tab.width), "location": ref, "xyz": xyz})
