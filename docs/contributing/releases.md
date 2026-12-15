@@ -604,7 +604,9 @@ plugin. A release whose plugin did not change adds no commit.
   command that downloads and runs something, and accepted 0.11.23, the same plugin without it.
   Claude Code still gets the skill from `latest`, and every other copy carries it.
   `DIRECTORY_LEAVES_OUT` names the folder, which must be on `main` (a renamed skill fails the build
-  rather than ship), and nothing the copy keeps may link into it.
+  rather than ship), and nothing the copy keeps may link into it. Its README also leaves out the
+  donation badge's line (`DIRECTORY_UNLINKS`): the directory shows the README as the listing's
+  description, and its review still held 0.11.28, without the implicits skill, for a person's approval.
 - **`codex-plugin`**, for Codex's plugin directory: exactly the files of the ZIP a person uploads to
   OpenAI's portal, from the one function that builds that ZIP (`plugin_zip.build`), so the branch
   and the ZIP cannot differ.
@@ -627,6 +629,7 @@ build when what it replaces is not there exactly once:
 | Codex's server line | as `main`: `uvx ... cad@<VERSION> mcp` in `codex.mcp.json` | the same, in `.mcp.json` | none: no MCP config |
 | README's install section | uv's line and one paragraph, in place of the Quickstart's one-liners | no README | the same as `latest` |
 | README's list of skills | as `main` | no README | without the implicits skill's line |
+| README's badges | as `main` | no README | without the donation badge's line |
 | `.claude-plugin/plugin.json` | as `main` | not shipped | without `documentationUrl`, `privacyPolicyUrl`, `supportUrl` and `termsOfServiceUrl`, which the directory's validation does not know; the README links the same pages |
 
 **Installs always work from `main`; `latest` is the preferred install.** A command that names no
