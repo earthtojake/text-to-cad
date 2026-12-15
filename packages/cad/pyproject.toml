@@ -137,7 +137,7 @@ trimesh = [
 # sandbox has neither of), nor the menagerie or the USD plugin. Bounded above: the compiler's Python API
 # (MjSpec, the warning hook) and Studio's command line moved between majors.
 mujoco = [
-  "mujoco-core>=4.0,<5",
+  "mujoco-core>=4.1.0,<5",
   "mujoco-studio>=4.0.1,<5",
 ]
 # The coacd integration's extra: cad.mujoco.decompose makes a part of a MuJoCo function's spec collide as
