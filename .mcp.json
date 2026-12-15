@@ -8,7 +8,7 @@
         "--managed-python",
         "--python",
         "3.14",
-        "cad@0.11.29",
+        "cad@0.11.30",
         "mcp"
       ],
       "startup_timeout_sec": 300
