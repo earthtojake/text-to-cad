@@ -244,13 +244,12 @@ where those files ship, so these scripts are what produces them.
   commit. The `latest` copy holds every app's manifest and config and the
   marketplace catalogs; the `directory` copy is Claude's manifest and the skills alone, no MCP
   server and no hooks, every file one of the types claude.ai's directory accepts from an
-  unverified organization (any other fails `--check`), and leaves out the implicits skill
-  (`DIRECTORY_LEAVES_OUT`), which the directory's review holds for a person's approval. Every
-  copy carries each of main's skills it holds byte for byte, so the same Setup block, which installs cad by uv's line; no copy names our
+  unverified organization (any other fails `--check`). Every copy carries main's skills byte
+  for byte, so the same Setup block, which installs cad by uv's line; no copy names our
   install script, switches a sandbox off or holds a download piped to a shell
   (`plugin_zip.text_errors`, `PIPE_TO_SHELL`). Its README, like `latest`'s, installs cad by
   uv's line rather than the install script, and it leaves out the manifest's four listing
-  links, the README's line listing the implicits skill and its donation badge's line; each substitution fails `--check` when what it replaces is not there exactly once
+  links and its donation badge's line; each substitution fails `--check` when what it replaces is not there exactly once
   (`docs/contributing/releases.md`, "The install branches"). The `codex` copy is the files of
   `plugin_zip.py`'s ZIP, from the same build. Called by
   `release-publish.yml`, whose `tag-release` job first pushes the `latest` copy to `latest`, the

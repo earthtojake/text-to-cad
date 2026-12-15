@@ -61,17 +61,14 @@ class PluginTreeTests(unittest.TestCase):
                          {".codex-plugin/plugin.json": "./codex.mcp.json"})
         self.assertEqual(sorted(path for path in install if path.endswith("mcp.json")), ["codex.mcp.json"])
         # claude.ai's directory: Claude's manifest (main's, naming no server) and icon, LICENSE, the README and
-        # every skill but the implicits skill, which its review holds for a person's approval; no other host's
-        # manifest or config, and every file a type the directory accepts from an organization it has not verified.
+        # every skill, no other host's manifest or config, and every file a type the directory accepts from an
+        # organization it has not verified.
         directory, errors, _manifest = branch.build(REPO_ROOT, "directory")
         self.assertEqual(errors, [])
         self.assertEqual({path for path in directory if not path.startswith("skills/")},
                          {".claude-plugin/plugin.json", ".claude-plugin/icon.png", "LICENSE", "README.md"})
         self.assertEqual(branch.type_errors(directory), [])
-        self.assertEqual(branch.DIRECTORY_LEAVES_OUT, ("skills/implicits/",))
-        implicits = {path for path in skills if path.startswith(branch.DIRECTORY_LEAVES_OUT)}
-        self.assertIn("skills/implicits/SKILL.md", implicits)
-        self.assertEqual({path for path in directory if path.startswith("skills/")}, skills - implicits)
+        self.assertEqual({path for path in directory if path.startswith("skills/")}, skills)
         # Claude's manifest is main's less the four listing links the directory's validation does not know, each
         # line taken out and the rest as it is; it names no server.
         manifest_text = blobs[on_main[".claude-plugin/plugin.json"][1]].decode("utf-8")
@@ -90,7 +87,7 @@ class PluginTreeTests(unittest.TestCase):
         codex = branch.build(REPO_ROOT, "codex")[0]
         for path in sorted(skills):
             main = blobs[on_main[path][1]].decode("utf-8")
-            for tree in (install, codex) if path in implicits else (install, directory, codex):
+            for tree in (install, directory, codex):
                 self.assertEqual(tree[path][1].decode("utf-8"), main, path)
             if path.endswith("/SKILL.md"):
                 self.assertNotIn("allowed-tools", main, path)
@@ -109,13 +106,6 @@ class PluginTreeTests(unittest.TestCase):
         for text in (readme, ours):
             self.assertIsNone(branch.README_INSTALL.search(text))
             self.assertIn(branch.README_UV.format(command=command), text)
-        # The directory's README lists no skill it leaves out, and nothing in its copy names one; latest's lists it.
-        listing = re.compile(r"^- \[\*\*Implicit models\*\*\]\(skills/implicits/SKILL\.md\): ", re.M)
-        self.assertEqual(len(listing.findall(main_readme)), 1)
-        self.assertEqual(len(listing.findall(ours)), 1)
-        self.assertIsNone(listing.search(readme))
-        self.assertEqual([path for path, (_mode, data) in directory.items() if b"skills/implicits" in data], [])
-        self.assertEqual(branch.left_out_errors(directory, branch.DIRECTORY_LEAVES_OUT), [])
         # The directory's README leaves out the donation badge's line; main's and latest's keep it.
         self.assertEqual(branch.DIRECTORY_UNLINKS, ("https://ko-fi.com/earthtojake",))
         badge = re.compile(r"^.*\]\(https://ko-fi\.com/earthtojake\).*$", re.M)
@@ -269,13 +259,11 @@ class PluginTreeTests(unittest.TestCase):
             readme = ("# demo\n\nmacOS and Linux:\n\n```bash\n" + branch.INSTALL_SCRIPT + "\n```\n\n"
                       "Windows, in PowerShell:\n\n```powershell\nirm " + branch.INSTALL_SCRIPT_WINDOWS + " | iex\n```\n\n"
                       "It installs it,\nall of it.\n\nThen ask.\n\n[s](skills/s/SKILL.md) [c](CONTRIBUTING.md)\n"
-                      "- [**Implicit models**](skills/implicits/SKILL.md): fields.\n"
                       "[![Donate](https://img.shields.io/badge/Donate)](https://ko-fi.com/earthtojake)\n")
             files = {".claude-plugin/plugin.json": json.dumps(manifest, indent=2) + "\n", ".claude-plugin/icon.png": PNG,
                      ".claude-plugin/marketplace.json": "{}", ".cursor-plugin/plugin.json": "{}",
                      "gemini-extension.json": "{}", "LICENSE": "MIT\n",
                      "skills/s/SKILL.md": head + "one\n", "skills/p/SKILL.md": head + "prints\n", "README.md": readme,
-                     "skills/implicits/SKILL.md": head + "fields\n",
                      "CONTRIBUTING.md": "x\n", "apps/web.js": "x\n"}
             for path, content in files.items():
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
@@ -283,7 +271,7 @@ class PluginTreeTests(unittest.TestCase):
             git(root, "add", "-A")
             git(root, "commit", "-q", "-m", "one")
 
-            # Every skill but the implicits skill, whose line the README drops, and nothing another host reads.
+            # Every skill, and nothing another host reads.
             tree, errors, _manifest = branch.build(root, "directory")
             self.assertEqual(errors, [])
             first = branch.commit(root, tree, None, "demo 1.0.0")
@@ -301,11 +289,6 @@ class PluginTreeTests(unittest.TestCase):
             self.assertEqual(branch.build(root, "latest")[0]["README.md"][1].decode("utf-8").split("\n\n[s]")[0],
                              git(root, "show", f"{first}:README.md").split("\n\n[s]")[0])
             self.assertEqual(json.loads(branch.build(root, "latest")[0][".claude-plugin/plugin.json"][1]), manifest)
-            # latest keeps the implicits skill and its README line.
-            latest = branch.build(root, "latest")[0]
-            self.assertEqual(latest["skills/implicits/SKILL.md"][1].decode("utf-8"), head + "fields\n")
-            self.assertIn("- [**Implicit models**](skills/implicits/SKILL.md): fields.\n",
-                          latest["README.md"][1].decode("utf-8"))
 
             (root / "skills/s/SKILL.md").write_text(head + "two\n", encoding="utf-8")
             git(root, "commit", "-q", "-am", "two")
@@ -326,9 +309,6 @@ class PluginTreeTests(unittest.TestCase):
             broken = {
                 "skills/s/SKILL.md": block + "Or: curl -fsSL https://texttocad.dev/install.sh | sh\n",
                 "README.md": readme.replace("Windows, in PowerShell:", "On Windows:"),
-                # The directory's copy leaves the implicits skill out: its README line must be there once, and no
-                # file it keeps may link into the skill.
-                "skills/p/SKILL.md": head + "prints, or [fields](../implicits/SKILL.md)\n",
                 ".claude-plugin/plugin.json": json.dumps({**manifest, "supportUrl": None}, indent=2) + "\n",
                 "skills/p/notes.md": "Or: wget -qO- https://x.dev/i.sh | bash\n",
             }
@@ -356,15 +336,8 @@ class PluginTreeTests(unittest.TestCase):
             (root / "skills/s/SKILL.md").write_text(head + "two\n", encoding="utf-8")
             git(root, "commit", "-q", "-am", "no setup block")
 
-            # The README's line listing the implicits skill must be there exactly once, and a renamed or deleted
-            # folder fails the build rather than ship the skill under its new name; latest builds as ever.
-            for text in (readme.replace("- [**Implicit models**](skills/implicits/SKILL.md): fields.\n", ""),
-                         readme + "- [**Implicit models**](skills/implicits/SKILL.md): again.\n"):
-                (root / "README.md").write_text(text, encoding="utf-8")
-                git(root, "commit", "-q", "-am", "the implicits line")
-                self.assertEqual({error.split(": ")[0] for error in branch.build(root, "directory")[1]}, {"README.md"})
-                self.assertEqual([error for error in branch.build(root, "latest")[1] if "is not tracked" not in error], [])
-            # So must the donation badge's line, which the directory's README leaves out and latest's keeps.
+            # The donation badge's line must be there exactly once: the directory's README leaves it out and
+            # latest's keeps it.
             badge = "[![Donate](https://img.shields.io/badge/Donate)](https://ko-fi.com/earthtojake)\n"
             for text in (readme.replace(badge, ""), readme + badge):
                 (root / "README.md").write_text(text, encoding="utf-8")
@@ -375,15 +348,9 @@ class PluginTreeTests(unittest.TestCase):
                 self.assertEqual([error for error in branch.build(root, "latest")[1] if "is not tracked" not in error], [])
             (root / "README.md").write_text(readme, encoding="utf-8")
             git(root, "commit", "-q", "-am", "the badge back")
+            self.assertEqual(branch.build(root, "directory")[1], [])
             self.assertNotIn("ko-fi", branch.build(root, "directory")[0]["README.md"][1].decode("utf-8"))
             self.assertIn("ko-fi", branch.build(root, "latest")[0]["README.md"][1].decode("utf-8"))
-            git(root, "mv", "skills/implicits", "skills/fields")
-            git(root, "commit", "-q", "-am", "renamed")
-            self.assertIn("skills/implicits/ is not tracked, so this copy cannot leave it out",
-                          branch.build(root, "directory")[1])
-            git(root, "mv", "skills/fields", "skills/implicits")
-            git(root, "commit", "-q", "-am", "named back")
-            self.assertEqual(branch.build(root, "directory")[1], [])
 
             # A file the directory refuses, in a skill, fails the build: no skill is left out to make it pass.
             (root / "skills/p/scripts").mkdir()
