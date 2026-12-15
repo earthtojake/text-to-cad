@@ -790,7 +790,8 @@ def _arb():
            (1.00, 12.5)]
     secs = [bd.Plane(origin=path @ t, z_dir=path % t) * bd.Circle(r) for (t, r) in law]
 
-    out = [_leaf(bd.sweep(secs, path=path, multisection=True, is_frenet=True),
+    # build123d 0.15 sweeps to 1e-6 by default; this nine-section bar closes into a solid at OCCT's own 1e-4
+    out = [_leaf(bd.sweep(secs, path=path, multisection=True, frame=bd.SweepFrame.FRENET, tolerance=1e-4),
                  "arb_bar:centre", P.STEEL_DARK)]
     for side in (1, -1):
         sn = _sn(side)

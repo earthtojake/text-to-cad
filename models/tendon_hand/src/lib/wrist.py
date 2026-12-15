@@ -51,7 +51,11 @@ def _finish(pieces,bores,label):
     roots.sort(key=lambda e:tuple(round(v,5) for v in e.center()))
     for edge in roots:
         current=next((candidate for candidate in shape.edges() if edge.is_same(candidate)),None)
-        if current is not None:shape=shape.fillet(.03,[current])
+        if current is None:continue
+        # build123d 0.15 refuses a fillet that leaves a vertex tolerance past a tenth of its radius (0.003 mm
+        # here); that root keeps its sharp junction rather than a degraded blend.
+        try:shape=shape.fillet(.03,[current])
+        except ValueError:pass
     for args in bores:shape=shape-_bore(*args)
     if len(shape.solids())!=1 or not shape.is_valid:raise ValueError(f'{label}: invalid result, solids={len(shape.solids())}, valid={shape.is_valid}, volumes={[s.volume for s in shape.solids()]}')
     shape.label=label;shape.color='#a9b7c1'
