@@ -14,7 +14,8 @@ shared by every type that has them, ``inspect`` where a type has it, and the res
 ``dfm`` a 3D type's manufacturing check, ``interference`` a B-rep type's check that no two parts share volume,
 ``solve`` a B-rep type's stress study, ``ranges`` a mechanism's joint stops found from its geometry,
 ``drc`` a board's design rule check, ``erc`` a schematic's electrical rules check, ``validate`` a robot
-description's conformance check.
+description's conformance check, and ``skill`` and ``eval`` a GSL model's language reference and field queries,
+its tool's own command lines passed on as they are (``Operation.command``).
 
 ``model`` is the one type with no file: a model built from code and held in the engine's memory,
 addressed by its document id or the handle its call returns (``@model`` declares one); ``xbf`` is the
@@ -43,7 +44,8 @@ __all__ = ["DOCUMENT_TYPES", "FILE_OPERATIONS", "INTEGRATIONS", "INTEGRATION_OPE
 
 #: The operations, a closed set: ``export`` and ``snapshot`` shared by every type that has them, ``inspect``
 #: where a type has it, and the others named for what they do -- each a type implements where it makes sense.
-OPERATIONS = ("export", "snapshot", "inspect", "dfm", "interference", "solve", "ranges", "drc", "erc", "validate")
+OPERATIONS = ("export", "snapshot", "inspect", "dfm", "interference", "solve", "ranges", "drc", "erc", "validate",
+              "skill", "eval")
 #: What an integration does to its tool's own files, which are no document type (files we check or write and
 #: never show): a closed set too. ``check`` takes one file and answers findings, as a type's check does
 #: (``cad.results.CheckResult``); ``presets`` lists the presets of one kind the tool's own folders hold, by name,
@@ -88,6 +90,10 @@ class Operation:
     #: 30 days uses it (the compatibility law's first tier), ``cad --help`` no longer lists it, and a run says this
     #: line once on stderr. An integration's alone (``Integration.deprecated``).
     deprecated: str = ""
+    #: Set where the operation is its integration's own command line, passed on as it is (``gsl skill``: ``cad gsl
+    #: skill ARGS`` is ``gsl skill ARGS``, its output and exit code gsl's), run where the integration runs (law 27).
+    #: Such an operation is a command alone, with no function of the type's (law 28 says why it exists).
+    command: str = ""
 
 
 @dataclass(frozen=True)
@@ -244,6 +250,9 @@ class DocumentTypeEntry:
         for operation in self.operations:
             if operation.name not in OPERATIONS:
                 raise ValueError(f"{self.id}: {operation.name!r} is not an operation ({', '.join(OPERATIONS)})")
+            if operation.command and operation.integration is None:
+                raise ValueError(f"{self.id}: {operation.name!r} passes on a tool's command line, so it names the "
+                                 "integration whose tool it is")
         if self.reader_integration is not None and not self.reader:
             raise ValueError(f"{self.id}: a reader_integration with no reader")
 
@@ -268,6 +277,12 @@ class DocumentTypeEntry:
         """Its operations, in the fixed order of ``OPERATIONS``."""
         mine = {operation.name for operation in self.operations}
         return tuple(name for name in OPERATIONS if name in mine)
+
+    @property
+    def function_names(self) -> tuple[str, ...]:
+        """Its operations that are functions of the type (``cad.<id>.<operation>``): all but those that are a tool's
+        own command line passed on (``Operation.command``), which are commands alone."""
+        return tuple(name for name in self.operation_names if not self.operation(name).command)
 
 
 _KERNEL = "build123d"
@@ -400,7 +415,13 @@ _TYPES = (
          Operation("export", "write its mesh as a GLB, an STL or a 3MF, with values for its names: the mesh validate "
                              "checks, written only once it has passed, and kept, so the same model and values are "
                              "meshed once", "omega"),
-         Operation("snapshot", "draw its checked mesh, as a GLB's still is drawn, into a PNG", "omega"))),
+         Operation("snapshot", "draw its checked mesh, as a GLB's still is drawn, into a PNG", "omega"),
+         Operation("skill", "print gsl's reference: the language and an index of its library; with NAME a function "
+                            "or a package in full, with --grep TEXT every function whose name or description holds "
+                            "the text (gsl's own, as it is)", "omega", command="gsl skill"),
+         Operation("eval", "ask the model's field, with no mesh, the questions an ASK.json names: values, a proven "
+                           "box, a proof that a clearance holds, a volume; --help lists every op (gsl's own, as it "
+                           "is)", "omega", command="gsl eval"))),
 )
 
 #: Every document type, by id, in the table's order.
@@ -487,8 +508,9 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
         holds="CalculiX's ccx solver", download_mb=13),
     "omega": Integration(
         "omega", "omega-core's gsl, the compiler and mesher of GSL, Gradient Control Laboratories' language for implicit "
-                 "(signed-distance) models, and its client for the field's queries: `cad run gsl ...` is gsl as it "
-                 "is, and a GSL model's own operations (`cad gsl validate`, `export`, `snapshot`) run it",
+                 "(signed-distance) models, and its client for the field's queries: a GSL model's own operations "
+                 "run it (`cad gsl validate`, `export` and `snapshot` hold its mesh to the field; its reference and "
+                 "its field queries are gsl's own, as they are), and `cad run gsl ...` is gsl as it is",
         extra="omega", process="separate",
         # gsl is the omega-core wheel's (the extra's), or the one CAD_GSL names; one on PATH is never run.
         probe=Probe("gsl", "0.2.0", "gsl comes with cad's omega integration, cad[omega] (the omega-core wheel, macOS "
