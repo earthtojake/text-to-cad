@@ -97,6 +97,13 @@
       },
       {
        "flags": [
+        "--view"
+       ],
+       "metavar": "NAME",
+       "help": 12
+      },
+      {
+       "flags": [
         "--width"
        ],
        "metavar": "WIDTH"
@@ -128,34 +135,34 @@
        "flags": [
         "--preview"
        ],
-       "help": 12
+       "help": 13
       },
       {
        "flags": [
         "--pose"
        ],
        "metavar": "POSE",
-       "help": 13
+       "help": 14
       },
       {
        "flags": [
         "--annotation"
        ],
        "metavar": "FILE",
-       "help": 14
+       "help": 15
       },
       {
        "flags": [
         "--measurements"
        ],
        "metavar": "FILE",
-       "help": 15
+       "help": 16
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 16
+       "help": 17
       }
      ]
     },
@@ -170,7 +177,7 @@
       },
       {
        "name": "ref",
-       "help": 17,
+       "help": 18,
        "optional": true
       }
      ],
@@ -180,7 +187,7 @@
         "--query"
        ],
        "metavar": "{summary,structure,closure,geometry,build}",
-       "help": 18,
+       "help": 19,
        "choices": [
         "summary",
         "structure",
@@ -193,7 +200,7 @@
        "flags": [
         "--json"
        ],
-       "help": 19
+       "help": 20
       }
      ]
     },
@@ -201,11 +208,11 @@
      "command": "cad model dfm",
      "summary": "check it can be made: CNC machining (--process cnc), sheet metal (sheet), injection molding (molding) or 3D printing (printing), measured and judged against general, cited rules, each finding at a face's or an edge's ref",
      "usage": "cad model dfm [--process {cnc,sheet,molding,printing}] [--material MATERIAL] [--axes AXES] [--turning] [--tools TOOLS] [--stock STOCK] [--thickness THICKNESS] [--k-factor FACTOR] [--bend-radius RADIUS] [--kerf KERF] [--sheet-size SIZE] [--pull PULL] [--wall-limit WALL_LIMIT] [--zero-tol TOL] [--cavities CAVITIES] [--technology {fdm,sls,sla,mjf,pbf}] [--build-volume VOLUME] [--angle-limit ANGLE_LIMIT] [--samples SAMPLES] [--layer-height HEIGHT] [--nozzle NOZZLE] [--printer PRINTER] [--candidates] [--strict] [--json] SOURCE",
-     "description": 20,
+     "description": 21,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 21
+       "help": 22
       }
      ],
      "options": [
@@ -214,7 +221,7 @@
         "--process"
        ],
        "metavar": "{cnc,sheet,molding,printing}",
-       "help": 22,
+       "help": 23,
        "choices": [
         "cnc",
         "sheet",
@@ -227,104 +234,104 @@
         "--material"
        ],
        "metavar": "MATERIAL",
-       "help": 23
+       "help": 24
       },
       {
        "flags": [
         "--axes"
        ],
        "metavar": "AXES",
-       "help": 24
+       "help": 25
       },
       {
        "flags": [
         "--turning"
        ],
-       "help": 25
+       "help": 26
       },
       {
        "flags": [
         "--tools"
        ],
        "metavar": "TOOLS",
-       "help": 26
+       "help": 27
       },
       {
        "flags": [
         "--stock"
        ],
        "metavar": "STOCK",
-       "help": 27
+       "help": 28
       },
       {
        "flags": [
         "--thickness"
        ],
        "metavar": "THICKNESS",
-       "help": 28
+       "help": 29
       },
       {
        "flags": [
         "--k-factor"
        ],
        "metavar": "FACTOR",
-       "help": 29
+       "help": 30
       },
       {
        "flags": [
         "--bend-radius"
        ],
        "metavar": "RADIUS",
-       "help": 30
+       "help": 31
       },
       {
        "flags": [
         "--kerf"
        ],
        "metavar": "KERF",
-       "help": 31
+       "help": 32
       },
       {
        "flags": [
         "--sheet-size"
        ],
        "metavar": "SIZE",
-       "help": 32
+       "help": 33
       },
       {
        "flags": [
         "--pull"
        ],
        "metavar": "PULL",
-       "help": 33
+       "help": 34
       },
       {
        "flags": [
         "--wall-limit"
        ],
        "metavar": "WALL_LIMIT",
-       "help": 34
+       "help": 35
       },
       {
        "flags": [
         "--zero-tol"
        ],
        "metavar": "TOL",
-       "help": 35
+       "help": 36
       },
       {
        "flags": [
         "--cavities"
        ],
        "metavar": "CAVITIES",
-       "help": 36
+       "help": 37
       },
       {
        "flags": [
         "--technology"
        ],
        "metavar": "{fdm,sls,sla,mjf,pbf}",
-       "help": 37,
+       "help": 38,
        "choices": [
         "fdm",
         "sls",
@@ -338,60 +345,60 @@
         "--build-volume"
        ],
        "metavar": "VOLUME",
-       "help": 38
+       "help": 39
       },
       {
        "flags": [
         "--angle-limit"
        ],
        "metavar": "ANGLE_LIMIT",
-       "help": 39
+       "help": 40
       },
       {
        "flags": [
         "--samples"
        ],
        "metavar": "SAMPLES",
-       "help": 40
+       "help": 41
       },
       {
        "flags": [
         "--layer-height"
        ],
        "metavar": "HEIGHT",
-       "help": 41
+       "help": 42
       },
       {
        "flags": [
         "--nozzle"
        ],
        "metavar": "NOZZLE",
-       "help": 42
+       "help": 43
       },
       {
        "flags": [
         "--printer"
        ],
        "metavar": "PRINTER",
-       "help": 43
+       "help": 44
       },
       {
        "flags": [
         "--candidates"
        ],
-       "help": 44
+       "help": 45
       },
       {
        "flags": [
         "--strict"
        ],
-       "help": 45
+       "help": 46
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     },
@@ -402,7 +409,7 @@
      "arguments": [
       {
        "name": "ID",
-       "help": 47
+       "help": 48
       }
      ],
      "options": [
@@ -411,7 +418,7 @@
         "--pose"
        ],
        "metavar": "POSE",
-       "help": 48,
+       "help": 49,
        "repeatable": true
       },
       {
@@ -419,7 +426,7 @@
         "--sweep"
        ],
        "metavar": "JOINT FROM TO JOINT FROM TO JOINT FROM TO",
-       "help": 49,
+       "help": 50,
        "repeatable": true
       },
       {
@@ -427,14 +434,14 @@
         "--step"
        ],
        "metavar": "STEP",
-       "help": 50
+       "help": 51
       },
       {
        "flags": [
         "--fit"
        ],
        "metavar": "A B A B",
-       "help": 51,
+       "help": 52,
        "repeatable": true
       },
       {
@@ -442,13 +449,13 @@
         "--min-volume"
        ],
        "metavar": "MM3",
-       "help": 52
+       "help": 53
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     },
@@ -456,11 +463,11 @@
      "command": "cad model solve",
      "summary": "a linear static stress study of a part or a bonded assembly: with --study and --out DIR, the solve, its results written into DIR (result.json, result.glb, result.vtu, stress.png, displacement.png), each part's peak stress and safety factor, and a part that yields failing it; with no --study, the parts, the pairs that touch and a part's faces a study names",
      "usage": "cad model solve [--study STUDY] [--out OUT] [--occurrence OCCURRENCE] [--deck] [--verbose] [--json] SOURCE",
-     "description": 53,
+     "description": 54,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 54
+       "help": 55
       }
      ],
      "options": [
@@ -469,39 +476,39 @@
         "--study"
        ],
        "metavar": "STUDY",
-       "help": 55
+       "help": 56
       },
       {
        "flags": [
         "--out"
        ],
        "metavar": "OUT",
-       "help": 56
+       "help": 57
       },
       {
        "flags": [
         "--occurrence"
        ],
        "metavar": "OCCURRENCE",
-       "help": 57
+       "help": 58
       },
       {
        "flags": [
         "--deck"
        ],
-       "help": 58
+       "help": 59
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 59
+       "help": 60
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     },
@@ -509,11 +516,11 @@
      "command": "cad model ranges",
      "summary": "each joint's stops found from the geometry: the joint turned or slid alone, a step at a time each way, until its parts meet another part; the stops and which parts meet, nothing written",
      "usage": "cad model ranges [--step STEP] [--clearance CLEARANCE] [--joint JOINT] [--verbose] [--json] SOURCE",
-     "description": 60,
+     "description": 61,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 61
+       "help": 62
       }
      ],
      "options": [
@@ -522,7 +529,7 @@
         "--step"
        ],
        "metavar": "STEP",
-       "help": 62,
+       "help": 63,
        "default": 1.0
       },
       {
@@ -530,7 +537,7 @@
         "--clearance"
        ],
        "metavar": "CLEARANCE",
-       "help": 63,
+       "help": 64,
        "default": 0.3
       },
       {
@@ -538,20 +545,20 @@
         "--joint"
        ],
        "metavar": "JOINT",
-       "help": 64,
+       "help": 65,
        "repeatable": true
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 65
+       "help": 66
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     }
@@ -569,7 +576,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 66
+       "help": 67
       },
       {
        "name": "DST",
@@ -614,7 +621,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 67,
+       "help": 68,
        "optional": true
       },
       {
@@ -653,6 +660,13 @@
       },
       {
        "flags": [
+        "--view"
+       ],
+       "metavar": "NAME",
+       "help": 12
+      },
+      {
+       "flags": [
         "--width"
        ],
        "metavar": "WIDTH"
@@ -684,34 +698,34 @@
        "flags": [
         "--preview"
        ],
-       "help": 12
+       "help": 13
       },
       {
        "flags": [
         "--pose"
        ],
        "metavar": "POSE",
-       "help": 13
+       "help": 14
       },
       {
        "flags": [
         "--annotation"
        ],
        "metavar": "FILE",
-       "help": 14
+       "help": 15
       },
       {
        "flags": [
         "--measurements"
        ],
        "metavar": "FILE",
-       "help": 15
+       "help": 16
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 16
+       "help": 17
       }
      ]
     },
@@ -722,11 +736,11 @@
      "arguments": [
       {
        "name": "document",
-       "help": 66
+       "help": 67
       },
       {
        "name": "ref",
-       "help": 17,
+       "help": 18,
        "optional": true
       }
      ],
@@ -736,7 +750,7 @@
         "--query"
        ],
        "metavar": "{summary,structure,closure,geometry,build}",
-       "help": 18,
+       "help": 19,
        "choices": [
         "summary",
         "structure",
@@ -749,7 +763,7 @@
        "flags": [
         "--json"
        ],
-       "help": 19
+       "help": 20
       }
      ]
     },
@@ -757,11 +771,11 @@
      "command": "cad xbf dfm",
      "summary": "check it can be made: CNC machining (--process cnc), sheet metal (sheet), injection molding (molding) or 3D printing (printing), measured and judged against general, cited rules, each finding at a face's or an edge's ref",
      "usage": "cad xbf dfm [--process {cnc,sheet,molding,printing}] [--material MATERIAL] [--axes AXES] [--turning] [--tools TOOLS] [--stock STOCK] [--thickness THICKNESS] [--k-factor FACTOR] [--bend-radius RADIUS] [--kerf KERF] [--sheet-size SIZE] [--pull PULL] [--wall-limit WALL_LIMIT] [--zero-tol TOL] [--cavities CAVITIES] [--technology {fdm,sls,sla,mjf,pbf}] [--build-volume VOLUME] [--angle-limit ANGLE_LIMIT] [--samples SAMPLES] [--layer-height HEIGHT] [--nozzle NOZZLE] [--printer PRINTER] [--candidates] [--strict] [--json] SOURCE",
-     "description": 20,
+     "description": 21,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 68
+       "help": 69
       }
      ],
      "options": [
@@ -770,7 +784,7 @@
         "--process"
        ],
        "metavar": "{cnc,sheet,molding,printing}",
-       "help": 22,
+       "help": 23,
        "choices": [
         "cnc",
         "sheet",
@@ -783,104 +797,104 @@
         "--material"
        ],
        "metavar": "MATERIAL",
-       "help": 23
+       "help": 24
       },
       {
        "flags": [
         "--axes"
        ],
        "metavar": "AXES",
-       "help": 24
+       "help": 25
       },
       {
        "flags": [
         "--turning"
        ],
-       "help": 25
+       "help": 26
       },
       {
        "flags": [
         "--tools"
        ],
        "metavar": "TOOLS",
-       "help": 26
+       "help": 27
       },
       {
        "flags": [
         "--stock"
        ],
        "metavar": "STOCK",
-       "help": 27
+       "help": 28
       },
       {
        "flags": [
         "--thickness"
        ],
        "metavar": "THICKNESS",
-       "help": 28
+       "help": 29
       },
       {
        "flags": [
         "--k-factor"
        ],
        "metavar": "FACTOR",
-       "help": 29
+       "help": 30
       },
       {
        "flags": [
         "--bend-radius"
        ],
        "metavar": "RADIUS",
-       "help": 30
+       "help": 31
       },
       {
        "flags": [
         "--kerf"
        ],
        "metavar": "KERF",
-       "help": 31
+       "help": 32
       },
       {
        "flags": [
         "--sheet-size"
        ],
        "metavar": "SIZE",
-       "help": 32
+       "help": 33
       },
       {
        "flags": [
         "--pull"
        ],
        "metavar": "PULL",
-       "help": 33
+       "help": 34
       },
       {
        "flags": [
         "--wall-limit"
        ],
        "metavar": "WALL_LIMIT",
-       "help": 34
+       "help": 35
       },
       {
        "flags": [
         "--zero-tol"
        ],
        "metavar": "TOL",
-       "help": 35
+       "help": 36
       },
       {
        "flags": [
         "--cavities"
        ],
        "metavar": "CAVITIES",
-       "help": 36
+       "help": 37
       },
       {
        "flags": [
         "--technology"
        ],
        "metavar": "{fdm,sls,sla,mjf,pbf}",
-       "help": 37,
+       "help": 38,
        "choices": [
         "fdm",
         "sls",
@@ -894,60 +908,60 @@
         "--build-volume"
        ],
        "metavar": "VOLUME",
-       "help": 38
+       "help": 39
       },
       {
        "flags": [
         "--angle-limit"
        ],
        "metavar": "ANGLE_LIMIT",
-       "help": 39
+       "help": 40
       },
       {
        "flags": [
         "--samples"
        ],
        "metavar": "SAMPLES",
-       "help": 40
+       "help": 41
       },
       {
        "flags": [
         "--layer-height"
        ],
        "metavar": "HEIGHT",
-       "help": 41
+       "help": 42
       },
       {
        "flags": [
         "--nozzle"
        ],
        "metavar": "NOZZLE",
-       "help": 42
+       "help": 43
       },
       {
        "flags": [
         "--printer"
        ],
        "metavar": "PRINTER",
-       "help": 43
+       "help": 44
       },
       {
        "flags": [
         "--candidates"
        ],
-       "help": 44
+       "help": 45
       },
       {
        "flags": [
         "--strict"
        ],
-       "help": 45
+       "help": 46
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     },
@@ -958,7 +972,7 @@
      "arguments": [
       {
        "name": "FILE",
-       "help": 66
+       "help": 67
       }
      ],
      "options": [
@@ -967,7 +981,7 @@
         "--pose"
        ],
        "metavar": "POSE",
-       "help": 48,
+       "help": 49,
        "repeatable": true
       },
       {
@@ -975,7 +989,7 @@
         "--sweep"
        ],
        "metavar": "JOINT FROM TO JOINT FROM TO JOINT FROM TO",
-       "help": 49,
+       "help": 50,
        "repeatable": true
       },
       {
@@ -983,14 +997,14 @@
         "--step"
        ],
        "metavar": "STEP",
-       "help": 50
+       "help": 51
       },
       {
        "flags": [
         "--fit"
        ],
        "metavar": "A B A B",
-       "help": 51,
+       "help": 52,
        "repeatable": true
       },
       {
@@ -998,13 +1012,13 @@
         "--min-volume"
        ],
        "metavar": "MM3",
-       "help": 52
+       "help": 53
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     },
@@ -1012,11 +1026,11 @@
      "command": "cad xbf solve",
      "summary": "a linear static stress study of a part or a bonded assembly: with --study and --out DIR, the solve, its results written into DIR (result.json, result.glb, result.vtu, stress.png, displacement.png), each part's peak stress and safety factor, and a part that yields failing it; with no --study, the parts, the pairs that touch and a part's faces a study names",
      "usage": "cad xbf solve [--study STUDY] [--out OUT] [--occurrence OCCURRENCE] [--deck] [--verbose] [--json] SOURCE",
-     "description": 53,
+     "description": 54,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 54
+       "help": 55
       }
      ],
      "options": [
@@ -1025,39 +1039,39 @@
         "--study"
        ],
        "metavar": "STUDY",
-       "help": 55
+       "help": 56
       },
       {
        "flags": [
         "--out"
        ],
        "metavar": "OUT",
-       "help": 56
+       "help": 57
       },
       {
        "flags": [
         "--occurrence"
        ],
        "metavar": "OCCURRENCE",
-       "help": 57
+       "help": 58
       },
       {
        "flags": [
         "--deck"
        ],
-       "help": 58
+       "help": 59
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 59
+       "help": 60
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     },
@@ -1065,11 +1079,11 @@
      "command": "cad xbf ranges",
      "summary": "each joint's stops found from the geometry: the joint turned or slid alone, a step at a time each way, until its parts meet another part; the stops and which parts meet, nothing written",
      "usage": "cad xbf ranges [--step STEP] [--clearance CLEARANCE] [--joint JOINT] [--verbose] [--json] SOURCE",
-     "description": 60,
+     "description": 61,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 61
+       "help": 62
       }
      ],
      "options": [
@@ -1078,7 +1092,7 @@
         "--step"
        ],
        "metavar": "STEP",
-       "help": 62,
+       "help": 63,
        "default": 1.0
       },
       {
@@ -1086,7 +1100,7 @@
         "--clearance"
        ],
        "metavar": "CLEARANCE",
-       "help": 63,
+       "help": 64,
        "default": 0.3
       },
       {
@@ -1094,20 +1108,20 @@
         "--joint"
        ],
        "metavar": "JOINT",
-       "help": 64,
+       "help": 65,
        "repeatable": true
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 65
+       "help": 66
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     }
@@ -1125,7 +1139,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 69
+       "help": 70
       },
       {
        "name": "DST",
@@ -1170,7 +1184,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 70,
+       "help": 71,
        "optional": true
       },
       {
@@ -1209,6 +1223,13 @@
       },
       {
        "flags": [
+        "--view"
+       ],
+       "metavar": "NAME",
+       "help": 12
+      },
+      {
+       "flags": [
         "--width"
        ],
        "metavar": "WIDTH"
@@ -1240,34 +1261,34 @@
        "flags": [
         "--preview"
        ],
-       "help": 12
+       "help": 13
       },
       {
        "flags": [
         "--pose"
        ],
        "metavar": "POSE",
-       "help": 13
+       "help": 14
       },
       {
        "flags": [
         "--annotation"
        ],
        "metavar": "FILE",
-       "help": 14
+       "help": 15
       },
       {
        "flags": [
         "--measurements"
        ],
        "metavar": "FILE",
-       "help": 15
+       "help": 16
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 16
+       "help": 17
       }
      ]
     },
@@ -1278,11 +1299,11 @@
      "arguments": [
       {
        "name": "document",
-       "help": 69
+       "help": 70
       },
       {
        "name": "ref",
-       "help": 17,
+       "help": 18,
        "optional": true
       }
      ],
@@ -1292,7 +1313,7 @@
         "--query"
        ],
        "metavar": "{summary,structure,closure,geometry,build}",
-       "help": 18,
+       "help": 19,
        "choices": [
         "summary",
         "structure",
@@ -1305,7 +1326,7 @@
        "flags": [
         "--json"
        ],
-       "help": 19
+       "help": 20
       }
      ]
     },
@@ -1313,11 +1334,11 @@
      "command": "cad step dfm",
      "summary": "check it can be made: CNC machining (--process cnc), sheet metal (sheet), injection molding (molding) or 3D printing (printing), measured and judged against general, cited rules, each finding at a face's or an edge's ref",
      "usage": "cad step dfm [--process {cnc,sheet,molding,printing}] [--material MATERIAL] [--axes AXES] [--turning] [--tools TOOLS] [--stock STOCK] [--thickness THICKNESS] [--k-factor FACTOR] [--bend-radius RADIUS] [--kerf KERF] [--sheet-size SIZE] [--pull PULL] [--wall-limit WALL_LIMIT] [--zero-tol TOL] [--cavities CAVITIES] [--technology {fdm,sls,sla,mjf,pbf}] [--build-volume VOLUME] [--angle-limit ANGLE_LIMIT] [--samples SAMPLES] [--layer-height HEIGHT] [--nozzle NOZZLE] [--printer PRINTER] [--candidates] [--strict] [--json] SOURCE",
-     "description": 20,
+     "description": 21,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 71
+       "help": 72
       }
      ],
      "options": [
@@ -1326,7 +1347,7 @@
         "--process"
        ],
        "metavar": "{cnc,sheet,molding,printing}",
-       "help": 72,
+       "help": 73,
        "choices": [
         "cnc",
         "sheet",
@@ -1339,104 +1360,104 @@
         "--material"
        ],
        "metavar": "MATERIAL",
-       "help": 23
+       "help": 24
       },
       {
        "flags": [
         "--axes"
        ],
        "metavar": "AXES",
-       "help": 24
+       "help": 25
       },
       {
        "flags": [
         "--turning"
        ],
-       "help": 25
+       "help": 26
       },
       {
        "flags": [
         "--tools"
        ],
        "metavar": "TOOLS",
-       "help": 26
+       "help": 27
       },
       {
        "flags": [
         "--stock"
        ],
        "metavar": "STOCK",
-       "help": 27
+       "help": 28
       },
       {
        "flags": [
         "--thickness"
        ],
        "metavar": "THICKNESS",
-       "help": 28
+       "help": 29
       },
       {
        "flags": [
         "--k-factor"
        ],
        "metavar": "FACTOR",
-       "help": 29
+       "help": 30
       },
       {
        "flags": [
         "--bend-radius"
        ],
        "metavar": "RADIUS",
-       "help": 30
+       "help": 31
       },
       {
        "flags": [
         "--kerf"
        ],
        "metavar": "KERF",
-       "help": 31
+       "help": 32
       },
       {
        "flags": [
         "--sheet-size"
        ],
        "metavar": "SIZE",
-       "help": 32
+       "help": 33
       },
       {
        "flags": [
         "--pull"
        ],
        "metavar": "PULL",
-       "help": 33
+       "help": 34
       },
       {
        "flags": [
         "--wall-limit"
        ],
        "metavar": "WALL_LIMIT",
-       "help": 34
+       "help": 35
       },
       {
        "flags": [
         "--zero-tol"
        ],
        "metavar": "TOL",
-       "help": 35
+       "help": 36
       },
       {
        "flags": [
         "--cavities"
        ],
        "metavar": "CAVITIES",
-       "help": 36
+       "help": 37
       },
       {
        "flags": [
         "--technology"
        ],
        "metavar": "{fdm,sls,sla,mjf,pbf}",
-       "help": 37,
+       "help": 38,
        "choices": [
         "fdm",
         "sls",
@@ -1450,60 +1471,60 @@
         "--build-volume"
        ],
        "metavar": "VOLUME",
-       "help": 38
+       "help": 39
       },
       {
        "flags": [
         "--angle-limit"
        ],
        "metavar": "ANGLE_LIMIT",
-       "help": 39
+       "help": 40
       },
       {
        "flags": [
         "--samples"
        ],
        "metavar": "SAMPLES",
-       "help": 40
+       "help": 41
       },
       {
        "flags": [
         "--layer-height"
        ],
        "metavar": "HEIGHT",
-       "help": 41
+       "help": 42
       },
       {
        "flags": [
         "--nozzle"
        ],
        "metavar": "NOZZLE",
-       "help": 42
+       "help": 43
       },
       {
        "flags": [
         "--printer"
        ],
        "metavar": "PRINTER",
-       "help": 43
+       "help": 44
       },
       {
        "flags": [
         "--candidates"
        ],
-       "help": 44
+       "help": 45
       },
       {
        "flags": [
         "--strict"
        ],
-       "help": 45
+       "help": 46
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     },
@@ -1514,7 +1535,7 @@
      "arguments": [
       {
        "name": "FILE",
-       "help": 73
+       "help": 74
       }
      ],
      "options": [
@@ -1523,7 +1544,7 @@
         "--pose"
        ],
        "metavar": "POSE",
-       "help": 48,
+       "help": 49,
        "repeatable": true
       },
       {
@@ -1531,7 +1552,7 @@
         "--sweep"
        ],
        "metavar": "JOINT FROM TO JOINT FROM TO JOINT FROM TO",
-       "help": 49,
+       "help": 50,
        "repeatable": true
       },
       {
@@ -1539,14 +1560,14 @@
         "--step"
        ],
        "metavar": "STEP",
-       "help": 50
+       "help": 51
       },
       {
        "flags": [
         "--fit"
        ],
        "metavar": "A B A B",
-       "help": 51,
+       "help": 52,
        "repeatable": true
       },
       {
@@ -1554,13 +1575,13 @@
         "--min-volume"
        ],
        "metavar": "MM3",
-       "help": 52
+       "help": 53
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     },
@@ -1568,11 +1589,11 @@
      "command": "cad step solve",
      "summary": "a linear static stress study of a part or a bonded assembly: with --study and --out DIR, the solve, its results written into DIR (result.json, result.glb, result.vtu, stress.png, displacement.png), each part's peak stress and safety factor, and a part that yields failing it; with no --study, the parts, the pairs that touch and a part's faces a study names",
      "usage": "cad step solve [--study STUDY] [--out OUT] [--occurrence OCCURRENCE] [--deck] [--verbose] [--json] SOURCE",
-     "description": 53,
+     "description": 54,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 54
+       "help": 55
       }
      ],
      "options": [
@@ -1581,39 +1602,39 @@
         "--study"
        ],
        "metavar": "STUDY",
-       "help": 55
+       "help": 56
       },
       {
        "flags": [
         "--out"
        ],
        "metavar": "OUT",
-       "help": 56
+       "help": 57
       },
       {
        "flags": [
         "--occurrence"
        ],
        "metavar": "OCCURRENCE",
-       "help": 57
+       "help": 58
       },
       {
        "flags": [
         "--deck"
        ],
-       "help": 58
+       "help": 59
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 59
+       "help": 60
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     },
@@ -1621,11 +1642,11 @@
      "command": "cad step ranges",
      "summary": "each joint's stops found from the geometry: the joint turned or slid alone, a step at a time each way, until its parts meet another part; the stops and which parts meet, nothing written",
      "usage": "cad step ranges [--step STEP] [--clearance CLEARANCE] [--joint JOINT] [--verbose] [--json] SOURCE",
-     "description": 60,
+     "description": 61,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 61
+       "help": 62
       }
      ],
      "options": [
@@ -1634,7 +1655,7 @@
         "--step"
        ],
        "metavar": "STEP",
-       "help": 62,
+       "help": 63,
        "default": 1.0
       },
       {
@@ -1642,7 +1663,7 @@
         "--clearance"
        ],
        "metavar": "CLEARANCE",
-       "help": 63,
+       "help": 64,
        "default": 0.3
       },
       {
@@ -1650,20 +1671,20 @@
         "--joint"
        ],
        "metavar": "JOINT",
-       "help": 64,
+       "help": 65,
        "repeatable": true
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 65
+       "help": 66
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     }
@@ -1681,11 +1702,11 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 74
+       "help": 75
       },
       {
        "name": "DST",
-       "help": 75,
+       "help": 76,
        "repeatable": true
       }
      ],
@@ -1694,7 +1715,7 @@
        "flags": [
         "--json"
        ],
-       "help": 76
+       "help": 77
       }
      ]
     },
@@ -1705,7 +1726,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 77,
+       "help": 78,
        "optional": true
       },
       {
@@ -1744,6 +1765,13 @@
       },
       {
        "flags": [
+        "--view"
+       ],
+       "metavar": "NAME",
+       "help": 12
+      },
+      {
+       "flags": [
         "--width"
        ],
        "metavar": "WIDTH"
@@ -1775,34 +1803,34 @@
        "flags": [
         "--preview"
        ],
-       "help": 12
+       "help": 13
       },
       {
        "flags": [
         "--pose"
        ],
        "metavar": "POSE",
-       "help": 13
+       "help": 14
       },
       {
        "flags": [
         "--annotation"
        ],
        "metavar": "FILE",
-       "help": 14
+       "help": 15
       },
       {
        "flags": [
         "--measurements"
        ],
        "metavar": "FILE",
-       "help": 15
+       "help": 16
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 16
+       "help": 17
       }
      ]
     },
@@ -1810,11 +1838,11 @@
      "command": "cad stl dfm",
      "summary": "check it can be 3D printed (--process printing), measured as a mesh and judged against general, cited rules",
      "usage": "cad stl dfm [--process {cnc,sheet,molding,printing}] [--material MATERIAL] [--units {mm,cm,m,in,ft}] [--technology {fdm,sls,sla,mjf,pbf}] [--build-volume VOLUME] [--angle-limit LIMIT] [--samples SAMPLES] [--layer-height HEIGHT] [--nozzle NOZZLE] [--printer PRINTER] [--candidates] [--strict] [--json] SOURCE",
-     "description": 78,
+     "description": 79,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 79
+       "help": 80
       }
      ],
      "options": [
@@ -1823,7 +1851,7 @@
         "--process"
        ],
        "metavar": "{cnc,sheet,molding,printing}",
-       "help": 80,
+       "help": 81,
        "choices": [
         "cnc",
         "sheet",
@@ -1837,14 +1865,14 @@
         "--material"
        ],
        "metavar": "MATERIAL",
-       "help": 23
+       "help": 24
       },
       {
        "flags": [
         "--units"
        ],
        "metavar": "{mm,cm,m,in,ft}",
-       "help": 81,
+       "help": 82,
        "choices": [
         "mm",
         "cm",
@@ -1858,7 +1886,7 @@
         "--technology"
        ],
        "metavar": "{fdm,sls,sla,mjf,pbf}",
-       "help": 37,
+       "help": 38,
        "choices": [
         "fdm",
         "sls",
@@ -1872,60 +1900,60 @@
         "--build-volume"
        ],
        "metavar": "VOLUME",
-       "help": 38
+       "help": 39
       },
       {
        "flags": [
         "--angle-limit"
        ],
        "metavar": "LIMIT",
-       "help": 39
+       "help": 40
       },
       {
        "flags": [
         "--samples"
        ],
        "metavar": "SAMPLES",
-       "help": 40
+       "help": 41
       },
       {
        "flags": [
         "--layer-height"
        ],
        "metavar": "HEIGHT",
-       "help": 41
+       "help": 42
       },
       {
        "flags": [
         "--nozzle"
        ],
        "metavar": "NOZZLE",
-       "help": 42
+       "help": 43
       },
       {
        "flags": [
         "--printer"
        ],
        "metavar": "PRINTER",
-       "help": 43
+       "help": 44
       },
       {
        "flags": [
         "--candidates"
        ],
-       "help": 82
+       "help": 83
       },
       {
        "flags": [
         "--strict"
        ],
-       "help": 45
+       "help": 46
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     }
@@ -1943,11 +1971,11 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 83
+       "help": 84
       },
       {
        "name": "DST",
-       "help": 75,
+       "help": 76,
        "repeatable": true
       }
      ],
@@ -1956,7 +1984,7 @@
        "flags": [
         "--json"
        ],
-       "help": 76
+       "help": 77
       }
      ]
     },
@@ -1967,7 +1995,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 84,
+       "help": 85,
        "optional": true
       },
       {
@@ -2006,6 +2034,13 @@
       },
       {
        "flags": [
+        "--view"
+       ],
+       "metavar": "NAME",
+       "help": 12
+      },
+      {
+       "flags": [
         "--width"
        ],
        "metavar": "WIDTH"
@@ -2037,34 +2072,34 @@
        "flags": [
         "--preview"
        ],
-       "help": 12
+       "help": 13
       },
       {
        "flags": [
         "--pose"
        ],
        "metavar": "POSE",
-       "help": 13
+       "help": 14
       },
       {
        "flags": [
         "--annotation"
        ],
        "metavar": "FILE",
-       "help": 14
+       "help": 15
       },
       {
        "flags": [
         "--measurements"
        ],
        "metavar": "FILE",
-       "help": 15
+       "help": 16
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 16
+       "help": 17
       }
      ]
     },
@@ -2075,11 +2110,11 @@
      "arguments": [
       {
        "name": "document",
-       "help": 83
+       "help": 84
       },
       {
        "name": "ref",
-       "help": 17,
+       "help": 18,
        "optional": true
       }
      ],
@@ -2089,7 +2124,7 @@
         "--query"
        ],
        "metavar": "{summary,structure,closure,geometry,build}",
-       "help": 18,
+       "help": 19,
        "choices": [
         "summary",
         "structure",
@@ -2102,7 +2137,7 @@
        "flags": [
         "--json"
        ],
-       "help": 19
+       "help": 20
       }
      ]
     },
@@ -2110,11 +2145,11 @@
      "command": "cad glb dfm",
      "summary": "check it can be 3D printed (--process printing), measured as a mesh and judged against general, cited rules",
      "usage": "cad glb dfm [--process {cnc,sheet,molding,printing}] [--material MATERIAL] [--technology {fdm,sls,sla,mjf,pbf}] [--build-volume VOLUME] [--angle-limit LIMIT] [--samples SAMPLES] [--layer-height HEIGHT] [--nozzle NOZZLE] [--printer PRINTER] [--candidates] [--strict] [--json] SOURCE",
-     "description": 78,
+     "description": 79,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 85
+       "help": 86
       }
      ],
      "options": [
@@ -2123,7 +2158,7 @@
         "--process"
        ],
        "metavar": "{cnc,sheet,molding,printing}",
-       "help": 80,
+       "help": 81,
        "choices": [
         "cnc",
         "sheet",
@@ -2137,14 +2172,14 @@
         "--material"
        ],
        "metavar": "MATERIAL",
-       "help": 23
+       "help": 24
       },
       {
        "flags": [
         "--technology"
        ],
        "metavar": "{fdm,sls,sla,mjf,pbf}",
-       "help": 37,
+       "help": 38,
        "choices": [
         "fdm",
         "sls",
@@ -2158,60 +2193,60 @@
         "--build-volume"
        ],
        "metavar": "VOLUME",
-       "help": 38
+       "help": 39
       },
       {
        "flags": [
         "--angle-limit"
        ],
        "metavar": "LIMIT",
-       "help": 39
+       "help": 40
       },
       {
        "flags": [
         "--samples"
        ],
        "metavar": "SAMPLES",
-       "help": 40
+       "help": 41
       },
       {
        "flags": [
         "--layer-height"
        ],
        "metavar": "HEIGHT",
-       "help": 41
+       "help": 42
       },
       {
        "flags": [
         "--nozzle"
        ],
        "metavar": "NOZZLE",
-       "help": 42
+       "help": 43
       },
       {
        "flags": [
         "--printer"
        ],
        "metavar": "PRINTER",
-       "help": 43
+       "help": 44
       },
       {
        "flags": [
         "--candidates"
        ],
-       "help": 82
+       "help": 83
       },
       {
        "flags": [
         "--strict"
        ],
-       "help": 45
+       "help": 46
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     }
@@ -2229,11 +2264,11 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 86
+       "help": 87
       },
       {
        "name": "DST",
-       "help": 75,
+       "help": 76,
        "repeatable": true
       }
      ],
@@ -2242,7 +2277,7 @@
        "flags": [
         "--json"
        ],
-       "help": 76
+       "help": 77
       }
      ]
     },
@@ -2253,7 +2288,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 87,
+       "help": 88,
        "optional": true
       },
       {
@@ -2292,6 +2327,13 @@
       },
       {
        "flags": [
+        "--view"
+       ],
+       "metavar": "NAME",
+       "help": 12
+      },
+      {
+       "flags": [
         "--width"
        ],
        "metavar": "WIDTH"
@@ -2323,34 +2365,34 @@
        "flags": [
         "--preview"
        ],
-       "help": 12
+       "help": 13
       },
       {
        "flags": [
         "--pose"
        ],
        "metavar": "POSE",
-       "help": 13
+       "help": 14
       },
       {
        "flags": [
         "--annotation"
        ],
        "metavar": "FILE",
-       "help": 14
+       "help": 15
       },
       {
        "flags": [
         "--measurements"
        ],
        "metavar": "FILE",
-       "help": 15
+       "help": 16
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 16
+       "help": 17
       }
      ]
     },
@@ -2358,11 +2400,11 @@
      "command": "cad threemf dfm",
      "summary": "check it can be 3D printed (--process printing), measured as a mesh and judged against general, cited rules",
      "usage": "cad threemf dfm [--process {cnc,sheet,molding,printing}] [--material MATERIAL] [--technology {fdm,sls,sla,mjf,pbf}] [--build-volume VOLUME] [--angle-limit LIMIT] [--samples SAMPLES] [--layer-height HEIGHT] [--nozzle NOZZLE] [--printer PRINTER] [--candidates] [--strict] [--json] SOURCE",
-     "description": 78,
+     "description": 79,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 88
+       "help": 89
       }
      ],
      "options": [
@@ -2371,7 +2413,7 @@
         "--process"
        ],
        "metavar": "{cnc,sheet,molding,printing}",
-       "help": 80,
+       "help": 81,
        "choices": [
         "cnc",
         "sheet",
@@ -2385,14 +2427,14 @@
         "--material"
        ],
        "metavar": "MATERIAL",
-       "help": 23
+       "help": 24
       },
       {
        "flags": [
         "--technology"
        ],
        "metavar": "{fdm,sls,sla,mjf,pbf}",
-       "help": 37,
+       "help": 38,
        "choices": [
         "fdm",
         "sls",
@@ -2406,60 +2448,60 @@
         "--build-volume"
        ],
        "metavar": "VOLUME",
-       "help": 38
+       "help": 39
       },
       {
        "flags": [
         "--angle-limit"
        ],
        "metavar": "LIMIT",
-       "help": 39
+       "help": 40
       },
       {
        "flags": [
         "--samples"
        ],
        "metavar": "SAMPLES",
-       "help": 40
+       "help": 41
       },
       {
        "flags": [
         "--layer-height"
        ],
        "metavar": "HEIGHT",
-       "help": 41
+       "help": 42
       },
       {
        "flags": [
         "--nozzle"
        ],
        "metavar": "NOZZLE",
-       "help": 42
+       "help": 43
       },
       {
        "flags": [
         "--printer"
        ],
        "metavar": "PRINTER",
-       "help": 43
+       "help": 44
       },
       {
        "flags": [
         "--candidates"
        ],
-       "help": 82
+       "help": 83
       },
       {
        "flags": [
         "--strict"
        ],
-       "help": 45
+       "help": 46
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     }
@@ -2477,7 +2519,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 89,
+       "help": 90,
        "optional": true
       },
       {
@@ -2516,6 +2558,13 @@
       },
       {
        "flags": [
+        "--view"
+       ],
+       "metavar": "NAME",
+       "help": 12
+      },
+      {
+       "flags": [
         "--width"
        ],
        "metavar": "WIDTH"
@@ -2547,34 +2596,34 @@
        "flags": [
         "--preview"
        ],
-       "help": 12
+       "help": 13
       },
       {
        "flags": [
         "--pose"
        ],
        "metavar": "POSE",
-       "help": 13
+       "help": 14
       },
       {
        "flags": [
         "--annotation"
        ],
        "metavar": "FILE",
-       "help": 14
+       "help": 15
       },
       {
        "flags": [
         "--measurements"
        ],
        "metavar": "FILE",
-       "help": 15
+       "help": 16
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 16
+       "help": 17
       }
      ]
     },
@@ -2582,11 +2631,11 @@
      "command": "cad dxf dfm",
      "summary": "check it as a sheet's cut file (--process sheet): closed contours, nothing cut twice, features against the kerf and the thickness, the sheet's size",
      "usage": "cad dxf dfm [--process {sheet}] [--material MATERIAL] [--units {mm,cm,m,in,ft}] [--thickness THICKNESS] [--k-factor FACTOR] [--bend-radius RADIUS] [--kerf KERF] [--sheet-size SIZE] [--strict] [--json] SOURCE",
-     "description": 90,
+     "description": 91,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 91
+       "help": 92
       }
      ],
      "options": [
@@ -2595,7 +2644,7 @@
         "--process"
        ],
        "metavar": "{sheet}",
-       "help": 92,
+       "help": 93,
        "choices": [
         "sheet"
        ],
@@ -2606,14 +2655,14 @@
         "--material"
        ],
        "metavar": "MATERIAL",
-       "help": 23
+       "help": 24
       },
       {
        "flags": [
         "--units"
        ],
        "metavar": "{mm,cm,m,in,ft}",
-       "help": 81,
+       "help": 82,
        "choices": [
         "mm",
         "cm",
@@ -2627,47 +2676,47 @@
         "--thickness"
        ],
        "metavar": "THICKNESS",
-       "help": 28
+       "help": 29
       },
       {
        "flags": [
         "--k-factor"
        ],
        "metavar": "FACTOR",
-       "help": 29
+       "help": 30
       },
       {
        "flags": [
         "--bend-radius"
        ],
        "metavar": "RADIUS",
-       "help": 30
+       "help": 31
       },
       {
        "flags": [
         "--kerf"
        ],
        "metavar": "KERF",
-       "help": 31
+       "help": 32
       },
       {
        "flags": [
         "--sheet-size"
        ],
        "metavar": "SIZE",
-       "help": 32
+       "help": 33
       },
       {
        "flags": [
         "--strict"
        ],
-       "help": 45
+       "help": 46
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     }
@@ -2685,7 +2734,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 93,
+       "help": 94,
        "optional": true
       },
       {
@@ -2724,6 +2773,13 @@
       },
       {
        "flags": [
+        "--view"
+       ],
+       "metavar": "NAME",
+       "help": 12
+      },
+      {
+       "flags": [
         "--width"
        ],
        "metavar": "WIDTH"
@@ -2755,34 +2811,34 @@
        "flags": [
         "--preview"
        ],
-       "help": 12
+       "help": 13
       },
       {
        "flags": [
         "--pose"
        ],
        "metavar": "POSE",
-       "help": 13
+       "help": 14
       },
       {
        "flags": [
         "--annotation"
        ],
        "metavar": "FILE",
-       "help": 14
+       "help": 15
       },
       {
        "flags": [
         "--measurements"
        ],
        "metavar": "FILE",
-       "help": 15
+       "help": 16
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 16
+       "help": 17
       }
      ]
     },
@@ -2790,11 +2846,11 @@
      "command": "cad urdf validate",
      "summary": "check it for conformance: structure, joints, inertials, mesh references",
      "usage": "cad urdf validate [--strict] [--packages NAME=PATH] [--verbose] [--json] PATH",
-     "description": 94,
+     "description": 95,
      "arguments": [
       {
        "name": "PATH",
-       "help": 95
+       "help": 96
       }
      ],
      "options": [
@@ -2802,27 +2858,27 @@
        "flags": [
         "--strict"
        ],
-       "help": 96
+       "help": 97
       },
       {
        "flags": [
         "--packages"
        ],
        "metavar": "NAME=PATH",
-       "help": 97,
+       "help": 98,
        "repeatable": true
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 98
+       "help": 99
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     }
@@ -2840,7 +2896,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 99,
+       "help": 100,
        "optional": true
       },
       {
@@ -2879,6 +2935,13 @@
       },
       {
        "flags": [
+        "--view"
+       ],
+       "metavar": "NAME",
+       "help": 12
+      },
+      {
+       "flags": [
         "--width"
        ],
        "metavar": "WIDTH"
@@ -2910,34 +2973,34 @@
        "flags": [
         "--preview"
        ],
-       "help": 12
+       "help": 13
       },
       {
        "flags": [
         "--pose"
        ],
        "metavar": "POSE",
-       "help": 13
+       "help": 14
       },
       {
        "flags": [
         "--annotation"
        ],
        "metavar": "FILE",
-       "help": 14
+       "help": 15
       },
       {
        "flags": [
         "--measurements"
        ],
        "metavar": "FILE",
-       "help": 15
+       "help": 16
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 16
+       "help": 17
       }
      ]
     },
@@ -2945,11 +3008,11 @@
      "command": "cad srdf validate",
      "summary": "check it against its URDF: every name, chain, state and disabled pair",
      "usage": "cad srdf validate [--strict] [--urdf URDF] [--verbose] [--json] PATH",
-     "description": 100,
+     "description": 101,
      "arguments": [
       {
        "name": "PATH",
-       "help": 101
+       "help": 102
       }
      ],
      "options": [
@@ -2957,26 +3020,26 @@
        "flags": [
         "--strict"
        ],
-       "help": 102
+       "help": 103
       },
       {
        "flags": [
         "--urdf"
        ],
        "metavar": "URDF",
-       "help": 103
+       "help": 104
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 104
+       "help": 105
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     }
@@ -2991,11 +3054,11 @@
      "command": "cad kicad_pcb export",
      "summary": "write its fabrication and 3D outputs with KiCad into a folder: gerbers, drill, pos, bom, step, glb, odb, ipc2581, pdf or dxf",
      "usage": "cad kicad_pcb export --to {gerbers,drill,pos,bom,step,glb,odb,ipc2581,pdf,dxf} --out DIR [--json] BOARD",
-     "description": 105,
+     "description": 106,
      "arguments": [
       {
        "name": "BOARD",
-       "help": 106
+       "help": 107
       }
      ],
      "options": [
@@ -3004,7 +3067,7 @@
         "--to"
        ],
        "metavar": "{gerbers,drill,pos,bom,step,glb,odb,ipc2581,pdf,dxf}",
-       "help": 107,
+       "help": 108,
        "choices": [
         "gerbers",
         "drill",
@@ -3025,14 +3088,14 @@
         "--out"
        ],
        "metavar": "DIR",
-       "help": 108,
+       "help": 109,
        "required": true
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 109
+       "help": 110
       }
      ]
     },
@@ -3043,7 +3106,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 110,
+       "help": 111,
        "optional": true
       },
       {
@@ -3082,6 +3145,13 @@
       },
       {
        "flags": [
+        "--view"
+       ],
+       "metavar": "NAME",
+       "help": 12
+      },
+      {
+       "flags": [
         "--width"
        ],
        "metavar": "WIDTH"
@@ -3113,41 +3183,41 @@
        "flags": [
         "--preview"
        ],
-       "help": 12
+       "help": 13
       },
       {
        "flags": [
         "--pose"
        ],
        "metavar": "POSE",
-       "help": 13
+       "help": 14
       },
       {
        "flags": [
         "--annotation"
        ],
        "metavar": "FILE",
-       "help": 14
+       "help": 15
       },
       {
        "flags": [
         "--measurements"
        ],
        "metavar": "FILE",
-       "help": 15
+       "help": 16
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 16
+       "help": 17
       },
       {
        "flags": [
         "--window"
        ],
        "metavar": "X0,Y0,X1,Y1",
-       "help": 111
+       "help": 112
       }
      ]
     },
@@ -3155,11 +3225,11 @@
      "command": "cad kicad_pcb inspect",
      "summary": "what the board holds: its format, thickness, size, layers, parts and nets",
      "usage": "cad kicad_pcb inspect [--json] BOARD",
-     "description": 112,
+     "description": 113,
      "arguments": [
       {
        "name": "BOARD",
-       "help": 106
+       "help": 107
       }
      ],
      "options": [
@@ -3167,7 +3237,7 @@
        "flags": [
         "--json"
        ],
-       "help": 109
+       "help": 110
       }
      ]
     },
@@ -3175,11 +3245,11 @@
      "command": "cad kicad_pcb drc",
      "summary": "KiCad's design rule check: errors and unconnected items fail it, warnings are said",
      "usage": "cad kicad_pcb drc [--json] BOARD",
-     "description": 113,
+     "description": 114,
      "arguments": [
       {
        "name": "BOARD",
-       "help": 114
+       "help": 115
       }
      ],
      "options": [
@@ -3187,7 +3257,7 @@
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     }
@@ -3202,11 +3272,11 @@
      "command": "cad kicad_sch export",
      "summary": "write it with KiCad: a pdf, an svg per sheet, the netlist or a BOM, into a folder",
      "usage": "cad kicad_sch export --to {pdf,svg,netlist,bom} --out DIR [--json] SCHEMATIC",
-     "description": 115,
+     "description": 116,
      "arguments": [
       {
        "name": "SCHEMATIC",
-       "help": 116
+       "help": 117
       }
      ],
      "options": [
@@ -3215,7 +3285,7 @@
         "--to"
        ],
        "metavar": "{pdf,svg,netlist,bom}",
-       "help": 117,
+       "help": 118,
        "choices": [
         "pdf",
         "svg",
@@ -3230,14 +3300,14 @@
         "--out"
        ],
        "metavar": "DIR",
-       "help": 108,
+       "help": 109,
        "required": true
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 109
+       "help": 110
       }
      ]
     },
@@ -3245,11 +3315,11 @@
      "command": "cad kicad_sch snapshot",
      "summary": "draw one sheet flat, as KiCad's schematic editor shows it, into a PNG",
      "usage": "cad kicad_sch snapshot SRC OUT.png [options] | --job PACKET [SRC] [options]",
-     "description": 118,
+     "description": 119,
      "arguments": [
       {
        "name": "SRC",
-       "help": 119,
+       "help": 120,
        "optional": true
       },
       {
@@ -3288,6 +3358,13 @@
       },
       {
        "flags": [
+        "--view"
+       ],
+       "metavar": "NAME",
+       "help": 12
+      },
+      {
+       "flags": [
         "--width"
        ],
        "metavar": "WIDTH"
@@ -3319,47 +3396,47 @@
        "flags": [
         "--preview"
        ],
-       "help": 12
+       "help": 13
       },
       {
        "flags": [
         "--pose"
        ],
        "metavar": "POSE",
-       "help": 13
+       "help": 14
       },
       {
        "flags": [
         "--annotation"
        ],
        "metavar": "FILE",
-       "help": 14
+       "help": 15
       },
       {
        "flags": [
         "--measurements"
        ],
        "metavar": "FILE",
-       "help": 15
+       "help": 16
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 16
+       "help": 17
       },
       {
        "flags": [
         "--sheet"
        ],
        "metavar": "PATH",
-       "help": 120
+       "help": 121
       },
       {
        "flags": [
         "--border"
        ],
-       "help": 121
+       "help": 122
       }
      ]
     },
@@ -3367,15 +3444,15 @@
      "command": "cad kicad_sch inspect",
      "summary": "what the schematic holds: its sheets, parts and nets; with a ref, what that names",
      "usage": "cad kicad_sch inspect [--json] SCHEMATIC [REF]",
-     "description": 122,
+     "description": 123,
      "arguments": [
       {
        "name": "SCHEMATIC",
-       "help": 116
+       "help": 117
       },
       {
        "name": "REF",
-       "help": 123,
+       "help": 124,
        "optional": true
       }
      ],
@@ -3384,7 +3461,7 @@
        "flags": [
         "--json"
        ],
-       "help": 109
+       "help": 110
       }
      ]
     },
@@ -3392,11 +3469,11 @@
      "command": "cad kicad_sch erc",
      "summary": "KiCad's electrical rules check: errors fail it, warnings are said",
      "usage": "cad kicad_sch erc [--json] SCHEMATIC",
-     "description": 124,
+     "description": 125,
      "arguments": [
       {
        "name": "SCHEMATIC",
-       "help": 125
+       "help": 126
       }
      ],
      "options": [
@@ -3404,7 +3481,7 @@
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     }
@@ -3419,15 +3496,15 @@
      "command": "cad gsl export",
      "summary": "write its mesh as a GLB, an STL or a 3MF, with values for its names: the mesh validate checks, written only once it has passed, and kept, so the same model and values are meshed once",
      "usage": "cad gsl export [--define DEFINE] [--depth DEPTH] [--strict] [--verbose] [--json] PATH OUT",
-     "description": 126,
+     "description": 127,
      "arguments": [
       {
        "name": "PATH",
-       "help": 127
+       "help": 128
       },
       {
        "name": "OUT",
-       "help": 128
+       "help": 129
       }
      ],
      "options": [
@@ -3436,7 +3513,7 @@
         "--define"
        ],
        "metavar": "DEFINE",
-       "help": 129,
+       "help": 130,
        "repeatable": true
       },
       {
@@ -3444,25 +3521,25 @@
         "--depth"
        ],
        "metavar": "DEPTH",
-       "help": 130
+       "help": 131
       },
       {
        "flags": [
         "--strict"
        ],
-       "help": 102
+       "help": 103
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 104
+       "help": 105
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     },
@@ -3473,7 +3550,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 131,
+       "help": 132,
        "optional": true
       },
       {
@@ -3512,6 +3589,13 @@
       },
       {
        "flags": [
+        "--view"
+       ],
+       "metavar": "NAME",
+       "help": 12
+      },
+      {
+       "flags": [
         "--width"
        ],
        "metavar": "WIDTH"
@@ -3543,41 +3627,41 @@
        "flags": [
         "--preview"
        ],
-       "help": 12
+       "help": 13
       },
       {
        "flags": [
         "--pose"
        ],
        "metavar": "POSE",
-       "help": 13
+       "help": 14
       },
       {
        "flags": [
         "--annotation"
        ],
        "metavar": "FILE",
-       "help": 14
+       "help": 15
       },
       {
        "flags": [
         "--measurements"
        ],
        "metavar": "FILE",
-       "help": 15
+       "help": 16
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 16
+       "help": 17
       },
       {
        "flags": [
         "--define"
        ],
        "metavar": "NAME=NUMBER",
-       "help": 132,
+       "help": 133,
        "repeatable": true
       },
       {
@@ -3585,7 +3669,7 @@
         "--depth"
        ],
        "metavar": "N",
-       "help": 133
+       "help": 134
       }
      ]
     },
@@ -3593,11 +3677,11 @@
      "command": "cad gsl validate",
      "summary": "mesh it with gsl and check the mesh against the field: it compiles, it is closed and manifold, it points outward, it stops short of the @scene box, and its volume is the field's",
      "usage": "cad gsl validate [--mesh MESH] [--define DEFINE] [--depth DEPTH] [--strict] [--verbose] [--json] PATH",
-     "description": 134,
+     "description": 135,
      "arguments": [
       {
        "name": "PATH",
-       "help": 135
+       "help": 136
       }
      ],
      "options": [
@@ -3606,14 +3690,14 @@
         "--mesh"
        ],
        "metavar": "MESH",
-       "help": 136
+       "help": 137
       },
       {
        "flags": [
         "--define"
        ],
        "metavar": "DEFINE",
-       "help": 129,
+       "help": 130,
        "repeatable": true
       },
       {
@@ -3621,25 +3705,25 @@
         "--depth"
        ],
        "metavar": "DEPTH",
-       "help": 130
+       "help": 131
       },
       {
        "flags": [
         "--strict"
        ],
-       "help": 102
+       "help": 103
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 104
+       "help": 105
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     },
@@ -3647,11 +3731,11 @@
      "command": "cad gsl skill",
      "summary": "print gsl's reference: the language and an index of its library; with NAME a function or a package in full, with --grep TEXT every function whose name or description holds the text (gsl's own, as it is)",
      "usage": "cad gsl skill [ARG ...]",
-     "description": 137,
+     "description": 138,
      "arguments": [
       {
        "name": "ARG",
-       "help": 138,
+       "help": 139,
        "optional": true,
        "repeatable": true
       }
@@ -3661,11 +3745,11 @@
      "command": "cad gsl eval",
      "summary": "ask the model's field, with no mesh, the questions an ASK.json names: values, a proven box, a proof that a clearance holds, a volume; --help lists every op (gsl's own, as it is)",
      "usage": "cad gsl eval [ARG ...]",
-     "description": 139,
+     "description": 140,
      "arguments": [
       {
        "name": "ARG",
-       "help": 140,
+       "help": 141,
        "optional": true,
        "repeatable": true
       }
@@ -3684,11 +3768,11 @@
      "command": "cad mujoco check",
      "summary": "compile a MuJoCo model (an MJCF) with MuJoCo and check it: what MuJoCo refuses or warns of, the model-health checks, what collides as what, and the contact excludes",
      "usage": "cad mujoco check [--strict] [--verbose] [--json] PATH",
-     "description": 141,
+     "description": 142,
      "arguments": [
       {
        "name": "PATH",
-       "help": 142
+       "help": 143
       }
      ],
      "options": [
@@ -3696,19 +3780,19 @@
        "flags": [
         "--strict"
        ],
-       "help": 102
+       "help": 103
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 104
+       "help": 105
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     }
@@ -3723,11 +3807,11 @@
      "command": "cad orcaslicer thumbnails",
      "summary": "write the thumbnails a printer's screen shows into a G-code: a picture, at the sizes and in the formats its thumbnails setting names",
      "usage": "cad orcaslicer thumbnails --image IMAGE [--size SIZE] [--json] PATH",
-     "description": 143,
+     "description": 144,
      "arguments": [
       {
        "name": "PATH",
-       "help": 144
+       "help": 145
       }
      ],
      "options": [
@@ -3736,7 +3820,7 @@
         "--image"
        ],
        "metavar": "IMAGE",
-       "help": 145,
+       "help": 146,
        "required": true
       },
       {
@@ -3744,14 +3828,14 @@
         "--size"
        ],
        "metavar": "SIZE",
-       "help": 146,
+       "help": 147,
        "repeatable": true
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 46
+       "help": 47
       }
      ]
     }
@@ -3763,7 +3847,7 @@
    "command": "cad cache",
    "summary": "cad's cache: dir, prune (what this release cannot use), clean (all of it)",
    "usage": "cad cache {dir,prune,clean} ...",
-   "description": 147,
+   "description": 148,
    "arguments": [
     {
      "name": "{dir,prune,clean} ...",
@@ -3779,29 +3863,29 @@
    "command": "cad cache dir",
    "summary": "print where cad's cache is",
    "usage": "cad cache dir",
-   "description": 148
+   "description": 149
   },
   {
    "command": "cad cache prune",
    "summary": "remove what this release of cad cannot use",
    "usage": "cad cache prune",
-   "description": 149
+   "description": 150
   },
   {
    "command": "cad cache clean",
    "summary": "remove all of cad's cache; cad makes it again as it needs it",
    "usage": "cad cache clean",
-   "description": 150
+   "description": 151
   },
   {
    "command": "cad delete",
    "summary": "delete documents: record, cached document, the engine's copy",
    "usage": "cad delete [--dry-run] [--yes] [--json] DOC [DOC ...]",
-   "description": 151,
+   "description": 152,
    "arguments": [
     {
      "name": "DOC",
-     "help": 152,
+     "help": 153,
      "repeatable": true
     }
    ],
@@ -3810,20 +3894,20 @@
      "flags": [
       "--dry-run"
      ],
-     "help": 153
+     "help": 154
     },
     {
      "flags": [
       "-y",
       "--yes"
      ],
-     "help": 154
+     "help": 155
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 155
+     "help": 156
     }
    ]
   },
@@ -3831,19 +3915,19 @@
    "command": "cad doctor",
    "summary": "report this cad, its folders, its kernel and the server; it changes nothing",
    "usage": "cad doctor [--check] [--json]",
-   "description": 156,
+   "description": 157,
    "options": [
     {
      "flags": [
       "--check"
      ],
-     "help": 157
+     "help": 158
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 158
+     "help": 159
     }
    ]
   },
@@ -3851,13 +3935,13 @@
    "command": "cad mcp",
    "summary": "serve the CAD app to the agent app that starts it, over MCP on stdin and stdout",
    "usage": "cad mcp",
-   "description": 159
+   "description": 160
   },
   {
    "command": "cad plugin",
    "summary": "the plugin in your agent apps: `install` puts it in or updates it; `update auto`: whether cad's updates update it too",
    "usage": "cad plugin {install} ...",
-   "description": 160,
+   "description": 161,
    "arguments": [
     {
      "name": "{install} ...",
@@ -3872,7 +3956,7 @@
    "command": "cad plugin install",
    "summary": "install the plugin in every agent app found on this computer, or update it there",
    "usage": "cad plugin install",
-   "description": 161
+   "description": 162
   },
   {
    "command": "cad plugin update",
@@ -3891,7 +3975,7 @@
    "command": "cad plugin update auto",
    "summary": "show or change whether cad's updates update the plugin too",
    "usage": "cad plugin update auto [{status,on,off}]",
-   "description": 162,
+   "description": 163,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -3908,13 +3992,13 @@
    "command": "cad run",
    "summary": "run a script (or -m, -c) as uv run does, cad pinned at this device's release with the integrations its imports use",
    "usage": "cad run [uv run's options] SCRIPT.py [ARGS...] | -m MODULE [ARGS...] | -c CODE [ARGS...] | COMMAND [ARGS...]",
-   "description": 163
+   "description": 164
   },
   {
    "command": "cad server",
    "summary": "the cad server: start, stop, status",
    "usage": "cad server [--rotate-token] [--yes] {start,stop,status} ...",
-   "description": 164,
+   "description": 165,
    "arguments": [
     {
      "name": "{start,stop,status} ...",
@@ -3930,14 +4014,14 @@
      "flags": [
       "--rotate-token"
      ],
-     "help": 165
+     "help": 166
     },
     {
      "flags": [
       "-y",
       "--yes"
      ],
-     "help": 166
+     "help": 167
     }
    ]
   },
@@ -3945,20 +4029,20 @@
    "command": "cad server start",
    "summary": "start the cad server where it is not running",
    "usage": "cad server start [--port PORT] [--foreground]",
-   "description": 167,
+   "description": 168,
    "options": [
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 168
+     "help": 169
     },
     {
      "flags": [
       "--foreground"
      ],
-     "help": 169
+     "help": 170
     }
    ]
   },
@@ -3971,7 +4055,7 @@
      "flags": [
       "--json"
      ],
-     "help": 170
+     "help": 171
     }
    ]
   },
@@ -3984,7 +4068,7 @@
      "flags": [
       "--json"
      ],
-     "help": 171
+     "help": 172
     }
    ]
   },
@@ -3992,7 +4076,7 @@
    "command": "cad telemetry",
    "summary": "show or change the usage stats and crash reports CAD sends: status, on, off",
    "usage": "cad telemetry [{status,on,off}]",
-   "description": 172,
+   "description": 173,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -4009,7 +4093,7 @@
    "command": "cad update",
    "summary": "update cad now to the newest release; `update auto`: whether it does so itself",
    "usage": "cad update\ncad update auto [{status,on,off}]",
-   "description": 173,
+   "description": 174,
    "arguments": [
     {
      "name": "{auto} ...",
@@ -4023,7 +4107,7 @@
    "command": "cad update auto",
    "summary": "show or change whether cad updates itself: status, on, off",
    "usage": "cad update auto [{status,on,off}]",
-   "description": 174,
+   "description": 175,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -4040,11 +4124,11 @@
    "command": "cad viewer",
    "summary": "open a viewer page on the running cad server",
    "usage": "cad viewer [--host HOST] [--port PORT] [--json] [--no-open] [--dist DIST] [--api-only] [FILE ...]",
-   "description": 175,
+   "description": 176,
    "arguments": [
     {
      "name": "FILE",
-     "help": 176,
+     "help": 177,
      "optional": true,
      "repeatable": true
     }
@@ -4055,39 +4139,39 @@
       "--host"
      ],
      "metavar": "HOST",
-     "help": 177
+     "help": 178
     },
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 178
+     "help": 179
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 179
+     "help": 180
     },
     {
      "flags": [
       "--no-open"
      ],
-     "help": 180
+     "help": 181
     },
     {
      "flags": [
       "--dist"
      ],
      "metavar": "DIST",
-     "help": 181
+     "help": 182
     },
     {
      "flags": [
       "--api-only"
      ],
-     "help": 182
+     "help": 183
     }
    ]
   }
@@ -4102,9 +4186,10 @@
   "a model's document id, which cad run SCRIPT.py prints: the document the engine holds of it, never built; with --job, drawn in place of every job's input",
   "the .png to write, or a folder (one that is there, or a path ending in a separator) to write <SRC's stem>_<UTC time>.png into",
   "a Quick Edit packet (the .snapshot.json the viewer writes), a job or a list of jobs, as JSON or a file of it: every picture its outputs name drawn, each job's view as it was -- its camera, display, hidden and isolated parts, pose -- with the packet's ink and dimensions, at its output settings (padding, tightFrame, transparent, background, renderScale, sizeProfile); the other flags override every job",
-  "a mode (solid, shaded, parts, xray, hidden-line, wireframe), exploded=AMOUNT (the parts moved apart, 0 to 1; with a mode: hidden-line,exploded=0.6), edges=CLASS (the edges of one class alone: feature, tangent or seam; edges=feature draws no line where faces meet smoothly or a face closes on itself), or the display JSON object (mode, grid, camera, clip, exploded, edges, hidden, isolated: part refs the picture leaves out, or alone draws), or a JSON file of it; a drawing takes none; a KiCad board a board mode (board, copper, assembly, placement) or {mode, side, poured, layers, active, others, zones, tracks, window: [x0, y0, x1, y1], the box of the board to frame, in its mm}; a KiCad schematic {sheet, border, title} (title: KiCad's title block, on unless false; border: the page's edge and frame). Every snapshot is drawn light",
+  "a mode (solid, shaded, parts, xray, hidden-line, wireframe), exploded=AMOUNT (the parts moved apart, 0 to 1; with a mode: hidden-line,exploded=0.6), edges=CLASS (the edges of one class alone: feature, tangent or seam; edges=feature draws no line where faces meet smoothly or a face closes on itself), pmi=off (a document's PMI not drawn; pmi or pmi=on asks for it), or the display JSON object (mode, grid, camera, clip, exploded, edges, pmi, hidden, isolated: part refs the picture leaves out, or alone draws), or a JSON file of it; a drawing takes none; a KiCad board a board mode (board, copper, assembly, placement) or {mode, side, poured, layers, active, others, zones, tracks, window: [x0, y0, x1, y1], the box of the board to frame, in its mm}; a KiCad schematic {sheet, border, title} (title: KiCad's title block, on unless false; border: the page's edge and frame). Every snapshot is drawn light",
   "draw the measuring grid",
   "a preset of the world's axes, Z up (iso, front: seen from -Y, back, left: from -X, right, top, bottom), azimuth:elevation, a camera JSON object (its position, target and orthographicHalfHeight in the viewer's scene coordinates, as a Quick Edit packet carries them: a document's or a GLB's mm, a robot's m, a 3MF's unit), or authored: the view --annotation's ink was drawn in, from its Quick Edit packet, exactly",
+  "a part's named view (cad.build123d's view; PART/NAME where two parts have one): drawn down its camera, cut by its section, its PMI alone at its placements; not with --camera",
   "the viewer's Preview in place of a display mode: the model lit in a studio, in its materials, on a floor with its shadow, in perspective (a job's: \"preview\": true)",
   "a configuration's name (a robot's SRDF group state), a configuration sequence at a time of it (walk@0.6: where the viewer's playbar shows the mechanism then), or joint and coupling values as JSON ('{\"elbow\": 45}', '{\"curl\": 0.6}'; degrees, and a slide in the file's unit: a document's mm, a robot's m): the mechanism posed there; as built without it (a robot where the viewer opens it)",
   "the viewer's annotation file, or the Quick Edit packet (.snapshot.json) that carries it: its ink drawn over the model, on the parts it was drawn on",

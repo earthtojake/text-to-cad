@@ -1157,6 +1157,12 @@ order, whatever the tool:
   them; then the `Pose` row and the joint values (`XbfPositionSection.jsx`); and ONE Reset for both, the tab's
   actions row at its bottom right. Reaching for one of
   its controls puts the other motions at rest.
+- **PMI** (where the document carries PMI, or one is being made for it: a face's "Add datum", or
+  a new one waiting in Quick Edit): New and the eye of them all on a line over its rows, then a row
+  per annotation, the one picked opening its values under it (`xbf/pmi/PmiSection.jsx`). In an
+  `.xbf`, made from code, a face's menu ends in what it and the faces picked with it can carry ("Add
+  datum", "Add flatness", "Add distance"...), each opening the tab on its form. The document's
+  manufacturing annotations, drawn on the model and asked for in code: see [PMI](pmi.md).
 
 Every document with a part has a panel, its Model first (`xbfPanelSections`); only an empty one has none. What is selected is Quick Edit's chips
 (`xbf/xbfChips.jsx`'s `useXbfSelectionChips`): a component

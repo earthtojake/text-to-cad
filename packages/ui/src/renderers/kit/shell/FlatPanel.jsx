@@ -103,6 +103,7 @@ export function useFlatPanelState({ frameRef, kind, toolStack, onToolStackChange
   const legacyTab = initial.adopted ? legacyFilePanelTab(initial.tabs, kind) : undefined;
   useEffect(() => { if (legacyTab && panelRef.current.tab === undefined) change({ tab: legacyTab }); }, [legacyTab, change]);
   const tab = panel.tab;
+  const showTab = useCallback(tab => change({ tab, open: true }), [change]);
   const changeTab = useCallback(id => change({ tab: id }), [change]);
   // The width is one number: the default, or what the person dragged it to, never the view's or the tabs', between
   // fixed bounds the same at any window width (200px to `MAX_PANEL_WIDTH`, `sidebars.js`); a width stored outside
@@ -112,7 +113,7 @@ export function useFlatPanelState({ frameRef, kind, toolStack, onToolStackChange
   const changeWidth = useCallback(next => change({ width: next }), [change]);
   const [focusSearch, setFocusSearch] = useState(0);
   const askSearch = useCallback(() => setFocusSearch(count => count + 1), []);
-  return { frameWidth, record: panel, change, tab, changeTab, width, maxWidth, changeWidth, focusSearch, askSearch };
+  return { frameWidth, record: panel, change, tab, changeTab, showTab, width, maxWidth, changeWidth, focusSearch, askSearch };
 }
 
 // The panel's lines, surface, head row, scroller and grip are `PanelSurface.jsx`'s.
@@ -295,7 +296,7 @@ function rowlessTabs(body, searchable) {
 /**
  * @param {{ mode: "docked" | "page", open: boolean, onClose(): void, label: string,
  *   searchLabel: string, tabs: { id: string, label: string, content: import("react").ReactNode, search?: boolean }[],
- *   tab: string, onTabChange(id: string): void, width: number, maxWidth: number, onWidthChange(width: number): void,
+ *   tab: string, onTabChange(id: string): void, onShowTab?(id: string): void, width: number, maxWidth: number, onWidthChange(width: number): void,
  *   focusSearch: number, peek?: boolean, peekLeaving?: boolean, peekEntered?: boolean, onPeekExited?: () => void, surfaceRef?: import("react").Ref<HTMLElement>,
  *   surfaceProps?: object | null, loading?: boolean }} props
  *   `focusSearch`: a count; each new value opens the search with the keyboard in its box (/). `peek`: the collapsed
@@ -304,7 +305,7 @@ function rowlessTabs(body, searchable) {
  *   is still loading: a structure tab with no row yet shows placeholder rows (`FlatPanelRowsLoading`), busy, until its
  *   rows arrive.
  */
-export default function FlatPanel({ mode, open, onClose, label, searchLabel, tabs: given = null, sections = null, tab, onTabChange, width, maxWidth, onWidthChange, focusSearch, hidden = false,
+export default function FlatPanel({ mode, open, onClose, label, searchLabel, tabs: given = null, sections = null, tab, onTabChange, onShowTab = null, width, maxWidth, onWidthChange, focusSearch, hidden = false,
   peek = false, peekLeaving = false, peekEntered = false, onPeekExited, surfaceRef, surfaceProps = null, loading = false }) {
   const { t } = useI18n();
   const page = mode === "page";
@@ -467,7 +468,7 @@ export default function FlatPanel({ mode, open, onClose, label, searchLabel, tab
   // tab labels' line.
   const single = tabs.length === 1 ? tabs[0] : null;
 
-  const tabbed = useMemo(() => ({ tabbed: true, activeSection: displayed, searching, register, loadingTabs: rowless }), [displayed, searching, register, rowless]);
+  const tabbed = useMemo(() => ({ tabbed: true, activeSection: displayed, searching, register, loadingTabs: rowless, open: onShowTab }), [displayed, searching, register, rowless, onShowTab]);
   const ids_ = id => ({ tab: `flat-panel-tab-${id}`, panel: `flat-panel-body-${id}` });
   const tabName = (entry, on) => {
     return <>
