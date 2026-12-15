@@ -322,6 +322,54 @@ class RestoreCostTest(MemoCase):
         self.assertEqual(_bytes(leaf.wrapped), fresh, "with the extrusion edited out, the copy is as moved")
 
 
+class FailedCallTest(MemoCase):
+    def test_a_hit_undoes_what_a_call_that_failed_did_to_its_input(self) -> None:
+        """A fillet the kernel cannot make may still raise the tolerances of the solid it was
+        asked of, then fail: the next run's hit hands the solid back as it was made."""
+        from build123d import Solid, fillet
+        from nanocct.BRep import BRep_Builder
+        from nanocct.TopAbs import TopAbs_VERTEX
+        from nanocct.TopExp import TopExp_Explorer
+        import nanocct.TopoDS as TopoDS
+
+        class Inflating:
+            """The fillet's check of its result, standing in for a kernel that raised the
+            tolerances of the edge's vertices and then made a result it refuses."""
+            calls = 0
+
+            def Tolerance(self, *_args):  # noqa: N802 - OCCT's name
+                Inflating.calls += 1
+                if Inflating.calls % 2:  # the result's: far past the fillet
+                    vertices = TopExp_Explorer(edge.wrapped, TopAbs_VERTEX)
+                    while vertices.More():
+                        BRep_Builder().UpdateVertex(TopoDS.Vertex(vertices.Current()), 0.05)
+                        vertices.Next()
+                    return 1.0
+                return 1e-7  # the input's, as it was
+
+        edge = None
+
+        def model(failing=False):
+            nonlocal edge
+            box = Solid.make_box(4, 4, 4)
+            if failing:
+                edge = box.edges()[0]
+                with mock.patch("build123d.topology.three_d.ShapeAnalysis_ShapeTolerance", Inflating):
+                    with self.assertRaises(ValueError):
+                        fillet([edge], 0.4)
+            return box
+
+        box, _, _ = _run(model)
+        fresh = _bytes(box.wrapped)
+        failed, _, _ = _run(model, True)
+        self.assertIs(failed, box)
+        self.assertNotEqual(_bytes(box.wrapped), fresh, "the failed fillet changed the box")
+        again, delta, _ = _run(model)
+        self.assertIs(again, box)
+        self.assertEqual(delta["misses"], 0)
+        self.assertEqual(_bytes(box.wrapped), fresh, "with the fillet edited out, the box is as made")
+
+
 class RegistrationCostTest(MemoCase):
     def test_a_container_of_registered_parts_registers_its_children_alone(self) -> None:
         from build123d import Compound, Pos, Solid

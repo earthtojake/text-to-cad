@@ -89,7 +89,9 @@ it (``_rowed``): a hit replays the delta on the input as it was given, and a hit
 shape's maker undoes every delta applied to it since it returned, reading that index,
 so a hit costs the rows later operations left on its result, not the result's size --
 a moved copy of an imported assembly is handed back without walking its sub-shapes. A
-change no delta expresses makes the input's maker forget its entry.
+change no delta expresses makes the input's maker forget its entry. A call that fails is
+accounted for alike (``_failing``): a fillet the kernel cannot make may already have raised
+the tolerances of the solid it was asked of, and a hit of that solid's maker undoes it.
 
 **Placements.** build123d places a shape without copying it -- ``moved``, ``located`` and
 ``copy.copy`` are a new object on the SAME TShape (``Shape._placed``, noted here:
@@ -3785,7 +3787,7 @@ def _call(state: _Run, label: str, kind: str, function: Any, args: tuple, kwargs
         # The inputs as given, before the call: an in-place operation (clean)
         # leaves its input wrapping the result's TShape.
         given = [_wrapped(shape).TShape() for shape in shapes]
-        with kernel_history.recording() as makers, _refusal(op, kind, args, kwargs):
+        with kernel_history.recording() as makers, _refusal(op, kind, args, kwargs), _failing(captured, state):
             function_result = function(*args, **kwargs)
         result = args[0] if kind == "constructor" else function_result
         _STATS["misses"] += 1
@@ -3935,7 +3937,7 @@ def _plain(state: _Run, op: str, frame: tuple, kind: str, shapes: list, function
         _STATS["errors"] += 1
         captured = []
         verified = False
-    with kernel_history.recording() as makers, _refusal(op, kind, args, kwargs):
+    with kernel_history.recording() as makers, _refusal(op, kind, args, kwargs), _failing(captured, state):
         function_result = function(*args, **kwargs)
     result = args[0] if kind == "constructor" else function_result
     feature = state.trace.record(op, frame, inputs, _result_shapes(result), _returned_shapes(result))
@@ -3972,6 +3974,24 @@ def _refusal(op: str, kind: str, args: tuple, kwargs: dict) -> Iterator[None]:
                 error.kernel_call = _shown_call(op, kind, args, kwargs)
             except Exception:  # noqa: BLE001 - naming the call never hides the failure
                 pass
+        raise
+
+
+@contextlib.contextmanager
+def _failing(captured: list, state: "_Run") -> Iterator[None]:
+    """A call that fails may still have changed what it was given -- a fillet the kernel
+    cannot make raises the tolerances of the solid it was asked of -- so what it did is
+    noted as a call that returns has it noted (``_effects``): a hit of that input's maker
+    then undoes it, and hands back the shape as it was made."""
+    try:
+        yield
+    except BaseException:
+        try:
+            _effects(captured, state)
+        except Exception:  # noqa: BLE001 - noting never hides the failure
+            _STATS["errors"] += 1
+            for item in captured:
+                _taint(_made_of(item.handle.TShape(), state), state)
         raise
 
 
@@ -4493,7 +4513,7 @@ class _Maker:
                 state.bodies[-1].retainable = False
             return real()
         tshapes = [_wrapped(item).TShape() for item in inputs]
-        with kernel_history.recording() as makers:
+        with kernel_history.recording() as makers, _failing(captured, state):
             answer = _decoding(real, state)
             result = self._result(instance)
         feature = None
