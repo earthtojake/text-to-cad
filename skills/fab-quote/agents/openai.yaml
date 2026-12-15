@@ -1,0 +1,4 @@
+interface:
+  display_name: "Fab quote"
+  short_description: "Price a part with real vendors. Quote-only."
+  default_prompt: "Use $fab-quote to find vendors for this part and get quotes."

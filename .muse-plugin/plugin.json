@@ -19,6 +19,10 @@
         "path": "skills/engineering-drawing/SKILL.md"
       },
       {
+        "id": "fab-quote",
+        "path": "skills/fab-quote/SKILL.md"
+      },
+      {
         "id": "fea",
         "path": "skills/fea/SKILL.md"
       },
