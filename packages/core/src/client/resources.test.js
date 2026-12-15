@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHttpCadResourceProvider, readCadWorkerTicket } from './resources.js';
 import { createCadClient } from './client.js';
+import { applyViewerOriginToEntries } from './origin.js';
 import { loadRenderJson, peekRenderJson } from '../lib/renderAssetClient.js';
 
 test('injected resource reads and URL caches remain isolated between workspace providers', async () => {
@@ -66,6 +67,20 @@ test('HTTP dependency resolution preserves catalog query versions', () => {
   const asset = resources.resolveDependency('/api/v1/local/files?path=/models/model.gltf&v=abc', '../mesh.bin');
   assert.equal(new URL(asset).searchParams.get('path'), '/mesh.bin');
   assert.equal(new URL(asset).searchParams.get('v'), 'abc');
+});
+
+test('a catalog resource under a mounted sub-path is joined to an absolute origin exactly once', async () => {
+  const origin = 'https://cad.example.com/cad-viewer';
+  const [entry] = applyViewerOriginToEntries([
+    { file: '/tmp/part.stl', url: '/api/v1/local/files?path=%2Ftmp%2Fpart.stl&v=1' },
+  ], origin);
+  const asked = [];
+  const provider = createHttpCadResourceProvider({
+    origin,
+    fetch: async url => { asked.push(String(url)); return new Response(new Uint8Array(4)); },
+  });
+  await provider.readBytes(entry.url);
+  assert.deepEqual(asked, [`${origin}/api/v1/local/files?path=%2Ftmp%2Fpart.stl&v=1`]);
 });
 
 test('a model dependency resolves only to a file beside it, never a remote or foreign origin', () => {
