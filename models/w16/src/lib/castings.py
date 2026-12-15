@@ -218,9 +218,21 @@ def safe_fillet(part, edges, r: float, min_r: float = 0.3):
     edge_list = [e for e in edges] if edges is not None else []
     if not edge_list or r <= 0:
         return part, None
+    # A fillet the kernel fails still raises the tolerances of the solid it was
+    # given, in place, and the next rung would then start from those. So every
+    # rung fillets its own copy of `part`, made in the kernel (a deep copy may
+    # share it: cad's does), and a failed one leaves `part` as it was. The copy
+    # is of the topology, which holds the tolerances; the geometry is shared.
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_Copy
+
+    wanted = set(edge_list)
+    at = [i for i, e in enumerate(part.edges()) if e in wanted]
     for radius in _ladder(r, min_r):
+        copied = BRepBuilderAPI_Copy(part.wrapped, False).Shape()
+        work = bd.Part(copied) if isinstance(part, bd.Part) else bd.Shape.cast(copied)
+        work_edges = work.edges()
         try:
-            result = bd.fillet(edge_list, radius=radius)
+            result = bd.fillet([work_edges[i] for i in at], radius=radius)
         except Exception:
             continue
         if is_sound(result):
