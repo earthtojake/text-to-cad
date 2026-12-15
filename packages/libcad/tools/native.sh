@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Build the core natively, as a shared library on a native OCCT 8.0.1 (e.g. the one in cad's OCP wheel), to hold it to
-# the engine on the engine's own kernel: tools/smoke.py --native OUT.so answers through it.
+# Build the core natively, as a shared library on a native OCCT of the release VERSION names (the one in the engine's
+# kernel wheel, nanocct.libs), to hold it to the engine on the engine's own kernel: tools/smoke.py --native OUT.so
+# answers through it.
 # Usage: native.sh OCCT_INCLUDE_DIR OCCT_LIB_DIR OUT.so [DEFINE...]   (the libraries may carry a wheel's hashed
 # names; DEFINEs: -DCAD_PROFILE and the variants' switches, src/base/profile.hpp)
-# A check's tool, for Linux alone (GCC, OCP's libTK*.so*), where CI holds the engine to the core with it
+# A check's tool, for Linux alone (GCC, the kernel wheel's libTK*.so*), where CI holds the engine to the core with it
 # (scripts/test/test-libcad.sh). It builds nothing that ships: the library every platform's wheel of cad carries,
 # macOS's and Windows' included, is linked by scripts/library.sh on OCCT built statically (scripts/occt-native.sh),
 # through .github/actions/libcad-native.

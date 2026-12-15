@@ -115,7 +115,7 @@ def spans():
     planted = [
         ("printing.bridge_length", ("fdm", "sla"), (0, 0, 6), 17.0),
         ("printing.overhang_angle", ("pbf",), (0, 0, 6), 17.0),
-        ("printing.overhang_angle", ("fdm", "sla", "pbf"), (45, 0, 2.6), 16.0),
+        ("printing.overhang_angle", ("fdm", "sla", "pbf"), (45, -5, 2.6), 16.0),
         ("printing.horizontal_hole_diameter", ("pbf",), (-45, 0, 10), 6.0),
         ("printing.horizontal_hole", ("fdm",), (-45, 0, 10), 6.0),           # 12 mm: over FDM's 10
         ("printing.knife_edge", ALL, (60, -5, 5.29), 6.0),                    # its sliver is the knife's alone
@@ -123,7 +123,7 @@ def spans():
     mesh = [
         ("printing.knife_edge", ALL, (60, -5, 5.29), 6.0),
         ("printing.bridge_length", ("fdm", "sla"), (0, 0, 6), 17.0),
-        ("printing.overhang_angle", ("fdm", "sla"), (45, 0, 2.6), 16.0),
+        ("printing.overhang_angle", ("fdm", "sla"), (45, -5, 2.6), 16.0),
         ("printing.bridge_length", ("fdm",), (-45, 0, 15), 6.0),
     ]
     return _doc("spans", _named(tunnel, "tunnel"), _named(wedge, "wedge"), _named(holed, "holed")), planted, mesh

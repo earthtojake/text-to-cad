@@ -13,11 +13,8 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepCheck_Analyzer.hxx>
-#include <BRepCheck_Face.hxx>
 #include <BRepCheck_Result.hxx>
-#include <BRepCheck_Shell.hxx>
 #include <BRepCheck_Status.hxx>
-#include <BRepCheck_Wire.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
 #include <BRepLib.hxx>
@@ -166,41 +163,11 @@ Bnd_Box optimal_box(const TopoDS_Shape& shape) {
 #endif
 }
 
-// kernel/checks.probed_statuses: what the per-type checkers name of one entity.
-std::vector<BRepCheck_Status> probed(const TopoDS_Shape& entity, const TopoDS_Face* face) {
-  std::vector<BRepCheck_Status> statuses;
-  switch (entity.ShapeType()) {
-    case TopAbs_SHELL: {
-      occ::handle<BRepCheck_Shell> checker = new BRepCheck_Shell(TopoDS::Shell(entity));
-      statuses.push_back(checker->Closed(false));
-      statuses.push_back(checker->Orientation(false));
-      if (checker->IsUnorientable()) statuses.push_back(BRepCheck_UnorientableShape);
-      break;
-    }
-    case TopAbs_FACE: {
-      occ::handle<BRepCheck_Face> checker = new BRepCheck_Face(TopoDS::Face(entity));
-      statuses.push_back(checker->IntersectWires(false));
-      statuses.push_back(checker->ClassifyWires(false));
-      statuses.push_back(checker->OrientationOfWires(false));
-      if (checker->IsUnorientable()) statuses.push_back(BRepCheck_UnorientableShape);
-      break;
-    }
-    case TopAbs_WIRE: {
-      occ::handle<BRepCheck_Wire> checker = new BRepCheck_Wire(TopoDS::Wire(entity));
-      if (face) {
-        TopoDS_Edge e1, e2;
-        statuses.push_back(checker->SelfIntersect(*face, e1, e2, false));
-      }
-      statuses.push_back(checker->Closed(false));
-      break;
-    }
-    default:
-      break;
-  }
-  std::vector<BRepCheck_Status> found;
-  for (BRepCheck_Status s : statuses)
-    if (s != BRepCheck_NoError) found.push_back(s);
-  return found;
+// mesh.check's faults: a status list's, NoError left out, each named once in the order the list holds them.
+void add_faults(std::vector<std::string>& list, const NCollection_List<BRepCheck_Status>& statuses) {
+  for (NCollection_List<BRepCheck_Status>::Iterator it(statuses); it.More(); it.Next())
+    if (it.Value() != BRepCheck_NoError && std::find(list.begin(), list.end(), STATUS_NAMES[it.Value()]) == list.end())
+      list.push_back(STATUS_NAMES[it.Value()]);
 }
 
 void add_unique(std::vector<std::string>& list, const std::string& text) {
@@ -235,24 +202,27 @@ std::string check(const TopoDS_Face& face) {
   bool valid = false;
   CAD_TIMED(check_analyzer, held.emplace(face); valid = held->IsValid());
   if (valid) return "valid";
-  CAD_SCOPE(check_probed);
+  CAD_SCOPE(check_statuses);
   BRepCheck_Analyzer& analyzer = *held;
-  // OCP cannot read a result's status list, so cad names the faults the scalar checkers find (kernel/checks.py).
+  // What the analyzer's results hold: each wire's and edge's own statuses and those in the face's context, then the
+  // face's own (mesh.check).
   std::vector<std::string> found;
   const std::pair<TopAbs_ShapeEnum, const char*> kinds[2] = {{TopAbs_WIRE, "wire"}, {TopAbs_EDGE, "edge"}};
   for (const auto& [kind, label] : kinds) {
     int at = 0;
     for (TopExp_Explorer explorer(face, kind); explorer.More(); explorer.Next()) {
       ++at;
-      if (analyzer.Result(explorer.Current()).IsNull()) continue;
+      const occ::handle<BRepCheck_Result>& result = analyzer.Result(explorer.Current());
+      if (result.IsNull()) continue;
       std::vector<std::string> statuses;
-      for (BRepCheck_Status s : probed(explorer.Current(), &face)) add_unique(statuses, STATUS_NAMES[s]);
+      add_faults(statuses, result->Status());
+      if (result->IsStatusOnShape(face)) add_faults(statuses, result->StatusOnShape(face));
       for (const std::string& text : statuses) found.push_back(std::string(label) + " " + std::to_string(at) + ": " + text);
     }
   }
-  if (!analyzer.Result(face).IsNull()) {
+  if (const occ::handle<BRepCheck_Result>& result = analyzer.Result(face); !result.IsNull()) {
     std::vector<std::string> statuses;
-    for (BRepCheck_Status s : probed(face, nullptr)) add_unique(statuses, STATUS_NAMES[s]);
+    add_faults(statuses, result->Status());
     for (const std::string& text : statuses) found.push_back("face: " + text);
   }
   if (found.empty()) return "invalid (kernel diagnostic unavailable)";

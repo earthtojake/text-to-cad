@@ -992,7 +992,7 @@ jobs:
       - name: Build the core natively
         timeout-minutes: 10
         run: |
-          libs=$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/cadquery_ocp_novtk.libs
+          libs=$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/nanocct.libs
           packages/libcad/tools/native.sh "$RUNNER_TEMP/occt-native/include/opencascade" "$libs" "$RUNNER_TEMP/libcad-engine.so"
 
       - name: Build cad's wheel
