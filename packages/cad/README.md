@@ -117,7 +117,10 @@ pair of parts whose boxes meet answered, as built and posed, by the engine: exac
 two parts' meshes do not show air between them); a
 B-rep document's stress study (`cad.<type>.solve(source, study=..., out=...)`, meshed by netgen and solved by
 CalculiX's ccx, its results a folder of standard files); a mechanism's joint stops found from its geometry
-(`cad.<type>.ranges(source)`, each joint swept against its parts); and engineering drawings (`@eng_drawing`).
+(`cad.<type>.ranges(source)`, each joint swept against its parts); engineering drawings (`@eng_drawing`);
+and semantic PMI with the model-based definition around it (`cad.build123d`: datums, dimensions and
+tolerances on a part's faces, kept in its xbf and exported as AP242's; notes, named views and their
+presentation, kept in the xbf alone).
 
 **MAY DEPEND ON** — the Python ecosystem it declares (OCP/build123d lazily, never at
 `import cad`), and nothing of the server's or the shim's. Never app code, never JavaScript.
@@ -471,7 +474,7 @@ src/cad/
                          #   what and the contact excludes as data (_report, _check)
   build123d/             # the build123d integration: memo, paint, the AP242 mechanism
                          #   (mechanism_state, configuration_sequence, gear_pair,
-                         #   rack_and_pinion_pair, screw_pair, posed), a GLB's animation,
+                         #   rack_and_pinion_pair, screw_pair, posed), a part's PMI (annotate, datum, ...), a GLB's animation,
                          #   measurements of native geometry (_geometry),
                          #   the manufacturing checks of exact geometry (_dfm_brep, the core; _dfm_cnc,
                          #   _dfm_sheet with unfold, _dfm_molding, _dfm_printing; _dfm_dxf, a cut file;
@@ -482,7 +485,8 @@ src/cad/
   engine/                # the engine's library half: models and the worker every build runs
                          #   in, documents, exports, the mesh, references, the OCCT stills, the
                          #   client every command reaches the server by, and where things are
-                         #   on this computer (places)
+                         #   on this computer (places); a STEP's AP242 PMI read back and checked
+                         #   in the file written, with no OCCT (export/ap242.py)
   coacd/                 # the coacd integration, CoACD's convex decomposition: the process of its own
                          #   that cuts a part's mesh into convex hulls for cad.mujoco.decompose
                          #   (_decomposer), which the engine starts and keeps the hulls of (engine/hulls.py)

@@ -155,6 +155,23 @@ it("a compact view (a picture taken out of sight) leaves the tab's old shared pa
   }
 });
 
+it("opens on a tab brought up from elsewhere", () => {
+  function Shown() {
+    const frameRef = useRef<HTMLDivElement>(null);
+    const flat = useFlatPanelState({ frameRef, kind: 'board', toolStack: { panels: {}, collapsed: {} }, onToolStackChange: () => {} });
+    return <div ref={frameRef}>
+      <output data-testid="shown">{JSON.stringify({ open: flat.record.open, tab: flat.tab ?? null })}</output>
+      <button type="button" onClick={() => flat.change({ open: false })}>close</button>
+      <button type="button" onClick={() => flat.showTab('layers')}>show</button>
+    </div>;
+  }
+  render(<Shown />);
+  fireEvent.click(screen.getByRole('button', { name: 'close' }));
+  expect(JSON.parse(screen.getByTestId('shown').textContent!)).toEqual({ open: false, tab: null });
+  fireEvent.click(screen.getByRole('button', { name: 'show' }));
+  expect(JSON.parse(screen.getByTestId('shown').textContent!)).toEqual({ open: true, tab: 'layers' });
+});
+
 // The panel's width is one number (`sidebars.js`): the default, whatever the view's width; only the grip is bounded,
 // leaving the model 640px as it is dragged.
 it("draws one width at every view width, its grip bounded by 200 and 480px whatever the view; a stored width past them reads as the bound", async () => {

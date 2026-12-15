@@ -127,7 +127,7 @@ model.
 ## The xbf is Save As
 
 The `.xbf` is text-to-cad's own document: the parts and placements, names, colours,
-materials, element names and mechanism, read back losslessly, and the compiled tracks of
+materials, element names, mechanism and PMI, read back losslessly, and the compiled tracks of
 the model's animations, which only a GLB exported from it reads. Export one only to share a model
 without its code, or to compose it in another project, where `xbf.read` reads it as an input. A
 server restart needs none: the server keeps each document it built.
@@ -138,7 +138,10 @@ server restart needs none: the server keeps each document it built.
   and per painted face, materials' names and densities, and the element names on every
   face, edge and vertex, so a STEP read back keeps them. It drops the rest of a
   material's look and physical fields, a face's material (the face keeps its colour),
-  and the mechanism: a STEP is placements only.
+  and the mechanism: a STEP is placements only. A part's PMI is written as AP242
+  semantic PMI on its faces, its general profile on exactly the faces it covers; its
+  notes and named views stay in the document ([PMI](pmi.md#export)). A STEP whose PMI
+  the export cannot verify in the written file is refused.
 - **GLB**: glTF 2.0, Y up, in metres. One mesh per part and the assembly's tree as nodes: a
   node per sub-assembly with its components under it, each named by its path below the root
   (`arm/head/pin_1`) and placed in its parent's frame, so a program that reads it walks the tree
@@ -153,7 +156,8 @@ server restart needs none: the server keeps each document it built.
 - **3MF**: an object per part, a build item per placement, in millimetres, with colours
   and materials through the materials extension.
 - **STL**: binary, every placed triangle, in millimetres.
-- **xbf**: of a model, or of a STEP (converting a vendor file).
+- **xbf**: of a model (its document's own bytes, PMI and all: [PMI](pmi.md#export)),
+  or of a STEP (converting a vendor file, its GD&T kept as read).
 - **DXF**: of a planar document only (a 2D drawing); a solid is refused.
 
 STL and 3MF files are in millimetres and a GLB in metres, so a hand-written URDF or MJCF scales an

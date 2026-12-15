@@ -138,6 +138,7 @@ class SummaryTest(unittest.TestCase):
             "  cycle  2.5 s",
             "animations  none",
             "parameters  none",
+            "pmi         none",
             "declared files none",
             "closure",
         ])
@@ -226,6 +227,19 @@ class CouplingsTest(unittest.TestCase):
 
 
 class SummaryTextTest(unittest.TestCase):
+    def test_each_annotation_is_its_id_kind_and_status_and_a_problem_is_said(self) -> None:
+        from cad_server.engine.cli import summary_text
+
+        summary = {"name": "plate", "id": "x", "state": {"state": "file", "path": "/m/a.xbf"},
+                   "parts": {"occurrences": 1, "distinct": 1, "root": "plate"}, "materials": [], "unweighed": [],
+                   "joints": [], "states": [], "sequences": [], "animations": [], "files": []}
+        self.assertIn("pmi         none", summary_text({**summary, "pmi": []}).splitlines())
+        lines = summary_text({**summary, "pmi": [
+            {"id": "A", "kind": "datum", "status": "ok", "problem": None},
+            {"id": "hole", "kind": "dimension", "status": "missing", "problem": "no such face"}]}).splitlines()
+        at = lines.index("pmi")
+        self.assertEqual(lines[at + 1:at + 3], ["  A  datum  ok", "  hole  dimension  missing: no such face"])
+
     def test_a_named_native_material_without_density_is_listed_as_unweighed(self) -> None:
         from bd_materials import FinishedMaterial
         from bd_materials.core import RangeMaterial
