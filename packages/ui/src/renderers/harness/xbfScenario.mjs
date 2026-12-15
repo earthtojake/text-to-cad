@@ -137,12 +137,11 @@ export async function serveXbfHarness(t, { fixture = 'bracket', edit = structure
    * Its `update()` serves a new version of the document, as a build that changed none of its parts
    * writes one, and settles once the page shows it. `part`: the plate alone, a part file. `hold`: the
    * structure held back until its `release()`, the view as it is before the file arrives. `width`: the page's.
-   * makes of the one served before, or `update('pmi_plate/v2')` the next build a fixture holds,
-   * its structure and its parts, as the engine served them after an edit of the model (`edit`:
-   * what is served is made of that structure, its parts the fixture's).
+   * `update(change)` transforms the current structure. `update('pmi_plate/v2', edit)` loads the
+   * fixture's next structure and part buffers and applies the optional edit to the structure.
    */
   const open = async ({ timeout = 30000, part = false, hold = false, width = VIEWPORT.width } = {}) => {
-    if (part || served.structure === plate) served = { version: VERSION, structure: part ? plate : initial };
+    if (part || served.structure === plate) served = { version: VERSION, structure: part ? plate : initial, parts: fixture };
     if (hold) held = [];
     const page = await browser.newPage({ viewport: { ...VIEWPORT, width }, deviceScaleFactor: 1 });
     t.after(() => page.close().catch(() => {}));

@@ -72,10 +72,11 @@ export const OWN_CHIPS = Object.freeze(["drawing", "measurement"]);
  * Quick Edit's chips: every reference into the file, whatever a view picks (a part, a face, an edge, an item of a
  * sheet), is ONE chip — a single one by its name, several by their count ("5 refs", `quickEdit.refs`) — whose list (a
  * press, or a rest of the pointer) names each with its glyph, its kind and its X, its key facts under it, and whose X
- * drops them all; the annotation and the measurements stand beside it, their own chips.
+ * drops them all; the annotation, measurements and requested changes stand beside it, their own chips.
  */
 export function groupedChips(chips, t) {
-  const geometry = chips.filter(chip => !OWN_CHIPS.includes(chipGroup(chip)));
+  const isReference = chip => !chip.request && !OWN_CHIPS.includes(chipGroup(chip));
+  const geometry = chips.filter(isReference);
   const count = geometry.reduce((sum, chip) => sum + chipCount(chip), 0);
   const merged = count > 1 ? {
     key: "group:references", label: t(count === 1 ? "quickEdit.ref" : "quickEdit.refs", { count }), glyph: geometry[0].glyph ?? geometry[0].compact?.kind,
@@ -87,7 +88,7 @@ export function groupedChips(chips, t) {
   const single = count === 1 ? { ...geometry[0], members: [geometry[0]] } : null;
   const out = [];
   for (const chip of chips) {
-    if (!OWN_CHIPS.includes(chipGroup(chip))) { const one = merged || single; if (!out.includes(one)) out.push(one); continue; }
+    if (isReference(chip)) { const one = merged || single; if (!out.includes(one)) out.push(one); continue; }
     out.push(chip);
   }
   return out;

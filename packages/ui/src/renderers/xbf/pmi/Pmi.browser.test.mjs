@@ -31,11 +31,11 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 // PMI's tab in the view's panel, where the panel has others to pick it from: alone it has no tab.
-// The panel opened from its pill first, as `XbfView.browser.test.mjs` opens it (the 800px view
+// The panel opened from the navigation bar first, as `XbfView.browser.test.mjs` opens it (the 800px view
 // starts it collapsed), so a tab that is there is never passed over for being out of sight.
 async function showPmi(pane) {
-  await pane.locator('[data-flat-panel-pill] button, [data-flat-panel][data-open]').first().waitFor();
-  if (await pane.locator('[data-flat-panel-pill] button').count()) await pane.getByRole('button', { name: 'Show panel', exact: true }).click();
+  await pane.locator('[data-navbar-panel="left"]').first().waitFor();
+  if (await pane.locator('[data-navbar-panel="left"][aria-expanded="false"]').count()) await pane.getByRole('button', { name: 'Show panel', exact: true }).click();
   const tab = pane.locator('[data-flat-panel]').getByRole('tab', { name: 'PMI', exact: true });
   if (await tab.count()) await tab.click();
 }
@@ -194,7 +194,7 @@ test('PMI is drawn on the model and stays legible as the camera moves; a pick li
   await page.waitForFunction(() => [...document.querySelectorAll('[data-pmi-label]')].map(element => element.dataset.pmiLabel).join() === 'hole-diameter,hole-position,hole-profile,mask'
     && window.__cadStage().cut === 1);
   const seen = await read();
-  assert.deepEqual(seen.state.display.clip, { enabled: true, axis: 'y', at: 30, invert: true, partColors: true });
+  assert.deepEqual(seen.state.display.clip, { enabled: true, axis: 'y', at: 30, invert: true, partColors: false });
   assert.equal(seen.cut, 1);
   const toEye = unit(seen.camera.position.map((value, axis) => value - seen.camera.target[axis]));
   assert.ok(Math.hypot(toEye[0], toEye[1] + 1, toEye[2]) < 1e-6, `seen from the front: ${toEye}`);
@@ -209,7 +209,7 @@ test('PMI is drawn on the model and stays legible as the camera moves; a pick li
   const asked = await prompt();
   assert.ok(asked.includes('\nview("view", camera=camera((0, -1, 0), (0, 0, 1)), shows=["hole-diameter", "hole-position", "hole-profile", "mask"], '
     + 'section=section("y", 0, invert=True))\n'), asked);
-  await pane.getByRole('button', { name: 'Close Quick Edit', exact: true }).click();
+  await pane.getByRole('button', { name: 'Remove Add view', exact: true }).click();
   await section.click();
   await page.waitForFunction(count => document.querySelectorAll('[data-pmi-label]').length === count && window.__cadStage().cut === 0, every.length);
   const left = await read();
@@ -229,7 +229,7 @@ test('a change to PMI goes to Quick Edit as the code it asks for, and a rebuild 
   const at = await center(label('top-flat'));
   await page.mouse.move(at.x, at.y); await page.mouse.down(); await page.mouse.move(at.x + 60, at.y + 30, { steps: 4 }); await page.mouse.up();
   await settle();
-  assert.equal(await pane.locator('[data-quick-edit-box]').count(), 0, 'a drag of an unpicked label asks for nothing');
+  assert.equal(await pane.locator('[data-quick-edit-ref]').count(), 0, 'a drag of an unpicked label asks for nothing');
   await label('top-flat').click();
   const picked = await center(label('top-flat'));
   await page.mouse.move(picked.x, picked.y); await page.mouse.down(); await page.mouse.move(picked.x + 60, picked.y + 30, { steps: 4 }); await page.mouse.up();
@@ -253,7 +253,8 @@ test('a change to PMI goes to Quick Edit as the code it asks for, and a rebuild 
 
   // A new annotation, of a face picked: the bottom, as a second datum would be. The menu says why
   // a kind the pick cannot make is off.
-  await pane.getByRole('button', { name: 'Close Quick Edit', exact: true }).click();
+  await pane.getByRole('button', { name: 'Remove Move top-flat', exact: true }).click();
+  await pane.getByRole('button', { name: 'Remove Change thickness', exact: true }).click();
   await facesOnly(page, pane);
   const under = await view({ position: [0, 0, -100], target: [0, 0, 0], up: [0, 1, 0], orthographicHalfHeight: 20 });
   const bottom = under([10, 6, -2]);
@@ -273,7 +274,10 @@ test('a change to PMI goes to Quick Edit as the code it asks for, and a rebuild 
   // The model rebuilt without the top's name: the flatness names nothing now. It is drawn where the
   // code placed it, broken, and its row says why; an annotation the viewer does not draw is listed,
   // saying why in the engine's words.
-  await pane.getByRole('button', { name: 'Close Quick Edit', exact: true }).click();
+  await pane.getByRole('button', { name: 'Remove Add flatness', exact: true }).click();
+  // Clear the selected bottom face too, so the list includes the top after the rebuild.
+  await pane.locator('[data-quick-edit-ref]').getByRole('button', { name: /^Remove / }).click();
+  await pane.locator('[data-quick-edit-ref]').waitFor({ state: 'detached' });
   await view({ position: [60, -80, 70], target: [0, 0, 2], up: [0, 0, 1], orthographicHalfHeight: 30 });
   await update(structure => ({ ...structure, pmi: [...PMI.slice(0, 2), {
     ...PMI[2], status: 'missing', problem: `${TOP} names nothing in this build`, presentation: { anchor: [0, 6, 2], offset: [0, 0, 10] },
