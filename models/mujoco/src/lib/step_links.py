@@ -69,7 +69,8 @@ def leaves(tree: Any) -> list[Leaf]:
     found: list[Leaf] = []
 
     def walk(node: Any, parent: Any, path: tuple[str, ...]) -> None:
-        world = parent * node.location
+        # An empty node (no shape of its own) has no location in build123d 0.15: it places nothing.
+        world = parent if node.is_empty else parent * node.location
         children = list(node.children)
         here = path + (node.label or "",)
         if not children:
@@ -86,12 +87,12 @@ def leaves(tree: Any) -> list[Leaf]:
 def mesh(shape: Any, deflection: float = 0.2, angle: float = 0.3) -> tuple[np.ndarray, np.ndarray]:
     """A shape's triangles where it stands (its location applied): ``(vertices (n, 3), faces (m, 3))``.
     A face the mesher leaves empty is skipped."""
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.TopoDS import TopoDS
+    from nanocct.BRep import BRep_Tool
+    from nanocct.BRepMesh import BRepMesh_IncrementalMesh
+    from nanocct.TopAbs import TopAbs_FACE, TopAbs_REVERSED
+    from nanocct.TopExp import TopExp_Explorer
+    from nanocct.TopLoc import TopLoc_Location
+    import nanocct.TopoDS as TopoDS
 
     wrapped = shape.wrapped
     BRepMesh_IncrementalMesh(wrapped, deflection, False, angle, True)
@@ -180,8 +181,8 @@ def assign(leaf: Leaf, printed: Printed, *, samples: int = 300, touch: float = 0
 def cylinder_axes(shape: Any) -> list[tuple[float, np.ndarray, np.ndarray, float]]:
     """A shape's cylindrical faces where it stands: (radius, a point on the axis, the axis direction,
     the face's area), the largest radius first."""
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.GeomAbs import GeomAbs_Cylinder
+    from nanocct.BRepAdaptor import BRepAdaptor_Surface
+    from nanocct.GeomAbs import GeomAbs_Cylinder
 
     found = []
     for face in shape.faces():
@@ -198,8 +199,8 @@ def cylinder_axes(shape: Any) -> list[tuple[float, np.ndarray, np.ndarray, float
 
 def centroid(shape: Any) -> np.ndarray:
     """A shape's centre of volume where it stands (mm)."""
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
+    from nanocct.BRepGProp import BRepGProp
+    from nanocct.GProp import GProp_GProps
 
     props = GProp_GProps()
     BRepGProp.VolumeProperties_s(shape.wrapped, props)
@@ -209,8 +210,8 @@ def centroid(shape: Any) -> np.ndarray:
 
 def volume_and_area(shape: Any) -> tuple[float, float]:
     """A shape's volume (mm^3) and surface area (mm^2)."""
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
+    from nanocct.BRepGProp import BRepGProp
+    from nanocct.GProp import GProp_GProps
 
     volume, area = GProp_GProps(), GProp_GProps()
     BRepGProp.VolumeProperties_s(shape.wrapped, volume)

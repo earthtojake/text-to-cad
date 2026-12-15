@@ -16,9 +16,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import build as engine_build
-from cad.engine import document
-from cad.engine.kernel import memo
+from cad._engine import build as engine_build
+from cad._engine import document
+from cad._engine.kernel import memo
 
 
 def _nodes(shape):
@@ -28,6 +28,17 @@ def _nodes(shape):
         found.append(node)
         pending.extend(reversed(node.children))
     return found
+
+
+def _held(shape):
+    """The TShapes a compound holds, in order."""
+    from nanocct.TopoDS import TopoDS_Iterator
+
+    held, parts = [], TopoDS_Iterator(shape.wrapped, False, False)
+    while parts.More():
+        held.append(parts.Value().TShape())
+        parts.Next()
+    return held
 
 
 class MemoCase(unittest.TestCase):
@@ -72,7 +83,11 @@ class PlacementTest(MemoCase):
             self.assertEqual([node.label for node in nodes], [node.label for node in sources])
             for node, source in zip(nodes, sources):
                 self.assertIsNot(node, source)
-                self.assertTrue(node.wrapped.TShape() == source.wrapped.TShape(), node.label)
+                if node.children:
+                    # build123d rebuilds a placed assembly's compound from its children.
+                    self.assertTrue(_held(node) == [child.wrapped.TShape() for child in node.children], node.label)
+                else:
+                    self.assertTrue(node.wrapped.TShape() == source.wrapped.TShape(), node.label)
                 self.assertEqual(node.wrapped.Orientation(), source.wrapped.Orientation())
             self.assertEqual(tuple(nodes[2].color), tuple(sources[2].color))
         moved, located = placements[:2]
@@ -90,18 +105,47 @@ class PlacementTest(MemoCase):
         self.assertIsNone(outer.children[1]._color)
 
 
+    def test_a_deep_copy_is_build123d_s_own_on_the_same_tshapes(self) -> None:
+        import build123d as bd
+
+        with memo.run(None):
+            arm, hand = bd.Box(1, 1, 1), bd.Pos(5, 0, 0) * bd.Cylinder(1, 2)
+            arm.label, hand.label = "arm", "hand"
+            bd.RigidJoint("wrist", arm, bd.Location((0, 0, 1)))
+            bd.RigidJoint("wrist", hand, bd.Location((0, 0, -1)))
+            arm.joints["wrist"].attach(hand.joints["wrist"])
+            kit = bd.Compound(children=[arm, hand], label="kit")
+            copied, lone = copy.deepcopy(kit), copy.deepcopy(arm)
+        # As build123d copies: the copy's joints are its own and connected within it, and a copied
+        # child stands outside the assembly it came from -- each leaf on the source's TShape.
+        self.assertIs(copied.children[0].joints["wrist"].parent, copied.children[0])
+        self.assertIs(copied.children[0].joints["wrist"].connected_to, copied.children[1].joints["wrist"])
+        self.assertEqual(_held(copied), [child.wrapped.TShape() for child in copied.children])
+        self.assertIsNone(lone.parent)
+        self.assertIs(arm.parent, kit)
+        for placed, source in ((copied.children[0], arm), (copied.children[1], hand), (lone, arm)):
+            self.assertTrue(placed.wrapped.TShape() == source.wrapped.TShape(), placed.label)
+
+
 class CopyOnWriteTest(MemoCase):
     @staticmethod
-    def _model():
+    def _box():
         import build123d as bd
-        from OCP.BRep import BRep_Builder
-        from OCP.ShapeFix import ShapeFix_Shape
-        from OCP.TopoDS import TopoDS
+        from nanocct.BRep import BRep_Builder
+        import nanocct.TopoDS as TopoDS
 
         box = bd.Solid.make_box(1, 1, 1)
         builder = BRep_Builder()
         for edge in box.edges():  # what ShapeFix_Shape fixes in the shape it is given, in place
             builder.SameParameter(TopoDS.Edge(edge.wrapped), False)
+        return box
+
+    @classmethod
+    def _model(cls):
+        import build123d as bd
+        from nanocct.ShapeFix import ShapeFix_Shape
+
+        box = cls._box()
         first = box.moved(bd.Location((5, 0, 0)))
         second = box.moved(bd.Location((10, 0, 0)))
         fixer = ShapeFix_Shape(first.wrapped)
@@ -110,8 +154,8 @@ class CopyOnWriteTest(MemoCase):
 
     @staticmethod
     def _flags(shape) -> set:
-        from OCP.BRep import BRep_Tool
-        from OCP.TopoDS import TopoDS
+        from nanocct.BRep import BRep_Tool
+        import nanocct.TopoDS as TopoDS
 
         return {BRep_Tool.SameParameter_s(TopoDS.Edge(edge.wrapped)) for edge in shape.edges()}
 
@@ -123,6 +167,31 @@ class CopyOnWriteTest(MemoCase):
         self.assertTrue(first.wrapped.TShape() == second.wrapped.TShape())
         self.assertEqual(self._flags(fixed), {True}, "the fix ran")
         self.assertEqual(self._flags(second), {False}, "and left the other placement as it was")
+
+    def test_a_maker_given_any_node_of_a_placed_assembly_leaves_the_source_as_it_was(self) -> None:
+        import build123d as bd
+        from nanocct.ShapeFix import ShapeFix_Shape
+
+        placements = {
+            "moved": lambda outer: outer.moved(bd.Location((5, 0, 0))),
+            "located": lambda outer: outer.located(bd.Location((5, 0, 0))),
+            "copy": copy.copy,
+            "deepcopy": copy.deepcopy,
+        }
+        for name, place in placements.items():
+            for depth in range(3):  # the assembly, the compound in it, the part in that
+                memo.clear()
+                for build in ("made", "served"):  # the second build's placement is the memo's hit
+                    with self.subTest(name, depth=depth, build=build), memo.run(None):
+                        box = self._box()
+                        source = bd.Compound(children=[bd.Compound(children=[box])])
+                        node = place(source)
+                        for _ in range(depth):
+                            node = node.children[0]
+                        fixer = ShapeFix_Shape(node.wrapped)
+                        fixer.Perform()
+                        self.assertEqual(self._flags(bd.Compound(fixer.Shape())), {True}, "the fix ran")
+                        self.assertEqual(self._flags(box), {False}, "and left the source as it was")
 
     def test_without_the_copy_the_fix_changes_every_placement(self) -> None:
         memo.clear()
@@ -193,44 +262,53 @@ class OnePlaceTest(MemoCase):
         return bd.Solid.extrude(face, (0, 2.032, 0))
 
     def test_a_unify_failing_on_a_shape_placed_twice_is_made_again_on_a_copy_with_its_settings(self) -> None:
-        from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
+        # OCCT's, which a model's own unify may be, and the kernel's add-on, which build123d runs: the add-on
+        # takes no other shape once made, so the unify made again is another, which answers for it.
+        import nanocct.AddOns.ShapeClean as add_on
+        import nanocct.ShapeUpgrade as occt
 
-        ear = self._ear()
-        self.assertTrue(memo._placed_twice(ear.wrapped), "a prism's caps: one TShape at two places")
-        original = getattr(ShapeUpgrade_UnifySameDomain, "__kernel_memo_class__", ShapeUpgrade_UnifySameDomain).__mro__[1]
-        given = []
+        for module, setting, value in ((occt, "SetLinearTolerance", 1e-5), (add_on, "AllowInternalEdges", False)):
+            with self.subTest(module.__name__):
+                ear = self._ear()
+                self.assertTrue(memo._placed_twice(ear.wrapped), "a prism's caps: one TShape at two places")
+                made = module.ShapeUpgrade_UnifySameDomain
+                original = getattr(made, "__kernel_memo_class__", made).__mro__[1]
+                given, settings = [], []
 
-        tolerances = []
+                def init(self, shape, *args):
+                    self.__dict__["seen"] = shape
+                    original.__init__(self, shape, *args)
 
-        class Chaining(original):  # the kernel's failure on such a shape, every time it meets one
-            def Build(self, *args):  # noqa: N802
-                given.append(self.Shape())
-                if memo._placed_twice(self.Shape()):
-                    raise RuntimeError("Courbes non jointives")
-                return super().Build(*args)
+                def build(self, *args):  # the kernel's failure on such a shape, every time it meets one
+                    given.append(self.seen)
+                    if memo._placed_twice(self.seen):
+                        raise RuntimeError("Courbes non jointives")
+                    return original.Build(self, *args)
 
-            def SetLinearTolerance(self, value):  # noqa: N802
-                tolerances.append(value)
-                return super().SetLinearTolerance(value)
+                def set_(self, value):
+                    settings.append(value)
+                    return getattr(original, setting)(self, value)
 
-        unify = memo._one_place(Chaining)(ear.wrapped, True, True, True)
-        unify.SetLinearTolerance(1e-5)
-        before = memo.stats()["copied_apart"]
-        unify.Build()
-        self.assertEqual(memo.stats()["copied_apart"] - before, 1)
-        self.assertEqual(len(given), 2, "made again once")
-        self.assertFalse(memo._placed_twice(unify.Shape()))
-        self.assertEqual(tolerances, [1e-5, 1e-5], "with the settings it was given")
-        self.assertTrue(memo._placed_twice(ear.wrapped), "the shape it was given stays as it was")
-        with self.assertRaisesRegex(RuntimeError, "Courbes"):  # one whose shape is at one place: as it failed
-            failing = memo._one_place(type("Always", (original,), {"Build": lambda self: (_ for _ in ()).throw(
-                RuntimeError("Courbes non jointives"))}))(unify.Shape(), True, True, True)
-            failing.Build()
+                chaining = type("Chaining", (original,), {"__init__": init, "Build": build, setting: set_})
+                unify = memo._one_place(chaining)(ear.wrapped, True, True, True)
+                getattr(unify, setting)(value)
+                before = memo.stats()["copied_apart"]
+                unify.Build()
+                self.assertEqual(memo.stats()["copied_apart"] - before, 1)
+                self.assertEqual(len(given), 2, "made again once")
+                self.assertFalse(memo._placed_twice(unify.Shape()))
+                self.assertEqual(settings, [value, value], "with the settings it was given")
+                self.assertTrue(memo._placed_twice(ear.wrapped), "the shape it was given stays as it was")
+                with self.assertRaisesRegex(RuntimeError, "Courbes"):  # one whose shape is at one place: as it failed
+                    failing = memo._one_place(type("Always", (original,), {"Build": lambda self: (_ for _ in ()).throw(
+                        RuntimeError("Courbes non jointives"))}))(unify.Shape(), True, True, True)
+                    failing.Build()
 
     def test_build123d_s_and_a_model_s_unify_run_on_the_kernel_s_shape_where_they_succeed(self) -> None:
         import build123d as bd
         from build123d.topology import shape_core
-        from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
+        # OCCT #1541 workaround; back to nanocct.ShapeUpgrade once OCCT is fixed
+        from nanocct.AddOns.ShapeClean import ShapeUpgrade_UnifySameDomain
 
         self.assertTrue(getattr(shape_core.ShapeUpgrade_UnifySameDomain, "__kernel_one_place__", False))
         self.assertTrue(issubclass(ShapeUpgrade_UnifySameDomain, shape_core.ShapeUpgrade_UnifySameDomain.__mro__[1]))
@@ -250,7 +328,7 @@ MODEL = """
 from pathlib import Path
 
 import build123d as bd
-from cad.engine import paint, read_step, xbf
+from cad._engine import paint, read_step, model
 from bd_materials import FinishedMaterial
 from bd_materials.core import RangeMaterial
 from threejs_materials import PbrProperties
@@ -273,7 +351,7 @@ def bracket():
     return bd.Compound(children=[plate, peg], label="bracket")
 
 
-@xbf("XBF/placed.xbf")
+@model("XBF/placed.xbf")
 def placed():
     held = bracket()
     left = held.moved(bd.Location((0, 20, 0)))
@@ -283,7 +361,7 @@ def placed():
     return bd.Compound(children=[held, left, right], label="placed")
 
 
-@xbf("XBF/painted.xbf")
+@model("XBF/painted.xbf")
 def painted():
     plate = bd.Box(10, 6, 2)
     plate.label = "plate"
@@ -299,7 +377,7 @@ def painted():
     return bd.Compound(children=[plate, red, blue, again], label="painted")
 
 
-@xbf("XBF/labelled.xbf")
+@model("XBF/labelled.xbf")
 def labelled():
     held = bracket()
     left = held.moved(bd.Location((0, 20, 0)))
@@ -312,7 +390,7 @@ def labelled():
     return bd.Compound(children=[held, stand, grown], label="labelled")
 
 
-@xbf("XBF/kit.xbf")
+@model("XBF/kit.xbf")
 def kit():
     bought = read_step(PAIR)
     first, second = bought.children
@@ -326,7 +404,7 @@ def peg():
     return bd.Cylinder(2, 6) - bd.Pos(0, 0, 3) * bd.Box(1, 1, 1)
 
 
-@xbf("XBF/built.xbf")
+@model("XBF/built.xbf")
 def built():
     placed = []
     for x in (0, 10):
@@ -336,7 +414,7 @@ def built():
     return bd.Compound(children=[*placed, other.moved(bd.Location((20, 0, 0)))], label="built")
 
 
-@xbf("XBF/screws.xbf")
+@model("XBF/screws.xbf")
 def screws():
     placed = []
     for x in (0, 10):

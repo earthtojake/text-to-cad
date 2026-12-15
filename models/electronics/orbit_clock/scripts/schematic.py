@@ -20,11 +20,13 @@ from collections import Counter
 from pathlib import Path
 
 from cad import kicad_sch
-from cad.engine.formats.kicad import sexpr as S
 from kicode.geometry import Vector2
 from kicode.schematic_types import (HierarchicalLabel, Junction, LocalLabel, NoConnectMarker, SchematicLine,
                                     SchematicLineType, SchematicLabelShape, SchematicLabelSpinStyle,
                                     SchematicSymbolOrientation, SchematicText)
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # the samples' shared code (models/electronics/shared)
+from shared import sexpr as S  # noqa: E402
 
 HERE = Path(__file__).resolve().parent.parent
 ROOT = HERE / "orbit.kicad_sch"

@@ -85,24 +85,25 @@ updates:
     # them changes nothing that CI can run and everything about what a LATER
     # install resolves.
     #
-    # cadquery-ocp-novtk is the geometry kernel. OCCT 7.8 -> 7.9 re-hashed ~20k
-    # STEP lines in one downstream part with no design change, so a major is a
-    # geometry event, not a dependency event. It is also invisible to CI while
-    # build123d's own `<8.0` caps the resolver: a widening PR passes every job
-    # without OCP 8 ever being installed, then takes effect silently the day
-    # build123d widens too.
+    # nanocct is the geometry kernel (its version leads with OCCT's). OCCT 7.8 -> 7.9
+    # re-hashed ~20k STEP lines in one downstream part with no design change, so a
+    # new OCCT is a geometry event, not a dependency event. It is also invisible to
+    # CI while build123d's own `<8.1` caps the resolver: a widening PR passes every
+    # job without the new OCCT ever being installed, then takes effect silently the
+    # day build123d widens too.
     #
-    # build123d is capped for the reason the library's pyproject.toml gives at length -- the library
-    # patches its set de-duplication, `Vertex.__hash__` and `Compound.__init__`,
-    # and a release that moves those stops applying the patch rather than
-    # failing. 0.11 -> 0.12 is a semver MINOR, so without this it would arrive
+    # build123d is capped for the reason the library's pyproject.toml gives at length -- the engine's
+    # memo wraps its constructors (`Compound.__init__` among them) and reads their arguments by
+    # position, and a release that moves those stops applying the patch rather than
+    # failing. 0.14 -> 0.15 is a semver MINOR, so without this it would arrive
     # inside the grouped minor/patch PR above.
     #
     # Raise either ceiling in its own PR, after running the suite against it.
     ignore:
-      - dependency-name: cadquery-ocp-novtk
+      - dependency-name: nanocct
         update-types:
           - version-update:semver-major
+          - version-update:semver-minor
       - dependency-name: build123d
         update-types:
           - version-update:semver-major

@@ -21,14 +21,24 @@ from pathlib import Path
 
 import numpy as np
 
-from cad import urdf
-from cad.engine import api, document, mechanism
-from cad.engine.description import (Closure, Collision, Description, Geometry, Inertial, Joint, Link, Mesh, Pose,
-                                    Visual)
-from cad.engine.export import ExportRefused, ExportWarning, kind_of, refused
-from cad.engine.export import mjcf
-from cad.engine.export.urdf import write_description
-from cad.engine.formats.robot import read_robot, read_urdf
+from cad.urdf._check import validate as validate_urdf
+from cad._engine import api, document, mechanism
+from cad._engine.description import (
+    Closure,
+    Collision,
+    Description,
+    Geometry,
+    Inertial,
+    Joint,
+    Link,
+    Mesh,
+    Pose,
+    Visual,
+)
+from cad._engine.export import ExportRefused, ExportWarning, kind_of, refused
+from cad._engine.export import mjcf
+from cad._engine.export.urdf import write_description
+from cad._engine.formats.robot import read_robot, read_urdf
 
 
 def _frame(x: float = 0, y: float = 0, z: float = 0, about: str | None = None, angle: float = 0.0) -> np.ndarray:
@@ -179,10 +189,10 @@ TWO = """
 import build123d as bd
 from bd_materials import metals
 from cad.build123d import free, mechanism_state
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/two.xbf")
+@model("XBF/two.xbf")
 def two():
     plate = bd.Box(100, 60, 20)
     plate.label = "plate"
@@ -194,10 +204,10 @@ def two():
         part.material = metals.aluminum()
     bd.RevoluteJoint("shoulder", plate, axis=bd.Axis((40, 0, 20), (0, 1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("shoulder", upper, bd.Location())
-    plate.joints["shoulder"].connect_to(upper.joints["shoulder"], angle=0)
+    plate.joints["shoulder"].attach(upper.joints["shoulder"], angle=0)
     bd.RevoluteJoint("elbow", upper, axis=bd.Axis((120, 0, 10), (0, 1, 0)), angular_range=(-90, 90))
     bd.RigidJoint("elbow", fore, bd.Location())
-    upper.joints["elbow"].connect_to(fore.joints["elbow"], angle=0)
+    upper.joints["elbow"].attach(fore.joints["elbow"], angle=0)
     root = free(bd.Compound(children=[plate, upper, fore], label="two"))
     mechanism_state(root, "home", shoulder=30, elbow=45)
     return mechanism_state(root, "up", shoulder=90)
@@ -210,7 +220,7 @@ class _Folder(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
 
     def assertValid(self, path: Path, **options) -> None:
-        checked = urdf.validate(path, **options)
+        checked = validate_urdf(path, **options)
         self.assertTrue(checked.ok, "\n".join(f"{f.severity} {f.code}: {f.message}" for f in checked.findings))
         self.assertEqual([f.code for f in checked.findings if f.severity != "info"], [],
                          "\n".join(f"{f.severity} {f.code}: {f.message}" for f in checked.findings))
@@ -260,9 +270,9 @@ class HandBuiltTest(_Folder):
         path = self.folder / "rig.urdf"
         # The slider link and its joint share a name: legal, said at export as the validator warns of it.
         with self.assertWarnsRegex(ExportWarning, r"^1 name held by a link and a joint both: slider \(legal URDF; "
-                                                  r"cad urdf validate warns of it, joint_link_name_collision"):
+                                                  r"cad inspect warns of it, joint_link_name_collision"):
             write_description(rig(), path)
-        checked = urdf.validate(path)
+        checked = validate_urdf(path)
         self.assertTrue(checked.ok, [f.message for f in checked.findings])
         self.assertIn("joint_link_name_collision", {finding.code for finding in checked.findings})
         robot = read_urdf(path)
@@ -293,7 +303,7 @@ class HandBuiltTest(_Folder):
                                   for joint in description.joints]
             path = self.folder / f"{named}.urdf"
             write_description(description, path)
-            checked = urdf.validate(path)
+            checked = validate_urdf(path)
             self.assertTrue(checked.ok, [finding.message for finding in checked.findings])
             robot = read_urdf(path)
             # KDL takes no inertia on the root: an empty link before it, where the base stands; the description's
@@ -365,7 +375,7 @@ class HandBuiltTest(_Folder):
     def test_urdf_is_the_kind_and_a_mesh_file_is_no_source_of_one(self) -> None:
         self.assertEqual(kind_of("robot.URDF"), "urdf")
         self.assertEqual(refused("part.stl", "robot.urdf"),
-                         "part.stl is a mesh: it has no B-rep, and no URDF export is made from one")
+                         f"{Path('part.stl').resolve()} is a mesh: it has no B-rep, and no URDF export is made from one")
         # A robot format cad does not write is refused as any unknown suffix is, before anything is described.
         with self.assertRaisesRegex(ExportRefused, r"^robot\.sdf: an export is one of .*\.urdf$"):
             kind_of("robot.sdf")
@@ -376,10 +386,10 @@ class HandBuiltTest(_Folder):
 HINGE = """
 import build123d as bd
 from cad.build123d import mechanism_state
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/hinge.xbf")
+@model("XBF/hinge.xbf")
 def hinge():
     base = bd.Box(100, 60, 20)
     base.label = "base"
@@ -387,7 +397,7 @@ def hinge():
     arm.label = "arm"
     bd.RevoluteJoint("elbow", base, axis=bd.Axis((40, 0, 20), (0, 1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("mount", arm, bd.Location())
-    base.joints["elbow"].connect_to(arm.joints["mount"], angle=30)
+    base.joints["elbow"].attach(arm.joints["mount"], angle=30)
     root = bd.Compound(children=[base, arm], label="hinge")
     mechanism_state(root, "raised", elbow=90)
     mechanism_state(root, "flat", elbow=0)
@@ -400,10 +410,10 @@ def hinge():
 TURNED = """
 import build123d as bd
 from bd_materials import metals
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/turned.xbf")
+@model("XBF/turned.xbf")
 def turned():
     base = bd.Pos(0, 38, 0) * bd.Rot(90, 0, 0) * bd.Box(100, 20, 60)
     base.label = "base"
@@ -413,7 +423,7 @@ def turned():
         part.material = metals.aluminum()
     elbow = bd.RevoluteJoint("elbow", base, axis=bd.Axis((40, 38, 30), (0, -1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("elbow", arm, elbow.location)
-    elbow.connect_to(arm.joints["elbow"], angle=0)
+    elbow.attach(arm.joints["elbow"], angle=0)
     return bd.Compound(children=[base, arm], label="turned")
 """
 
@@ -423,10 +433,10 @@ PLAIN = """
 import build123d as bd
 from bd_materials import metals
 from cad.build123d import frame, limits, mass
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/plain.xbf")
+@model("XBF/plain.xbf")
 def plain():
     base = bd.Box(100, 60, 20)
     base.label = "base"
@@ -435,7 +445,7 @@ def plain():
     base.material = arm.material = metals.aluminum()
     elbow = bd.RevoluteJoint("elbow", base, axis=bd.Axis((40, 0, 10), (0, -1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("elbow", arm, elbow.location)
-    elbow.connect_to(arm.joints["elbow"], angle=0)
+    elbow.attach(arm.joints["elbow"], angle=0)
     frame(arm, "tool", bd.Pos(160, 0, 15))
     mass(base, 400)
     root = bd.Compound(children=[base, arm], label="plain")
@@ -447,7 +457,7 @@ class EngineTest(_Folder):
     def test_a_plain_mjcf_and_urdf_hold_each_part_s_mesh_as_its_collision_and_no_joint_dynamics(self) -> None:
         import xml.etree.ElementTree as ElementTree
 
-        from cad.engine.description import COLLIDES
+        from cad._engine.description import COLLIDES
 
         (self.folder / "plain.py").write_text(textwrap.dedent(PLAIN), encoding="utf-8")
         api.build_script(self.folder / "plain.py", daemon=False)
@@ -516,7 +526,7 @@ class EngineTest(_Folder):
         out = self.folder / "robot" / "hinge.urdf"
         [written] = api.export(xbf, out, daemon=False, progress=False)
         self.assertEqual(written.kind, "urdf")
-        self.assertTrue(urdf.validate(out).ok)
+        self.assertTrue(validate_urdf(out).ok)
         robot = read_robot(out)
         elbow = next(joint for joint in robot.joints if joint.name == "elbow")
         # Its range around the as-built 30 degrees, its axis the world's +Y.
@@ -545,7 +555,7 @@ class EngineTest(_Folder):
         [written] = api.export(xbf, zeroed, zero="home", daemon=False, progress=False)
         self.assertEqual((written.robot["zero"], written.robot["base"]), ("home", "free"))
         self.assertFalse((zeroed.parent / "scene.xml").exists(), "a scene is an MJCF's")
-        self.assertTrue(urdf.validate(zeroed).ok)
+        self.assertTrue(validate_urdf(zeroed).ok)
         then, now = read_robot(built), read_robot(zeroed)
         # The free base is the root, an empty base_link before it (the plate has an inertia), no world joint.
         self.assertEqual((now.root, [joint.name for joint in now.joints]), ("base_link", ["base_link_joint", "shoulder",

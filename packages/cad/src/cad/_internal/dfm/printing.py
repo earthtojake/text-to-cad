@@ -58,7 +58,7 @@ DEFAULT_LAYER = {"fdm": 0.2, "sla": 0.1, "sls": 0.1, "mjf": 0.08, "pbf": 0.03}
 HORIZONTAL_HOLE_MM = 10.0
 #: What a finding on an assembly measured: the parts as printed together, where they stand.
 IN_PLACE = ("the check measures the parts as printed together, in place (print-in-place); a part printed on its "
-            "own is checked by its own id")
+            "own is checked by its own .xbf")
 #: What a mesh's result says of the families it does not hold (``summary``): its pins are walls, judged by the
 #: wall rules, and its holes are read up to the gaps' reach (a larger hole's crown is an overhang).
 MESH_UNREAD = {"pins": "pins' own minima (a pin is judged as a wall)", "details": "embossed and engraved details"}
@@ -849,7 +849,7 @@ def findings(report: dict[str, Any], resolved: dict[str, Any], candidates: bool)
             "error", "measurement_failed", f"solid was not measured in full: {_names(bounded['topology'])} had no "
             f"self-intersection looked for (the check's budget of {solid.get('sound_budget_faces') or 'its'} faces "
             "was spent on the parts before it; its topology alone was checked)", bounded["topology"][0].get("location"),
-            "check the parts one at a time (each by its own id), or in the slicer"))
+            "check the parts one at a time (each by its own .xbf), or in the slicer"))
     # Several parts, every occurrence one (a part of several solids is ``several_solids``, said alike in every
     # process where the document is read).
     if (solid.get("part_count") or 0) > 1:

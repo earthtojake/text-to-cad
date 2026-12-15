@@ -1,8 +1,11 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
+import { SiteFooter } from "@/components/site-footer";
+import { SiteHeader } from "@/components/site-header";
 
-// A plain legal page: prose rendered on the server, so a person or an automated reviewer reads it
-// without running the site's scripts. Nothing in the site's navigation links here.
+// A plain legal page, for the documents of the software a person installs (its privacy notice, which every release's
+// telemetry notice links, and its terms): prose rendered on the server, under the site's header and over its footer,
+// so a person or an automated reviewer reads it without running the site's scripts. The site's own Terms and Privacy
+// Policy are the service's pages, /terms and /privacy.
 export function LegalPage({
   title,
   updated,
@@ -13,14 +16,15 @@ export function LegalPage({
   children: ReactNode;
 }) {
   return (
-    <main className="mx-auto min-h-screen max-w-2xl bg-background px-6 py-16 text-foreground">
-      <Link href="/" className="text-sm text-muted-foreground">
-        ← text-to-cad
-      </Link>
-      <h1 className="mt-10 text-3xl font-medium tracking-tight">{title}</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Last updated {updated}</p>
-      <div className="mt-8 space-y-8">{children}</div>
-    </main>
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
+      <SiteHeader />
+      <main className="mx-auto w-full max-w-2xl flex-1 px-6 pt-10 pb-16">
+        <h1 className="text-3xl font-medium tracking-tight">{title}</h1>
+        <p className="mt-2 text-sm text-muted-foreground">Last updated {updated}</p>
+        <div className="mt-8 space-y-8">{children}</div>
+      </main>
+      <SiteFooter />
+    </div>
   );
 }
 

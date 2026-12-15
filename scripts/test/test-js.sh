@@ -45,6 +45,8 @@ fi
 if [ "$SELECT" = core ] || [ "$SELECT" = all ]; then
   section "@cad/core tests"
   npm --prefix packages/core test
+  # The KiCad reader's goldens, @cad/core's and the renderers' fixtures, are what the reader makes of them now.
+  node scripts/generated/kicad-goldens.mjs --check
 fi
 # Each selected workspace is type-checked (tsc) before its suite runs: the apps' Vite builds and
 # the Node test runners check no types, so this is where a type error in them fails.

@@ -76,4 +76,3 @@ test("viewerGithubReleaseUrl links to the v-prefixed release tag", () => {
   );
   assert.equal(viewerGithubReleaseUrl("", "github.com/example/repo"), "");
 });
-

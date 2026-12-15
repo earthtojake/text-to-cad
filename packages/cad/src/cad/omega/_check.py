@@ -1,5 +1,5 @@
-"""``check``: a GSL model meshed by omega's ``gsl`` and the mesh judged against the model's field, as ``cad gsl
-validate FILE`` does.
+"""``check``: a GSL model meshed by omega's ``gsl`` and the mesh judged against the model's field, as ``cad
+inspect FILE.gsl`` does.
 
 ``gsl compile -t stl`` exits 0 on a mesh it got wrong: an empty one when every wall is thinner than a cell, one
 that keeps a floor and loses the walls standing on it, one cut off where the part leaves the box it was meshed in,
@@ -56,7 +56,8 @@ TIMEOUT_S = 900.0
 
 def check(path: Path, *, mesh: Path | None = None, strict: bool = False, verbose: bool = False) -> CheckResult:
     from cad._internal.findings import FindingsReport
-    from cad._internal.validation_door import blocks, display_path, failed, resolved_target, result_from_findings
+    from cad._internal.validation_door import blocks, failed, resolved_target, result_from_findings
+    from cad._internal.xml_common import display_path
     from cad.omega._program import EXTRA, OmegaMissingError, find_gsl
 
     target = resolved_target(path, label="omega")
@@ -301,5 +302,5 @@ def _judge_volume(findings, measurements: dict, proved: Bracket, where: str) -> 
     findings.add("warning", "volume_unproven", f"omega's evaluator bracketed the field's volume only {said}, "
                  f"{low:.6g} to {high:.6g} mm3{stopped}, wider than the +-{100 * VOLUME_TOLERANCE:g}% the check asks: "
                  f"the mesh's {volume:.6g} mm3 lies inside it, so a wall the mesh lost is not ruled out", path=where,
-                 hint=f"look at the part's picture (cad gsl snapshot) for a missing wall, or mesh finer "
+                 hint=f"look at the part's picture (cad snapshot) for a missing wall, or mesh finer "
                       f"(--depth above {_depth()})")

@@ -268,7 +268,7 @@ def _wrap_fin(h):
     a, b = WRAP_ROOT / 2.0, WRAP_TIP / 2.0
     secs = [_rrect_wire(*o, WRAP_BEVEL, h - a), _rrect_wire(*o, 0.0, h - b),
             _rrect_wire(*o, 0.0, h + b), _rrect_wire(*o, WRAP_BEVEL, h + a)]
-    return bd.Solid.make_loft(secs, ruled=True)
+    return bd.Solid.loft(secs, ruled=True)
 
 
 WRAP_CORE_STEP = 3          # fins per core terrace
@@ -802,7 +802,7 @@ def _stage_ok(body, what, full=False):
     """Validity gate between stages: one valid, closed solid of positive volume
     (`full`: plus the BOP check of geo.sound and the STEP round trip, which
     cost minutes on the finished casting, so they run once, at the end)."""
-    from OCP.BRep import BRep_Tool
+    from nanocct.BRep import BRep_Tool
     ok = body is not None and len(body.solids()) == 1 and body.is_valid
     if ok:
         s = body.solids()[0]
@@ -1074,8 +1074,8 @@ def _step_roundtrip_ok(shape, tol=0.5):
     buffer here, and OCCT's reader reads it back from there."""
     import io
 
-    from OCP.IFSelect import IFSelect_ReturnStatus
-    from OCP.STEPControl import STEPControl_Reader
+    from nanocct.IFSelect import IFSelect_ReturnStatus
+    from nanocct.STEPControl import STEPControl_Reader
 
     buffer = io.BytesIO()
     bd.export_step(shape, buffer)

@@ -131,13 +131,18 @@ def locate(shape, origin, z_dir, x_dir=None):
 
 def _is_closed(shape) -> bool:
     """Every non-degenerate edge bounded by exactly two faces."""
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher
-    from OCP.BRep import BRep_Tool
-    from OCP.TopAbs import TopAbs_ShapeEnum
-    from OCP.TopoDS import TopoDS
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import (
+        NCollection_IndexedDataMap,
+        NCollection_List,
+    )
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
+    from nanocct.BRep import BRep_Tool
+    from nanocct.TopAbs import TopAbs_ShapeEnum
+    import nanocct.TopoDS as TopoDS
     try:
-        m = IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher()
+        m = NCollection_IndexedDataMap[TopoDS_Shape, NCollection_List[TopoDS_Shape], TopTools_ShapeMapHasher]()
         TopExp.MapShapesAndAncestors_s(
             shape.wrapped,
             TopAbs_ShapeEnum.TopAbs_EDGE,
@@ -165,7 +170,7 @@ def is_sound(shape) -> bool:
     Volume is checked PER SOLID: an inverted member inside a compound cancels
     against a sound one, so an aggregate volume sees nothing wrong.
     """
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Check
+    from nanocct.BRepAlgoAPI import BRepAlgoAPI_Check
     if shape is None:
         return False
     wrapped = getattr(shape, "wrapped", None)
@@ -213,9 +218,21 @@ def safe_fillet(part, edges, r: float, min_r: float = 0.3):
     edge_list = [e for e in edges] if edges is not None else []
     if not edge_list or r <= 0:
         return part, None
+    # A fillet the kernel fails still raises the tolerances of the solid it was
+    # given, in place, and the next rung would then start from those. So every
+    # rung fillets its own copy of `part`, made in the kernel (a deep copy may
+    # share it: cad's does), and a failed one leaves `part` as it was. The copy
+    # is of the topology, which holds the tolerances; the geometry is shared.
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_Copy
+
+    wanted = set(edge_list)
+    at = [i for i, e in enumerate(part.edges()) if e in wanted]
     for radius in _ladder(r, min_r):
+        copied = BRepBuilderAPI_Copy(part.wrapped, False).Shape()
+        work = bd.Part(copied) if isinstance(part, bd.Part) else bd.Shape.cast(copied)
+        work_edges = work.edges()
         try:
-            result = bd.fillet(edge_list, radius=radius)
+            result = bd.fillet([work_edges[i] for i in at], radius=radius)
         except Exception:
             continue
         if is_sound(result):

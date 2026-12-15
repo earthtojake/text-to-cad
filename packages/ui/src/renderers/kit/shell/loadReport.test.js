@@ -5,9 +5,9 @@ import { shellLoadReport } from "../../../../dist/renderers/kit/shell/loadReport
 const base = { alert: null, busy: false, previousView: false, preparing: false };
 
 // A renderer whose document is a plain download passes `load` and nothing else, which is
-// what glb, mesh and robot do: no edit states and no preview.
+// what every renderer does.
 test("a renderer that passes nothing gets the plain download report", () => {
-  assert.deepEqual(shellLoadReport({ load: { busy: false }, ...base }), { opening: false, updating: false, busy: false, preview: false,
+  assert.deepEqual(shellLoadReport({ load: { busy: false }, ...base }), { opening: false, updating: false, busy: false,
     progress: { label: "Opening model", detail: "", counts: "", percent: null, connectionLost: null } });
 });
 
@@ -29,14 +29,4 @@ test("the shell's own busy reasons join the renderer's", () => {
 test("finding names the wait before the file is even located", () => {
   const report = shellLoadReport({ load: { busy: true, finding: true }, ...base });
   assert.equal(report.progress.label, "Finding file");
-});
-
-// A build of the file is a wait even when nothing is downloading; it ends with the build, when the
-// saved file it wrote is the one on screen.
-test("editPending is a wait until the build ends", () => {
-  const pending = shellLoadReport({ load: { busy: false, editPending: true }, ...base, previousView: true });
-  assert.equal(pending.busy, true);
-  assert.equal(pending.updating, true);
-  const ended = shellLoadReport({ load: { busy: false, editPending: false }, ...base, previousView: true });
-  assert.equal(ended.busy, false);
 });

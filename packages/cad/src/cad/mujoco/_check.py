@@ -1,6 +1,6 @@
 """``check``: a MuJoCo model (an MJCF) compiled by MuJoCo and checked, as ``cad mujoco check FILE`` does.
 
-An MJCF is MuJoCo's own file, and no document type: cad writes one (``cad model export ID robot.xml``, a
+An MJCF is MuJoCo's own file, and no document type: cad writes one (``cad export ID robot.xml``, a
 MuJoCo function's ``save``) and never shows one -- MuJoCo Studio does (``cad run mujoco-studio --model FILE``).
 What cad does with one is ask MuJoCo: ``check`` compiles the file with MuJoCo's own compiler, the one reader
 that knows every rule of the format, and answers a check's result (``cad.results.CheckResult``):
@@ -35,7 +35,8 @@ def check(path: Path, *, strict: bool = False, verbose: bool = False) -> CheckRe
     MuJoCo's own compiler reads the model, so what it refuses or warns of is said in its words. Then
     the model-health checks of MuJoCo's modelling guide run on the compiled model, and two facts are
     said of it: what collides as what, body by body, and each contact exclude with how its two bodies
-    stand at rest. Errors always block; under ``strict`` warnings do too.
+    stand at rest (every geom and exclude a row of the result's measurements). Errors always block;
+    under ``strict`` warnings do too.
 
     path: the .xml or .mjcf file to check.
     strict: treat warnings as blocking.
@@ -43,7 +44,8 @@ def check(path: Path, *, strict: bool = False, verbose: bool = False) -> CheckRe
     """
     import sys
 
-    from cad._internal.validation_door import blocks, display_path, failed, resolved_target, result_from_findings
+    from cad._internal.validation_door import blocks, failed, resolved_target, result_from_findings
+    from cad._internal.xml_common import display_path
     from cad.mujoco._compile import EXTRA, compile_findings, installed
 
     target = resolved_target(path, label="mujoco")

@@ -14,8 +14,8 @@ from pathlib import Path
 
 import numpy as np
 
-from cad.engine.mesh import Mesh
-from cad.engine.render import explode
+from cad._engine.mesh import Mesh
+from cad._engine.render import explode
 
 GOLDEN = Path(__file__).resolve().parents[5] / "packages" / "core" / "src" / "lib" / "xbf" / "__fixtures__" / "explode.json"
 TOLERANCE = 1e-6

@@ -1,0 +1,301 @@
+name: Deploy Hosted (AWS)
+
+# Deploys the hosted service on AWS (apps/hosted) as the stack cad-fun-<stage>: its function's package, the CAD
+# functions' image (around the native library linked here) and the viewer's pages built; the stack made or changed
+# from apps/hosted/template.yaml with them (scripts/deploy/hosted_aws.py); the static site built for the
+# stage's origin, the project's site (apps/docs) with it, and put; then its address asked what it is. A dispatch deploys the ref it runs on (from the default
+# branch's copy of this file); a push to deploy/hosted-aws-staging or deploy/hosted-aws-production deploys the commit
+# pushed. Nothing else starts it.
+#
+# No AWS key is stored: a job that deploys takes the role its GitHub environment (hosted-staging,
+# hosted-production) names in its variable AWS_DEPLOY_ROLE, through GitHub's OpenID Connect token, which that
+# role trusts for that environment alone (apps/hosted/deploy-role.yaml); the variable AWS_REGION names the
+# region. Production's environment has a required reviewer, asked once for each of the two jobs that deploy.
+#
+# What builds holds no credential, and what holds a credential builds nothing. Building installs and runs code that
+# is not this repository's (the site's dependencies and their install scripts, the packages the image installs, an
+# interpreter fetched), and the deploy role can change everything the stage has: so the two never share a job. The
+# jobs build and site may ask for no OpenID Connect token (no id-token permission) and name no environment, and what
+# they make goes on as artifacts; the jobs deploy and publish take the role and run this repository's deploy script,
+# the AWS CLI and docker's load and push, and nothing that is installed here. Actions that are not GitHub's own are
+# named by their commit.
+
+on:
+  push:
+    branches:
+      - deploy/hosted-aws-staging
+      - deploy/hosted-aws-production
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to deploy.
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+
+permissions:
+  contents: read
+
+# One deploy of a stage at a time, never cancelled half way.
+concurrency:
+  group: deploy-hosted-aws-${{ inputs.environment || (github.ref_name == 'deploy/hosted-aws-production' && 'production' || 'staging') }}
+  cancel-in-progress: false
+
+env:
+  TARGET: ${{ inputs.environment || (github.ref_name == 'deploy/hosted-aws-production' && 'production' || 'staging') }}
+
+jobs:
+  # Everything that is built, with no credential: the service's tests, the function's package, the native library and
+  # the CAD functions' image around it, the viewer's page and the CAD app's page.
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    # The native library, linked where the cache holds no OCCT for it, is up to 45 minutes.
+    timeout-minutes: 120
+
+    steps:
+      - name: Check the stage
+        run: |
+          case "$TARGET" in
+            staging|production) ;;
+            *) echo "No stage $TARGET: staging or production." >&2; exit 1 ;;
+          esac
+
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        timeout-minutes: 5
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+
+      # The service's own tests: its storage, routes, event socket, tasks, what a page draws and package, with the
+      # standard library and cad's source alone.
+      - name: Test the service
+        timeout-minutes: 10
+        env:
+          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/packages/cad/src
+        run: python3 -m unittest tests.python.hosted.test_aws_storage tests.python.hosted.test_aws_routes tests.python.hosted.test_aws_auth tests.python.hosted.test_aws_accounts tests.python.hosted.test_aws_events tests.python.hosted.test_aws_tasks tests.python.hosted.test_aws_pieces tests.python.hosted.test_aws_package tests.python.hosted.test_aws_deploy
+
+      # The API function's package, compiled for the function's Python (which uv finds or fetches).
+      - name: Build the function's package
+        timeout-minutes: 10
+        run: python3 scripts/deploy/hosted_aws.py package --out "$RUNNER_TEMP/package"
+
+      # The native library the CAD functions' image holds, in cad's wheel: linked for Linux x86_64 as the published
+      # wheels' is (manylinux_2_28), OCCT from the cache its pins key, built when the cache has none.
+      - name: Link the native library
+        timeout-minutes: 60
+        uses: ./.github/actions/libcad-native
+
+      # The CAD functions' image, built here (docker) and written as docker saves it: the deploy loads and pushes it.
+      - name: Build the CAD functions' image
+        timeout-minutes: 30
+        run: python3 scripts/deploy/hosted_aws.py image --save "$RUNNER_TEMP/image/cad-fun.tar"
+
+      # The pages the static site is made around: the viewer's page and its files, and the CAD app's page the MCP
+      # server mounts. A page here draws a document from the pieces the service makes (docs/design/hosted.md, "What a
+      # page draws").
+      - name: Set up the site's dependencies
+        timeout-minutes: 10
+        uses: ./.github/actions/setup-deps
+        with:
+          python: "false"
+          playwright: "false"
+          npm: packages/core packages/ui apps/web apps/mcp apps/docs apps/hosted
+
+      - name: Build the shared packages
+        timeout-minutes: 10
+        run: npm run build:packages
+
+      - name: Build the viewer
+        timeout-minutes: 15
+        run: npm run build -w @cad/web
+
+      - name: Build the CAD app's page
+        timeout-minutes: 15
+        run: npm run build -w @cad/mcp
+
+      - name: Keep the function's package
+        uses: actions/upload-artifact@v7
+        with:
+          name: function-package
+          path: ${{ runner.temp }}/package/function.zip
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Keep the image
+        uses: actions/upload-artifact@v7
+        with:
+          name: image
+          path: ${{ runner.temp }}/image/cad-fun.tar
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Keep the pages
+        uses: actions/upload-artifact@v7
+        with:
+          name: pages
+          path: |
+            apps/web/dist
+            apps/mcp/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  # The stack, with the role: the package uploaded, the image loaded, pushed to the stack's repository and named to
+  # the stack by its digest; each CAD function is then asked to warm up, which builds a model in it. Nothing is
+  # built or installed here.
+  deploy:
+    name: Deploy Hosted on AWS (${{ inputs.environment || github.ref_name }})
+    needs: build
+    runs-on: ubuntu-latest
+    environment: hosted-${{ inputs.environment || (github.ref_name == 'deploy/hosted-aws-production' && 'production' || 'staging') }}
+    permissions:
+      contents: read
+      id-token: write  # the OpenID Connect token the role is taken with
+    # A first deploy waits for CloudFront's distribution, up to a quarter of an hour.
+    timeout-minutes: 60
+    outputs:
+      origin: ${{ steps.origin.outputs.origin }}
+
+    steps:
+      - name: Check the deploy's settings
+        env:
+          AWS_DEPLOY_ROLE: ${{ vars.AWS_DEPLOY_ROLE }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+        run: |
+          for name in AWS_DEPLOY_ROLE AWS_REGION; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing variable of the GitHub environment hosted-$TARGET: $name" >&2
+              exit 1
+            fi
+          done
+
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Take the function's package
+        uses: actions/download-artifact@v8
+        with:
+          name: function-package
+          path: ${{ runner.temp }}/package
+
+      - name: Take the image
+        uses: actions/download-artifact@v8
+        with:
+          name: image
+          path: ${{ runner.temp }}/image
+
+      - name: Take the deploy's role
+        timeout-minutes: 5
+        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708  # v5.1.1
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Deploy
+        timeout-minutes: 45
+        run: >-
+          python3 scripts/deploy/hosted_aws.py deploy --stage "$TARGET"
+          --package "$RUNNER_TEMP/package/function.zip"
+          --image --image-archive "$RUNNER_TEMP/image/cad-fun.tar"
+
+      # The origin the stage's pages name: the stack's own, which the site is rendered for.
+      - name: Read the stage's origin
+        id: origin
+        timeout-minutes: 5
+        run: |
+          origin=$(aws cloudformation describe-stacks --stack-name "cad-fun-$TARGET" \
+            --query "Stacks[0].Parameters[?ParameterKey=='Origin'].ParameterValue" --output text)
+          case "$origin" in
+            https://*) echo "origin=$origin" >>"$GITHUB_OUTPUT" ;;
+            *) echo "The stack cad-fun-$TARGET names no origin." >&2; exit 1 ;;
+          esac
+
+  # The static site (apps/hosted/site.mjs), with no credential: the project's site, which is the docs site's static
+  # export built here for the stage's origin, and the service's own pages, around the pages the build job made.
+  site:
+    name: Render the static site
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up the site's dependencies
+        timeout-minutes: 10
+        uses: ./.github/actions/setup-deps
+        with:
+          python: "false"
+          playwright: "false"
+          npm: packages/core packages/ui apps/web apps/mcp apps/docs apps/hosted
+
+      - name: Build the shared packages
+        timeout-minutes: 10
+        run: npm run build:packages
+
+      - name: Take the pages
+        uses: actions/download-artifact@v8
+        with:
+          name: pages
+          path: apps
+
+      # The docs site's header reads its star count from GitHub as it builds, with this run's token.
+      - name: Render the site
+        timeout-minutes: 25
+        env:
+          ORIGIN: ${{ needs.deploy.outputs.origin }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/deploy/hosted_aws.py site-build --origin "$ORIGIN" --out "$RUNNER_TEMP/site"
+
+      - name: Keep the site
+        uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: ${{ runner.temp }}/site
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 1
+
+  # The site put in the stage's bucket, with the role, and the deployed service asked what it is.
+  publish:
+    name: Put the static site (${{ inputs.environment || github.ref_name }})
+    needs: site
+    runs-on: ubuntu-latest
+    environment: hosted-${{ inputs.environment || (github.ref_name == 'deploy/hosted-aws-production' && 'production' || 'staging') }}
+    permissions:
+      contents: read
+      id-token: write  # the OpenID Connect token the role is taken with
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Take the site
+        uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: ${{ runner.temp }}/site
+
+      - name: Take the deploy's role
+        timeout-minutes: 5
+        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708  # v5.1.1
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Put the static site
+        timeout-minutes: 10
+        run: python3 scripts/deploy/hosted_aws.py site --stage "$TARGET" --built "$RUNNER_TEMP/site"
+
+      - name: Ask the deployed service what it is
+        timeout-minutes: 5
+        run: |
+          address=$(aws cloudformation describe-stacks --stack-name "cad-fun-$TARGET" \
+            --query "Stacks[0].Outputs[?OutputKey=='Address'].OutputValue" --output text)
+          curl --fail --silent --show-error --retry 5 --retry-all-errors "$address/api/server"

@@ -8,7 +8,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlparse
 import xml.etree.ElementTree as ET
 
-from cad.engine import mesh_uri
+from cad._engine import mesh_uri
 from cad._internal.findings import FindingsReport
 from cad._internal.xml_common import duplicate_values, display_path
 

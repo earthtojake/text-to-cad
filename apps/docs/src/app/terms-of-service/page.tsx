@@ -3,18 +3,29 @@ import Link from "next/link";
 import { IssuesLink, LegalPage, LegalSection } from "@/components/legal-page";
 
 export const metadata: Metadata = {
-  title: "Terms of Service",
-  description: "The terms for using text-to-cad, provided by Thompson Labs LLC.",
+  title: "Terms for the text-to-cad software",
+  description: "The terms for using the text-to-cad software, provided by Thompson Labs LLC.",
   alternates: { canonical: "/terms-of-service" },
 };
 
 export default function TermsOfServicePage() {
   return (
-    <LegalPage title="Terms of Service" updated="November 3, 2026">
+    <LegalPage title="Terms for the text-to-cad software" updated="December 7, 2026">
       <LegalSection>
         <p>
-          These terms govern your use of text-to-cad, provided by Thompson Labs LLC (“we”, “us”): the
-          text-to-cad plugin and its skills, the software they run, and this website, texttocad.dev. By using text-to-cad you agree to them.
+          These terms govern your use of the text-to-cad software, provided by Thompson Labs LLC (“we”, “us”): the
+          text-to-cad plugin and its skills, and the software they run. By using text-to-cad you agree to them.
+        </p>
+        <p>
+          The cad.fun service and this website are covered by their own{" "}
+          <a className="underline underline-offset-4 hover:text-foreground" href="/terms">
+            Terms of Use
+          </a>{" "}
+          and{" "}
+          <a className="underline underline-offset-4 hover:text-foreground" href="/privacy">
+            Privacy Policy
+          </a>
+          , not by these terms.
         </p>
       </LegalSection>
 
@@ -38,21 +49,14 @@ export default function TermsOfServicePage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="3. Acceptable use">
-        <p>
-          Do not use this website to break the law, infringe anyone’s rights, or
-          disrupt or overload the services.
-        </p>
-      </LegalSection>
-
-      <LegalSection title="4. Outside services">
+      <LegalSection title="3. Outside services">
         <p>
           Services you reach through text-to-cad, such as package indexes, GitHub, fabrication
           services and printers, are governed by their own terms.
         </p>
       </LegalSection>
 
-      <LegalSection title="5. No warranty">
+      <LegalSection title="4. No warranty">
         <p>
           text-to-cad is provided “as is”, without warranty of any kind. Check
           generated models, drawings and manufacturing files before you fabricate, order or rely on
@@ -60,7 +64,7 @@ export default function TermsOfServicePage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="6. Limitation of liability">
+      <LegalSection title="5. Limitation of liability">
         <p>
           To the fullest extent the law allows, Thompson Labs LLC is not liable for any indirect,
           incidental, special or consequential damages, or for any loss arising from your use of
@@ -68,24 +72,24 @@ export default function TermsOfServicePage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="7. Privacy">
+      <LegalSection title="6. Privacy">
         <p>
           The{" "}
           <Link className="underline underline-offset-4 hover:text-foreground" href="/privacy-policy">
-            Privacy Policy
+            privacy notice for the text-to-cad software
           </Link>{" "}
           describes how we handle personal data.
         </p>
       </LegalSection>
 
-      <LegalSection title="8. Changes">
+      <LegalSection title="7. Changes">
         <p>
           We will post any change to these terms on this page and update the date above. Using
           text-to-cad after a change means you accept it.
         </p>
       </LegalSection>
 
-      <LegalSection title="9. Contact">
+      <LegalSection title="8. Contact">
         <p>
           Thompson Labs LLC. For questions about these terms, open an issue at <IssuesLink />.
         </p>

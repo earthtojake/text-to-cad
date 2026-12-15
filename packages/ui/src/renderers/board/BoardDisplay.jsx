@@ -6,19 +6,19 @@ import { TreeRowHeading } from "@cad/ui/primitives/tree-row";
 import { parseFileSheetNumberInput } from "../kit/inspector/FileSheet.js";
 import { SliderField } from "../kit/inspector/SliderField.jsx";
 import { CircuitBoard, Cpu, Route, SquareDashed } from "lucide-react";
-import { displayGroup, projectionGroup } from "../kit/shell/DisplayColumn.jsx";
+import { displayGroup } from "../kit/shell/DisplayColumn.jsx";
 import { PanelSelectRow, PanelSwitchRow } from "../kit/inspector/panelRows.jsx";
 import { BoardBottomSideIcon, BoardTopSideIcon } from "./boardSideIcons.jsx";
 
 /**
- * How a board is drawn (`docs/viewer-ux.md`, "The corner"), by how often it is changed (the rule: on the screen what is
+ * How a board is drawn (`docs/viewer-ux.md`, "The display column"), by how often it is changed (the rule: on the screen what is
  * changed often, in the panel or behind a menu what is changed now and then):
  *
  * - **The display column** (`boardViewGroups`, `kit/shell/DisplayColumn.jsx`), at mid-right: **Side**
  *   (KiCad's View ▸ Flip Board View), the side the board is seen from, top or bottom: from the bottom the board is
- *   mirrored, its back layers on top; **2D/3D**; **Style**, the presets (the modes, `plot2d/boardDisplay.js`'s layer
- *   sets, KiCad's layer presets: Board, Copper, Assembly, Placement, and **Custom** while the Layers tab's eyes have left
- *   the mode's set: choosing a mode goes back to it); then in 3D the camera's **Projection**.
+ *   mirrored, its back layers on top; then **Style**, the presets (the modes, `plot2d/boardDisplay.js`'s layer sets,
+ *   KiCad's layer presets: Board, Copper, Assembly, Placement, and **Custom** while the Layers tab's eyes have left the
+ *   mode's set: choosing a mode goes back to it).
  * - **Layer display**, in the panel's Layers tab (`LayersSection.jsx`), under its layers, as KiCad's
  *   Appearance panel has them, KiCad's Layer
  *   Display Options: **Others**, every layer but the active one (a press on its row chooses it) **Shown**,
@@ -27,8 +27,8 @@ import { BoardBottomSideIcon, BoardTopSideIcon } from "./boardSideIcons.jsx";
  *   the keyboard, as KiCad's does — **Pours** (while copper is drawn), and the **Zones**' (60%) and
  *   **Tracks**' (100%) opacities.
  *
- * The contract — `{ mode, side, poured, layers, active, others, zones, tracks }` — is core's, shared
- * with `cad <type> snapshot --display`, so what is drawn here is drawn there, and kept with the file's view.
+ * The contract — `{ mode, side, poured, layers, active, others, zones, tracks }` — is core's
+ * (`plot2d/boardDisplay.js`), and kept with the file's view.
  */
 export { BOARD_DISPLAY_DEFAULTS, readBoardDisplay };
 
@@ -103,24 +103,14 @@ export function BoardLayerDisplaySettings({ display, sheet, onChange }) {
 
 /** The key that turns the board over, Flip's (EasyEDA's Shift+F: F is Zoom to fit, `kit/tools/toolShortcuts.js`). */
 export const BOARD_FLIP_SHORTCUT = "⇧F";
-/** The key that draws the board in 3D and flat again (KiCad's Alt+3 opens its 3D viewer). */
-export const BOARD_DIMENSION_SHORTCUT = "3";
-
 /**
  * The board's view settings as the display column draws them (`kit/shell/DisplayColumn.jsx`), in its order: **Side**
- * (Top, Bottom; ⇧F), a press turning the board over; **2D/3D** (3), the word on screen, a press the other; **Style**,
- * its presets (`boardPresetMode`), a menu; then while the board is in 3D the camera's **Projection** (5). A side or a
- * mode chosen is counted as the keys count them (`board_side`, `board_dimension`), and does what they do (`onSide`
- * turns a 3D view's camera over).
+ * (Top, Bottom; ⇧F), a press turning the board over; then **Style**, its presets (`boardPresetMode`), a menu. The
+ * Background is the person's, Settings'. A side chosen is counted as the key counts it (`board_side`).
  * @param {{ display: ReturnType<typeof readBoardDisplay>, sheet?: object | null, onChange(display: object): void,
- *   dimension?: "2d" | "3d", onDimensionChange?: ((dimension: "2d" | "3d") => void) | null,
- *   onSide?: ((side: "top" | "bottom") => void) | null, projection?: { value: string, onChange(value: string): void } | null,
  *   t?: Function, used?: ((control: string) => void) | null }} options
- *   `onSide`: what choosing a side does where it is more than the display's (a 3D view turns its camera to it).
- *   `projection`: the 3D camera's, while the board is in 3D; null in 2D, which has none.
  */
-export function boardViewGroups({ display, sheet = null, onChange, dimension = "2d", onDimensionChange = null, onSide = null, projection = null,
-  t = english, used = null }) {
+export function boardViewGroups({ display, sheet = null, onChange, t = english, used = null }) {
   const side = display.side === "bottom" ? "bottom" : "top";
   const sideGroup = { id: "side", kind: "cycle", label: t("board.text.side"), value: side, data: "data-board-side-option", shortcut: BOARD_FLIP_SHORTCUT,
     options: [{ value: "top", label: t("board.text.top"), hint: t("board.text.top_side"), Icon: BoardTopSideIcon },
@@ -128,14 +118,7 @@ export function boardViewGroups({ display, sheet = null, onChange, dimension = "
     onChange: next => {
       if (next === side) return;
       used?.("board_side");
-      if (onSide) onSide(next); else onChange({ ...display, side: next });
+      onChange({ ...display, side: next });
     } };
-  const solid = dimension === "3d";
-  const modeGroup = onDimensionChange ? { id: "dimension", kind: "cycle", label: t("board.text.mode"), value: solid ? "3d" : "2d",
-    data: "data-board-dimension-option", shortcut: BOARD_DIMENSION_SHORTCUT,
-    // Its options are the words alone ("2D", "3D"): an icon of the same words would say them twice.
-    options: [{ value: "2d", label: t("board.text.view_2d"), hint: t("board.text.view_in_2d") },
-      { value: "3d", label: t("board.text.view_3d"), hint: t("board.text.view_in_3d") }],
-    onChange: next => { if (next === dimension) return; used?.("board_dimension"); onDimensionChange(next); } } : null;
-  return [sideGroup, modeGroup, displayGroup(boardPresetMode({ display, sheet, onChange, t }), t), projectionGroup(projection, t)].filter(Boolean);
+  return [sideGroup, displayGroup(boardPresetMode({ display, sheet, onChange, t }), t)].filter(Boolean);
 }

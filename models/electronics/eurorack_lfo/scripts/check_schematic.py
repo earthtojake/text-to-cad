@@ -2,14 +2,16 @@
 every (part, pin) on the net it was drawn to, in both LFO instances. Run: cad run scripts/check_schematic.py"""
 
 import json
+import sys
 from collections import defaultdict
 from pathlib import Path
 
-from cad import kicad_sch
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # the samples' shared code (models/electronics/shared)
+from shared import facts  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-sch = kicad_sch.read(ROOT / "twin_orbit.kicad_sch")
-have = {(p.ref, p.number): p.net for p in sch.pins if not p.ref.startswith("#")}
+pins = facts.schematic_pins(ROOT / "twin_orbit.kicad_sch")  # KiCad's own netlist of the whole hierarchy
+have = {(p.ref, p.number): p.net for p in pins if not p.ref.startswith("#")}
 intent = json.loads((Path(__file__).parent / "schematic_intent.json").read_text())
 GLOBAL = {"+12V", "-12V", "GND"}
 

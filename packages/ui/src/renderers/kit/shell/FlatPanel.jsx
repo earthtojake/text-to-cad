@@ -4,11 +4,12 @@ import { useI18n } from "@cad/ui/i18n";
 import { ScrollArea } from "@cad/ui/primitives/scroll-area";
 import { TreeFilterInput } from "@cad/ui/primitives/tree-filter";
 import { TreeRowHeading, TreeRowsLoading } from "@cad/ui/primitives/tree-row";
+import { PILL_CLASS } from "@cad/ui/primitives/pill";
 import { cn } from "@cad/ui/utils";
 import { ChangedDot } from "../tools/ChangedDot.jsx";
 import { ToolStackContext } from "../tools/ToolStack.jsx";
 import { FilePanelContext, hasLegacyFilePanel, legacyFilePanel, legacyFilePanelTab, readFilePanel, withoutLegacyFilePanel } from "../../../file-viewer/filePanel.js";
-import { PanelSurface, usePanelWidth } from "./PanelSurface.jsx";
+import { PanelSurface, usePanelWidth } from "../../../file-viewer/PanelSurface.jsx";
 import { DEFAULT_PANEL_WIDTH, MAX_PANEL_WIDTH, MIN_PANEL_WIDTH, clampPanelWidth } from "./sidebars.js";
 import { PANEL_SURFACE_PX } from "../../../file-viewer/panelToggles.js";
 
@@ -44,6 +45,10 @@ import { PANEL_SURFACE_PX } from "../../../file-viewer/panelToggles.js";
  *   the same head, tabs, search and rows as docked (no grip, no Back); a pick in it closes it.
  *
  * Every tab stays mounted, shown or not, so a tree keeps its expansion; each keeps its own scroll.
+ *
+ * It ends in its one scroller in every form (docked, peeking, a phone's page): nothing is pinned under it (Settings
+ * and the host's links are the navbar's). A tab's own sticky actions row (`PanelActions`) stays in the scroller, at its
+ * bottom edge.
  *
  * Its tabs are handed in (`tabs`, a board's and a schematic's), or are the sections drawn in it
  * (`sections`: a 3D view's `ToolPanel`s — its Model tree or Links, Position and the rest — each a tab by its
@@ -115,7 +120,7 @@ export function useFlatPanelState({ frameRef, kind, toolStack, onToolStackChange
   return { frameWidth, record: panel, change, tab, changeTab, width, maxWidth, changeWidth, focusSearch, askSearch };
 }
 
-// The panel's lines, surface, head row, scroller and grip are `PanelSurface.jsx`'s.
+// The panel's lines, surface, head row, scroller and grip are `file-viewer/PanelSurface.jsx`'s.
 /** How far an edge of the tab strip fades out while there are more tabs past it. */
 export const TAB_FADE_PX = 24;
 
@@ -213,8 +218,6 @@ const STRUCTURE_SECTIONS = new Set(["tree"]);
 export const isStructureTab = (entry, sections) => Boolean(entry) && (sections ? STRUCTURE_SECTIONS.has(entry.id) : entry.search !== false);
 export const FLAT_PANEL_DEFAULT_WIDTH = DEFAULT_PANEL_WIDTH;
 export const FLAT_PANEL_MIN_WIDTH = MIN_PANEL_WIDTH;
-/** The toggle's key, as its tooltip shows it: ⌘\ on a Mac (the host's `environment.platform`), Ctrl+\ elsewhere. */
-export const flatPanelShortcut = platform => (platform === "darwin" ? "⌘\\" : "Ctrl+\\");
 
 const FlatPanelContext = createContext(null);
 /**
@@ -249,7 +252,7 @@ export function useFlatPanelMatches(count) {
 }
 
 /**
- * A tab's "changed" mark: drawn where its tab's Reset (or Save) is on, from the same state (`on`) that turns it on, so
+ * A tab's "changed" mark: drawn where its tab's Reset is on, from the same state (`on`) that turns it on, so
  * the dot on the tab's name and the button never disagree. Rendered beside that button, inside the tab; draws nothing.
  * @param {{ on: boolean }} props
  */
@@ -402,7 +405,7 @@ export default function FlatPanel({ mode, open, onClose, label, searchLabel, tab
     event.stopPropagation();
     onClose();
   };
-  // The width: the person's, from the grip on the right edge, one write when it lets go (`PanelSurface.jsx`).
+  // The width: the person's, from the grip on the right edge, one write when it lets go (`file-viewer/PanelSurface.jsx`).
   const { drawnWidth, grip } = usePanelWidth({ width, minWidth: FLAT_PANEL_MIN_WIDTH, maxWidth, onWidthChange });
 
   const active = tabs.some(entry => entry.id === tab) ? tab : tabs[0]?.id;
@@ -481,7 +484,7 @@ export default function FlatPanel({ mode, open, onClose, label, searchLabel, tab
       </span>
     </>;
   };
-  const TAB_CLASS = "flex h-control shrink-0 items-center whitespace-nowrap rounded-md px-1.5 text-ui transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45";
+  const TAB_CLASS = PILL_CLASS;
   const ICON_BUTTON_CLASS = "grid size-control shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45 aria-expanded:bg-accent aria-expanded:text-foreground [&_svg]:size-3.5";
   const tabButton = entry => {
     const on = entry.id === active;

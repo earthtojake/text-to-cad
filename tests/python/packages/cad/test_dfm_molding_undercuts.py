@@ -150,7 +150,7 @@ class UndercutTest(unittest.TestCase):
             codes = {(f.severity, f.code) for f in result.findings if f.code.startswith("molding.undercut")}
             finding = next(f for f in result.findings if f.code.startswith("molding.undercut"))
             self.assertIn("mm deep against the pull", finding.message)
-            # every ref it names is a whole one (`cad step inspect` resolves it): its faces', never a bare word
+            # every ref it names is a whole one (`cad inspect` resolves it): its faces', never a bare word
             self.assertTrue(set(item["trapped_faces"]) <= set(finding.refs))
             self.assertEqual(set(finding.refs), {*item["faces"], *item["trapped_faces"], *item["blocked_by"]})
             if inset == 0.5:
@@ -220,8 +220,8 @@ class UndercutTest(unittest.TestCase):
         found, counted and said, and every family measured."""
         from unittest import mock
 
-        from OCP.IntCurvesFace import IntCurvesFace_Intersector as Real
-        from OCP.Standard import Standard_Failure
+        from nanocct.IntCurvesFace import IntCurvesFace_Intersector as Real
+        from nanocct.Standard import Standard_Failure
 
         made: list[Any] = []
 
@@ -239,7 +239,7 @@ class UndercutTest(unittest.TestCase):
                 return getattr(self.inner, name)
 
         part = _tray() - bd.Pos(30, 0, 10) * bd.Rotation(0, 90, 0) * bd.Cylinder(2, 12)
-        with mock.patch("OCP.IntCurvesFace.IntCurvesFace_Intersector", Failing):
+        with mock.patch("nanocct.IntCurvesFace.IntCurvesFace_Intersector", Failing):
             result = _check(part)
         self.assertEqual(result.measurements["partial_sections"], [])
         (said,) = [f for f in result.findings if f.code == "rays_unintersected"]
@@ -251,8 +251,8 @@ class UndercutTest(unittest.TestCase):
         rays it cost, and the family's rules say it was not measured there -- never a plain pass."""
         from unittest import mock
 
-        from OCP.IntCurvesFace import IntCurvesFace_Intersector as Real
-        from OCP.Standard import Standard_Failure
+        from nanocct.IntCurvesFace import IntCurvesFace_Intersector as Real
+        from nanocct.Standard import Standard_Failure
 
         part = _tray()
         part.label = "tray"
@@ -270,7 +270,7 @@ class UndercutTest(unittest.TestCase):
             def __getattr__(self, name: str) -> Any:
                 return getattr(self.inner, name)
 
-        with mock.patch("OCP.IntCurvesFace.IntCurvesFace_Intersector", Failing):
+        with mock.patch("nanocct.IntCurvesFace.IntCurvesFace_Intersector", Failing):
             result = _check(part)
         ref = next(f.location for f in result.findings if f.code == "rays_unintersected")
         self.assertIn(ref, result.measurements["thickness"]["unmeasured_faces"])
@@ -285,8 +285,8 @@ class UndercutTest(unittest.TestCase):
         ``rays_unintersected``, naming it, and the pulls' too."""
         from unittest import mock
 
-        from OCP.IntCurvesFace import IntCurvesFace_Intersector as Real
-        from OCP.Standard import Standard_Failure
+        from nanocct.IntCurvesFace import IntCurvesFace_Intersector as Real
+        from nanocct.Standard import Standard_Failure
 
         from cad.build123d import _dfm_molding
 
@@ -316,7 +316,7 @@ class UndercutTest(unittest.TestCase):
             finally:
                 ranking["now"] = False
 
-        with mock.patch("OCP.IntCurvesFace.IntCurvesFace_Intersector", Failing), \
+        with mock.patch("nanocct.IntCurvesFace.IntCurvesFace_Intersector", Failing), \
                 mock.patch.object(_dfm_molding, "_pull_check", ranked):
             result = _check(bar)
         said = [f for f in result.findings if f.code == "rays_unintersected"]
@@ -330,8 +330,8 @@ class UndercutTest(unittest.TestCase):
         (``unmeasured_faces``), as one part's is, not by the part's ``rays_unintersected`` alone."""
         from unittest import mock
 
-        from OCP.IntCurvesFace import IntCurvesFace_Intersector as Real
-        from OCP.Standard import Standard_Failure
+        from nanocct.IntCurvesFace import IntCurvesFace_Intersector as Real
+        from nanocct.Standard import Standard_Failure
 
         from cad.build123d import _dfm_molding
 
@@ -362,7 +362,7 @@ class UndercutTest(unittest.TestCase):
             finally:
                 searching["now"] = False
 
-        with mock.patch("OCP.IntCurvesFace.IntCurvesFace_Intersector", Failing), \
+        with mock.patch("nanocct.IntCurvesFace.IntCurvesFace_Intersector", Failing), \
                 mock.patch.object(_dfm_molding, "_undercut_part", failing):
             result = _check(bd.Compound(label="pair", children=[tray, plate]))
         self.assertEqual([part["own"] for part in result.measurements["pulls"]], [False, False])

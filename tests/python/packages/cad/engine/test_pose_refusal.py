@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import unittest
 
-from cad.engine import mechanism
+from cad._engine import mechanism
 
 # A hub on a revolute joint and a sliding door, with one state and one configuration sequence
 # (the shape the document's kinematics are served in; only what ``resolve`` reads).

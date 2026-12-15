@@ -1,6 +1,7 @@
 """``cad.mujoco._compile``'s model-health checks: one tiny MJCF per check that trips it, a clean model that
-trips none but the notes; and ``cad.mujoco.check`` (``cad mujoco check``): ``strict``, what a model collides as and
-its contact excludes as data, and what is no MuJoCo model or one MuJoCo refuses. Each in a fresh temporary folder."""
+trips none but the notes; and the check ``cad mujoco check`` runs (``cad.mujoco._check``): ``strict``, what a model
+collides as and its contact excludes as data, and what is no MuJoCo model or one MuJoCo refuses. Each in a fresh
+temporary folder."""
 
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ add_sources()
 SOURCES = os.pathsep.join(path for path in sys.path if path)
 
 import cad.mujoco  # noqa: E402
+from cad._internal.verbs import operation  # noqa: E402
 from cad.mujoco import _compile, _health  # noqa: E402
 
 #: The notes a model may carry and still be clean.
@@ -227,7 +229,7 @@ class Strict(unittest.TestCase):
     def validate(self, text: str):
         path = self.folder / "robot.xml"
         path.write_text(text, encoding="utf-8")
-        return cad.mujoco.check(path, strict=True)
+        return operation("mujoco", "check")(path, strict=True)
 
     def test_strict_fails_intersecting_geoms_and_passes_the_clean_model(self) -> None:
         failed = self.validate(INTERSECTING)
@@ -267,7 +269,7 @@ class Check(unittest.TestCase):
         return path
 
     def test_what_collides_and_each_exclude_s_two_bodies_at_rest_are_data_and_two_lines(self) -> None:
-        found = cad.mujoco.check(self.written(EXCLUDED))
+        found = operation("mujoco", "check")(self.written(EXCLUDED))
         self.assertTrue(found.ok, [f"{f.code}: {f.message}" for f in found.findings])
         self.assertIn("MuJoCo model 'row', 4 bodies, 4 joints, 0 actuators, 4 collision geoms, 0 meshes, 0 keys",
                       found.summary)
@@ -312,12 +314,12 @@ class Check(unittest.TestCase):
                          {"error": "no operation 'validate' of a document type or an integration 'mujoco'"})
 
     def test_what_is_no_mujoco_model_and_one_mujoco_refuses_fail_by_name(self) -> None:
-        wrong = cad.mujoco.check(self.written("<robot/>", "robot.urdf"))
+        wrong = operation("mujoco", "check")(self.written("<robot/>", "robot.urdf"))
         self.assertEqual((wrong.ok, [f.code for f in wrong.findings], wrong.findings[0].message),
                          (False, ["invalid_target"], "target must be a .xml or .mjcf file"))
-        missing = cad.mujoco.check(self.folder / "nowhere.xml")
+        missing = operation("mujoco", "check")(self.folder / "nowhere.xml")
         self.assertEqual((missing.ok, missing.findings[0].message), (False, "file not found"))
-        refused = cad.mujoco.check(self.written(
+        refused = operation("mujoco", "check")(self.written(
             '<mujoco><worldbody><body><geom type="mesh" mesh="nope"/></body></worldbody></mujoco>'))
         self.assertFalse(refused.ok)
         self.assertEqual(["compile_failed"], [f.code for f in refused.findings])

@@ -19,17 +19,8 @@ import xml.etree.ElementTree as ET
 
 
 def display_path(path: Path) -> str:
-    """How a file is named in a finding: relative to the cwd when it is under it.
-
-    Findings are read next to the command that produced them, so an absolute path is
-    noise; a path outside the tree keeps its absolute form because a bare basename there
-    would be ambiguous.
-    """
-    resolved = Path(path).resolve()
-    try:
-        return resolved.relative_to(Path.cwd().resolve()).as_posix()
-    except ValueError:
-        return resolved.as_posix()
+    """How a file is named in a finding: its absolute path, with ``/`` on every platform."""
+    return Path(path).resolve().as_posix()
 
 
 def local_name(tag: object) -> str:

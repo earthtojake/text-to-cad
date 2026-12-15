@@ -1,8 +1,8 @@
-"""The one atomic rename every file cadgen writes outside the engine goes through.
+"""The one atomic rename every file cad writes outside the engine goes through.
 
 The settings, the model library, the channel record, the telemetry spool and batches, a Quick
 Edit packet: each is written to a temp file and renamed into place, so a reader never sees a
-half-written payload. (The engine keeps its own copy of this rule, ``cad.engine.atomic_replace``:
+half-written payload. (The engine keeps its own copy of this rule, ``cad._engine.atomic_replace``:
 it imports nothing of cadgen.) On a Windows SMB share that rename is not reliably atomic-and-instant:
 the redirector can still hold the handle Python just closed, and the rename loses with
 ``WinError 32`` (ERROR_SHARING_VIOLATION, "file is being used by another process") -- issue #241,
@@ -29,6 +29,13 @@ what ``os.replace`` is -- and says ``WinError 5`` (ERROR_ACCESS_DENIED), not 32:
 writing one settings file each read what they just wrote. The hold is a read that ends in
 milliseconds, so the same ladder waits it out; the retry is keyed on a FILE at the target, because
 that is the only case where a ``5`` can be somebody else's handle.
+
+The READER of such a file meets the same moment from the other side: on Windows, a file opened
+just as another process renames over it is refused (``PermissionError``: access denied, or a
+sharing violation). ``read_text_atomic`` reads again after each of ``READ_PAUSES`` -- about a
+second, where the rename holds the file for milliseconds -- and only then lets the refusal
+through: a reader that took the first refusal for no file would act on a state it never saw. Off
+Windows a read is refused only by a real denial, which the pauses merely delay.
 """
 
 from __future__ import annotations
@@ -46,6 +53,8 @@ WINDOWS_SHARING_VIOLATION = 32
 # (or is renaming onto it). Retried only when a file is there -- see the module docstring.
 WINDOWS_ACCESS_DENIED = 5
 RETRY_DELAYS_SECONDS = (0.05, 0.1, 0.2, 0.4)
+# The waits between the reads of a file that is refused (``read_text_atomic``): about a second.
+READ_PAUSES = (0.05, 0.1, 0.2, 0.3, 0.35)
 
 
 def temp_suffix() -> str:
@@ -135,3 +144,15 @@ def write_bytes_atomic(target_path: Path, payload: bytes) -> None:
         # letting that escape here would mask the rename failure the caller needs to see.
         with contextlib.suppress(OSError):
             temp_path.unlink(missing_ok=True)
+
+
+def read_text_atomic(path: Path | str) -> str:
+    """The text of ``path`` (UTF-8), read again after each of ``READ_PAUSES`` where the read is refused
+    (``PermissionError``: on Windows, another process renaming over the file at that moment); the last refusal raised.
+    Any other error (no file there among them) at once."""
+    for pause in READ_PAUSES:
+        try:
+            return Path(path).read_text(encoding="utf-8")
+        except PermissionError:
+            time.sleep(pause)
+    return Path(path).read_text(encoding="utf-8")

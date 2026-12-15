@@ -5,7 +5,7 @@ per-file guard, so one malformed file aborts the import and every cad command wi
 it, raising a fontTools error that names no file. A font with no family name aborts it
 the same way, with OCCT's error (`EmptyFamily`, #636).
 
-cadgen filters that one folder listing so such a file is never opened (`GlobGuard`,
+cad filters that one folder listing so such a file is never opened (`GlobGuard`,
 `EmptyFamily`), and a checker names it (`CheckFontsCommand`). The permanent fix
 belongs upstream, in `register_folder`.
 """
@@ -23,7 +23,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 
-from cad import check_fonts  # noqa: E402
+from cad._internal import check_fonts  # noqa: E402
 from cad._internal import font_scan  # noqa: E402
 
 # A real OpenType header, for a file that only looks like a font.

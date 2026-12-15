@@ -1,7 +1,7 @@
 """No environment file, key or certificate is committed by accident: the repository's ignore rules
-keep them out of `git add`, in the root and in the deployed API's folder (a local run of its Worker reads
-its PostHog keys from one), while an example file that only names the variables stays addable. And none
-is tracked now."""
+keep them out of `git add`, in the root and in the deployed API's folder (where a local file may hold its
+PostHog keys: `.dev.vars` too, which a checkout from when the API was a Worker may still have), while an example
+file that only names the variables stays addable. And none is tracked now."""
 
 from __future__ import annotations
 

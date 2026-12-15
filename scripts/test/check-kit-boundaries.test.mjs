@@ -64,7 +64,7 @@ function sliceFixture(files, run) {
 }
 
 test('a renderer slice imports the kit, the workspace module, shared UI and core', () => sliceFixture({
-  'glb/index.ts': "import { defineFileRenderer } from '../../file-viewer/registry.js';\nimport { prepareWorkspaceEntry } from '../workspace/index.js';\nimport Shell from '../kit/shell/RendererShell.jsx';\nimport { x } from '@cad/core/lib/entryAssets.js';\nimport { scene } from './glbScene.js';\nconst load = () => import('./GlbRenderer.jsx');\n",
+  'glb/index.ts': "import { defineFileRenderer } from '../../file-viewer/registry.js';\nimport { prepareWorkspaceEntry } from '../workspace/index.js';\nimport Shell from '../kit/shell/RendererShell.jsx';\nimport { x } from '@cad/core/lib/fileFormats.js';\nimport { scene } from './glbScene.js';\nconst load = () => import('./GlbRenderer.jsx');\n",
 }, result => assert.deepEqual(result.errors, [])));
 
 test('a renderer slice never imports another renderer; its tests are not scanned', () => sliceFixture({

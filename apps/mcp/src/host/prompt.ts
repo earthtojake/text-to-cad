@@ -1,13 +1,12 @@
 import { createPromptDeliveryLedger, resolvePromptMessage, validatePromptContext } from '@cad/core/prompt';
 import type { PromptContext, PromptContextPort, PromptDeliveryResult, PromptDestinationState } from '@cad/core/prompt';
 import { HostError, type Bridge } from './bridge';
-import type { Presentation } from './presentation';
 import { english } from '@cad/ui/i18n';
 
 const MAX_ITEMS = 24;
 const METHOD_NOT_FOUND = -32601;
 
-/** One text block naming the handoff's JSON files by path. */
+/** One text block: the message, a Quick Edit's snapshot packet inline in it. */
 type Block = { type: 'text'; text: string; _meta?: { 'openai/title': string } };
 
 /** What this host's chat takes from a view: context for the next message (Queue), and a message now (Send). */
@@ -15,15 +14,11 @@ export interface ChatReach { queue: boolean; send: boolean }
 
 /**
  * What the chat this view belongs to takes from it, as the host declared when it greeted the
- * page. Queue needs `updateModelContext`, except from a tab host (Codex), which is not asked: its
- * frames forward the method whether or not they declare it. Send needs `message`.
+ * page. Queue is always offered: a tab host (Codex) forwards `ui/update-model-context` whether or
+ * not its frames declare it, so it is not asked. Send needs `message`.
  */
-export function chatReach(hostCapabilities: Bridge['hostCapabilities'], presentation: Presentation): ChatReach {
-  const message = hostCapabilities.message;
-  return {
-    queue: presentation === 'tabs' || Boolean(hostCapabilities.updateModelContext),
-    send: Boolean(message),
-  };
+export function chatReach(hostCapabilities: Bridge['hostCapabilities']): ChatReach {
+  return { queue: true, send: Boolean(hostCapabilities.message) };
 }
 
 const baseName = (path: string) => path.split(/[\\/]/).pop() || path;
@@ -33,8 +28,8 @@ const baseName = (path: string) => path.split(/[\\/]/).pop() || path;
  * into the composer's model context for the person's next message. The host replaces that context
  * on every update, so the port keeps what this view has queued and sends all of it; when the host
  * clears the context (the message went, or the chip was removed) it starts again. `send`, where the
- * host takes messages, posts the context as the person's message now. The text names each
- * JSON file by its saved path (`part.path`); its bytes never travel in the message.
+ * host takes messages, posts the context as the person's message now. The text is the message every
+ * host makes (`resolvePromptMessage`): a Quick Edit's snapshot packet inline in it, and no file's bytes beside it.
  */
 export function createChatPromptContext(bridge: Pick<Bridge, 'request' | 'onHostContext' | 'hostContext'>, { reach, t = english }: {
   reach: ChatReach;

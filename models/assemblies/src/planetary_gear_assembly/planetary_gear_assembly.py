@@ -1,7 +1,7 @@
 from __future__ import annotations
-from cad import model
-from cad.ap242 import configuration_sequence, gear_pair, mechanism_state
-from cad.gltf import animation
+from cad import xbf
+from cad.build123d import configuration_sequence, gear_pair, mechanism_state
+from cad.build123d import animation
 from math import cos, sin, tau
 
 import build123d as bd
@@ -236,7 +236,7 @@ def _revolute(fixed, moving, label: str, center: tuple[float, float], limits: tu
     point = (center[0], center[1], 0.0)
     bd.RevoluteJoint(label, fixed, axis=bd.Axis(point, _UP), angular_range=limits)
     bd.RigidJoint(label, moving, bd.Plane(origin=point, z_dir=_UP).location)
-    fixed.joints[label].connect_to(moving.joints[label], angle=0.0)
+    fixed.joints[label].attach(moving.joints[label], angle=0.0)
 
 
 def _fasten(fixed, moving, label: str, center: tuple[float, float]) -> None:
@@ -244,7 +244,7 @@ def _fasten(fixed, moving, label: str, center: tuple[float, float]) -> None:
     point = bd.Location((center[0], center[1], 0.0))
     bd.RigidJoint(label, fixed, point)
     bd.RigidJoint(label, moving, point)
-    fixed.joints[label].connect_to(moving.joints[label])
+    fixed.joints[label].attach(moving.joints[label])
 
 
 def _inspect_explode(assembly) -> None:
@@ -273,7 +273,7 @@ def _neg(vector):
     return tuple(-v for v in vector)
 
 
-@model
+@xbf
 def planetary_gear_assembly():
     """Return a labeled simplified planetary gear assembly in millimeters."""
     sun_pitch_angle = tau / SUN_TEETH

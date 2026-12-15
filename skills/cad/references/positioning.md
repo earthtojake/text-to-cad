@@ -26,32 +26,32 @@ a part of its own. Mirror inline, or make the mirrored part a model of its own w
 needs its own files.
 
 A part read from a file ([inputs](model-contract.md#inputs)) keeps its vendor's origin
-and orientation: find its mounting features with a snapshot or `cad <type> inspect`, and
+and orientation: find its mounting features with a snapshot or `cad inspect`, and
 write the measured offsets or joint frames in the source.
 
 ## Native joints
 
 Joints express a relationship between datums without hand-solving the placement,
-and the server keeps them as the assembly's mechanism. `src/enclosure.py` seats a lid
+and the document keeps them as the assembly's mechanism. `src/enclosure.py` seats a lid
 on a base with a gasket gap:
 
 ```python
 import build123d as bd
-from cad import model
+from cad import xbf
 
 BASE_HEIGHT = 30.0
 LID_THICKNESS = 3.0
 GASKET_GAP = 0.5
 
 
-@model
+@xbf
 def enclosure():
     base = bd.Box(80, 50, BASE_HEIGHT)
     lid = bd.Box(80, 50, LID_THICKNESS)
     base.label, lid.label = "base", "lid"
     bd.RigidJoint("lid_seat", base, bd.Location((0, 0, BASE_HEIGHT / 2 + GASKET_GAP)))
     bd.RigidJoint("lid_seat", lid, bd.Location((0, 0, -LID_THICKNESS / 2)))
-    base.joints["lid_seat"].connect_to(lid.joints["lid_seat"])   # on the joint that stays; the lid moves
+    base.joints["lid_seat"].attach(lid.joints["lid_seat"])   # on the joint that stays; the lid moves
     return bd.Compound(children=[base, lid], label="enclosure")  # connected before the compound is made
 
 
@@ -61,7 +61,7 @@ if __name__ == "__main__":
 
 Two parts whose rigid joints are connected move as one. A moving joint (`RevoluteJoint`,
 `LinearJoint`, `CylindricalJoint`, `BallJoint`) makes a pair that a pose and the model's
-motions drive: its frames, the rules of `connect_to` and joints in a nested assembly are
+motions drive: its frames, the rules of `attach` and joints in a nested assembly are
 in [kinematics](kinematics.md#joints-place-parts-and-make-the-mechanism).
 
 ## Alignment and measurement checks

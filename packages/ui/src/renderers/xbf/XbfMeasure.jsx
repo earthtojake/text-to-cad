@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef } from "react";
-import { fetchXbfElementFacts } from "@cad/core/lib/xbf/xbfDocument.js";
 import { usePointerPick } from "../kit/tools/select/usePointerPick.js";
 import { useMeasureOverlay } from "../kit/tools/measure/useMeasureOverlay.js";
 import { prefersCoarsePointer } from "../kit/viewport/dom.js";
+import { finalForFacts } from "../kit/status/pageRead.js";
 import { xbfMeasurePick } from "./xbfMeasurePick.js";
 
 // An engine document's Measure, as a STEP's: a press takes a vertex, an edge or a face whole, as
@@ -10,18 +10,20 @@ import { xbfMeasurePick } from "./xbfMeasurePick.js";
 // (`@cad/core/lib/viewer/measureEntities.js`): parallel faces square across, holes by their
 // centres, faces or edges at an angle by the angle. The entity under the resting pointer is lit, a
 // vertex by its marker alone, with what it is worth on its own beside it; an edge's length along a
-// curve and a face's area are the engine's facts of it (`fetchXbfElementFacts`), read when the
+// curve and a face's area are the kernel's facts of it (the drawn document's `facts`), read when the
 // pointer first rests on it and shown once they are in. In millimetres, the rulers drawn and
 // listed as a STEP's are (`useMeasureOverlay.js`, `measurementChips.jsx`). The session is the
 // renderer's (`useMeasureSession`), since Quick Edit reads it before the shell is made.
 
 /**
- * The engine's facts of the elements Measure rests on, each asked for once by its part's geometry
+ * The kernel's facts of the elements Measure rests on, each asked for once by its part's geometry
  * key (a part an edit did not touch keeps its key, and so its facts): `read(id)`, the facts once
  * they are in (null until then); `want(id)` asks for them; `heard` is told of each answer.
  */
-function useMeasureFacts({ scene, source, fetch }) {
+function useMeasureFacts({ scene, document }) {
   const held = useRef(new Map());
+  // An element whose facts failed for good, by the document they failed of: not asked again of that version.
+  const failed = useRef(new Map());
   const heard = useRef(() => {});
   return useMemo(() => {
     const keyOf = (id) => {
@@ -37,13 +39,19 @@ function useMeasureFacts({ scene, source, fetch }) {
       },
       want(id) {
         const found = keyOf(id);
-        if (!found || !source || held.current.has(found.key)) return;
+        if (!found || !document || held.current.has(found.key) || failed.current.get(found.key) === document) return;
         held.current.set(found.key, "asked");
-        fetchXbfElementFacts(source, found.element.key, found.element.kind, found.element.ordinal, { fetch })
-          .then((facts) => { held.current.set(found.key, facts); heard.current(id); }, () => {});
+        // One that fails is asked again at the next hover (the core's module may come since, or its fetch work),
+        // but where the core refused it (`finalForFacts`): then not again of this version.
+        document.facts(found.element.key, found.element.kind, found.element.ordinal)
+          .then((facts) => { held.current.set(found.key, facts); heard.current(id); }, (error) => {
+            if (held.current.get(found.key) !== "asked") return;
+            held.current.delete(found.key);
+            if (finalForFacts(error)) failed.current.set(found.key, document);
+          });
       }
     };
-  }, [scene, source, fetch]);
+  }, [scene, document]);
 }
 
 /**
@@ -53,10 +61,10 @@ function useMeasureFacts({ scene, source, fetch }) {
  * press there takes, or "" for none (`onDoublePick`), as a STEP's Measure did.
  *
  * @param {{ viewport: object, scene: object | null, measure: object, picking: boolean, preview?: boolean,
- *   filter: readonly string[], source?: string, fetch?: typeof fetch, onHoverElement?: (id: string) => void,
+ *   filter: readonly string[], document?: { facts: Function } | null, onHoverElement?: (id: string) => void,
  *   onDoublePick?: (id: string) => void }} props
  */
-export default function XbfMeasureOverlay({ viewport, scene, measure, picking, preview = false, filter, source = "", fetch, onHoverElement,
+export default function XbfMeasureOverlay({ viewport, scene, measure, picking, preview = false, filter, document = null, onHoverElement,
   onDoublePick }) {
   const canvasRef = useRef(null);
   const hoverRef = useRef(null);
@@ -64,7 +72,7 @@ export default function XbfMeasureOverlay({ viewport, scene, measure, picking, p
   // Where the pointer last rested, so the facts that land for what is under it are read in at once.
   const restingRef = useRef(null);
   const active = picking && !preview;
-  const facts = useMeasureFacts({ scene, source, fetch });
+  const facts = useMeasureFacts({ scene, document });
   useEffect(() => { if (!picking) { hoverRef.current = null; anchorRef.current = null; restingRef.current = null; } }, [picking]);
   useEffect(() => { if (!measure.state?.draft?.anchor) anchorRef.current = null; }, [measure.state]);
   // The ray a press or a resting pointer casts: what it takes is read with the pointer's place (`take`).

@@ -405,7 +405,7 @@ test("entityMeasurementFromPick reports what a single edge or face is worth on i
   assert.equal(line.length, 100);
   assert.equal(line.diameter, undefined);
 
-  // A face's area is cadgen's measure of it, as the view holds it: nothing while it comes, then its number.
+  // A face's area is cad's measure of it, as the view holds it: nothing while it comes, then its number.
   const cylinder = { snapKind: "face", reference: { pickData: { selectorType: "face", surfaceType: "cylinder", params: { radius: 5 } } } };
   const face = entityMeasurementFromPick(cylinder, { faceArea: { state: "ready", area: 314.16 } });
   assert.equal(face.area, 314.16);

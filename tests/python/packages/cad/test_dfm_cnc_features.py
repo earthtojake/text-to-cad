@@ -19,7 +19,8 @@ import numpy as np
 
 from cad._internal import manufacturing
 from cad._internal.dfm import cnc as rules_side
-from cad.build123d import _dfm_cnc_holes, cnc
+from cad.build123d import _dfm_cnc_holes
+from tests.python.support.shape_checks import cnc
 from tests.python.support.dfm_cnc import A, _check, _codes, _judged, _part, _pocket
 
 
@@ -74,9 +75,9 @@ class BatchedRaysTest(unittest.TestCase):
         self.assertEqual(batched.blocked_each(origins, ways).tolist(), [alone.blocked(o, w) for o, w in zip(origins, ways)])
 
     def test_a_point_is_in_the_material_as_the_classifier_says(self) -> None:
-        from OCP.BRepClass3d import BRepClass3d_SolidClassifier
-        from OCP.gp import gp_Pnt
-        from OCP.TopAbs import TopAbs_IN
+        from nanocct.BRepClass3d import BRepClass3d_SolidClassifier
+        from nanocct.gp import gp_Pnt
+        from nanocct.TopAbs import TopAbs_IN
 
         model = self._model()
         rng = np.random.default_rng(9)
@@ -92,9 +93,9 @@ class BatchedRaysTest(unittest.TestCase):
         # A grid of whole millimetres over a part drawn in whole millimetres: rays from it pass exactly through
         # edges (from inside an open slot, one leaves through the slot wall's top edge, which reads as material by
         # that wall's normal), and a fifth of its points lie on a face (the boundary: not in the material).
-        from OCP.BRepClass3d import BRepClass3d_SolidClassifier
-        from OCP.gp import gp_Pnt
-        from OCP.TopAbs import TopAbs_IN
+        from nanocct.BRepClass3d import BRepClass3d_SolidClassifier
+        from nanocct.gp import gp_Pnt
+        from nanocct.TopAbs import TopAbs_IN
 
         from cad.build123d import _dfm_brep, _dfm_cnc_model
 

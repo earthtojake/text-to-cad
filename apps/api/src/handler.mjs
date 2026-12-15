@@ -1,6 +1,6 @@
 /**
  * api.texttocad.dev: what text-to-cad talks to -- the version feed its hourly check reads, and the receiver
- * text-to-cad's telemetry is sent to -- served by this project's Worker (worker.mjs), which hands it every /v1
+ * text-to-cad's telemetry is sent to -- served by this project's function (lambda.mjs), which hands it every /v1
  * path. A plain fetch handler over a `store` (PostHog's, posthog.mjs), so the host it runs on and
  * the service behind it can change without a release of anything that calls it (README.md).
  *
@@ -16,7 +16,7 @@
  *   POST   /v1/install         one report of where a run of the install command failed, with no working cad
  *                              to count it (install.mjs) -> 204, or 429 past the limit per address
  *   POST   /v1/feedback        what a person sent from the viewer's or the CAD app's feedback form, through the
- *                              local cad server (feedback.mjs) -> 201 {id}, 413 past its size, 429 past the limit
+ *                              viewer service (feedback.mjs) -> 201 {id}, 413 past its size, 429 past the limit
  *                              per address, or 503 when it cannot be stored
  *   GET    /v1/health          -> 200, or 503 naming a missing setting (posthog.mjs: SETTINGS)
  *                              or PostHog's status when it will not take the project's keys
@@ -33,8 +33,9 @@ import { withoutNoise } from './noise.mjs';
 const COUNTRY = /^[A-Z]{2}$/; // ISO 3166-1 alpha-2, as the host gives it; anything else is no country
 const JSON_TYPE = /^application\/json\s*(?:;|$)/i; // a parameter, such as `; charset=utf-8`, is still JSON
 // The feed is the brake on a release for 0.11.12 to 0.11.18: a release's hour coming to an end reaches every location
-// within five minutes of the host knowing it, and a hold at once (a new version of the Worker: cache.mjs). A failing
-// PyPI never blanks it: each location serves the last answer on for a week. The notices are kept the same way.
+// within five minutes of the host knowing it, and a hold at once (its deploy has the host's cache forget the feed:
+// README, "Holding a release"). A failing PyPI never blanks it: the host's cache serves the last answer on for a
+// week. The notices are kept the same way. The cache is CloudFront's, which follows these words (template.yaml).
 const FEED_CACHE = 'public, s-maxage=300, stale-while-revalidate=60, stale-if-error=604800';
 const LATER_SECONDS = 3600; // when a sender may try a schema this receiver does not read yet again
 
@@ -91,7 +92,7 @@ async function limited(limiter, key, path) {
   return refused;
 }
 
-// A person's feedback (feedback.mjs), from the viewer's or the CAD app's form, which the local cad server posts on. The
+// A person's feedback (feedback.mjs), from the viewer's or the CAD app's form, which the viewer service posts on. The
 // address counts against a limit of its own before the body is read (limit.mjs), and the body is read whole only
 // within its size. A refusal is `Invalid`, answered 400 as any route's.
 async function feedback(request, path, { store, limiter, client, country }) {
@@ -107,7 +108,7 @@ async function feedback(request, path, { store, limiter, client, country }) {
   const screenshots = screenshotsOf(body);
   // Unstored, a report is answered so: the form keeps what the person wrote, for them to send again.
   if (!store) {
-    console.error('feedback not stored: no database');
+    console.error('feedback not stored: no table');
     return reply(503, { error: 'feedback not stored' });
   }
   try {
@@ -132,7 +133,7 @@ async function feedback(request, path, { store, limiter, client, country }) {
  *   (notices.mjs: `noticesOf`), none by default. `limiter`: how often one caller may
  *   ask to forget (limit.mjs), by `client`, the address the host says the request came from, and by install id.
  *   `installLimiter`: how often one `client` may report a failed install. `feedback`: where a person's feedback is
- *   kept (feedback.mjs: `feedbackStore`), none when the host has no database. `feedbackLimiter`: how often one `client`
+ *   kept (feedback.mjs: `feedbackStore`), none when the host has no table. `feedbackLimiter`: how often one `client`
  *   may send feedback.
  */
 export async function handle(request, store, { missing = [], country, versions, releases, notices = [], limiter, installLimiter,
@@ -180,12 +181,12 @@ export async function handle(request, store, { missing = [], country, versions, 
       if (rows.length) await store.insert(rows, { country: placed });
       return reply(204);
     }
-    // Where a run of the install command failed, from a computer with no working cad to count it: one report, under
-    // an id made for that run alone, so nothing here is kept under an id that lasts and there is nothing to forget.
-    // Open to anyone, so one address may report only so often (limit.mjs): a run reports at most once.
     if (path === '/v1/feedback' && request.method === 'POST') {
       return await feedback(request, path, { store: feedbackKept, limiter: feedbackLimiter, client, country: placed });
     }
+    // Where a run of the install command failed, from a computer with no working cad to count it: one report, under
+    // an id made for that run alone, so nothing here is kept under an id that lasts and there is nothing to forget.
+    // Open to anyone, so one address may report only so often (limit.mjs): a run reports at most once.
     if (path === '/v1/install' && request.method === 'POST') {
       const refused = installLimiter && client ? await limited(installLimiter, `address ${client}`, path) : null;
       if (refused) return refused;

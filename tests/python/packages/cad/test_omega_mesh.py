@@ -1,5 +1,5 @@
-"""``cad gsl export`` and the one mesh behind it: a GSL model meshed on request, judged as ``cad gsl validate``
-judges one, and kept.
+"""``cad export FILE.gsl`` and the one mesh behind it: a GSL model meshed on request, judged as ``cad inspect
+FILE.gsl`` judges one, and kept.
 
 A model is asked about through its field (``cad run gsl eval``, ``cad run gsl render``) and meshed only when a
 file is wanted. ``mesh`` is that step: omega's ``gsl eval`` meshes the model with the values given into a GLB, the
@@ -227,6 +227,106 @@ class Bound(unittest.TestCase):
             self.assertEqual(sorted(path.name for path in Path(folder).iterdir()), ["b", "d"])
 
 
+class HandedOn(unittest.TestCase):
+    """What the cad command does with a checked mesh, gsl stood in for: an STL or a 3MF is the engine's conversion of
+    the GLB, made here; a model meshed in ``cad[omega]``'s environment is meshed there and converted here; a still is
+    the engine's snapshot of the GLB, named for the model."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.model = self.folder / "ball.gsl"
+        self.model.write_text(BALL, encoding="utf-8")
+
+    def passed(self, glb: Path):
+        from cad.results import CheckResult
+
+        write_glb(glb, [(TETRA_POINTS, TETRA_FACES)])
+        return CheckResult(ok=True, path=self.model, summary=f"OK {self.model}: 4 triangles, 0.17 mm3",
+                           measurements={"glb": str(glb), "triangles": 4})
+
+    def test_an_stl_or_a_3mf_is_the_engine_s_conversion_of_the_mesh_that_passed_and_a_failed_one_is_nothing(self) -> None:
+        from cad._engine import api
+        from cad.gsl._check import export
+        from cad.omega import _mesh
+        from cad.results import CheckFinding, CheckResult
+
+        kept = self.folder / "kept.glb"
+        for suffix in (".stl", ".3mf"):
+            out = self.folder / f"ball{suffix}"
+            with mock.patch.object(_mesh, "mesh", return_value=self.passed(kept)) as made, \
+                    mock.patch.object(api, "export") as converted:
+                result = export(self.model, out, depth=6)
+            self.assertTrue(result.ok, result.findings)
+            self.assertEqual(made.call_args.args[:2], (self.model, None))
+            converted.assert_called_once_with(str(kept), out, progress=False)
+            self.assertEqual(result.measurements["written"], [str(out)])
+            self.assertRegex(result.summary, rf"^OK .*ball\.gsl -> .*ball\{suffix}: 4 triangles")
+        failed = CheckResult(ok=False, path=self.model, findings=(CheckFinding("error", "cut_off", "cut off"),))
+        with mock.patch.object(_mesh, "mesh", return_value=failed), mock.patch.object(api, "export") as converted:
+            self.assertIs(export(self.model, self.folder / "big.stl"), failed)
+        converted.assert_not_called()
+
+    def test_cad_export_meshes_in_omega_s_environment_and_converts_here(self) -> None:
+        import contextlib
+        import io
+
+        from cad._cli import document_types
+        from cad._engine import api
+        from cad._envs import integration_env
+
+        asked = []
+
+        def call(python, document_type, operation, args, kwargs):
+            asked.append((python, document_type, operation, args, kwargs))
+            result = self.passed(Path(args[1]))
+            return {"ok": True, "path": args[0], "findings": [], "summary": result.summary,
+                    "measurements": result.measurements}
+
+        drawn = []
+        out = self.folder / "ball.3mf"
+        said = io.StringIO()
+        with mock.patch.object(integration_env, "carries", return_value=False), \
+                mock.patch.object(integration_env, "environment", return_value="/omega/bin/python"), \
+                mock.patch.object(integration_env, "call", side_effect=call), \
+                mock.patch.object(api, "export", side_effect=lambda glb, dst, **_: drawn.append(
+                    (Path(glb).name, Path(glb).read_bytes()[:4], dst))), \
+                contextlib.redirect_stdout(said):
+            status = document_types.OPERATIONS[("gsl", "export")](
+                [str(self.model), str(out), "--define", "r=6", "--depth", "6", "--json"], "cad export")
+        self.assertEqual(status, 0, said.getvalue())
+        [(python, document_type, operation, args, kwargs)] = asked
+        self.assertEqual((python, document_type, operation), ("/omega/bin/python", "gsl", "export"))
+        self.assertEqual((args[0], Path(args[1]).name), (str(self.model.resolve()), "ball.glb"))
+        self.assertEqual((list(kwargs["define"]), kwargs["depth"]), (["r=6"], 6))
+        self.assertEqual(drawn, [("ball.glb", b"glTF", out)])
+        self.assertEqual(json.loads(said.getvalue())["measurements"]["written"], [str(out)])
+
+    def test_cad_snapshot_draws_the_mesh_its_export_wrote_as_a_glb_named_for_the_model(self) -> None:
+        from cad._cli import document_types
+        from cad._cli import engine_verbs
+
+        made, drawn = [], []
+
+        def exported(operation, positional, keywords, prog):
+            made.append((operation, Path(positional[0]), Path(positional[1]).name, keywords))
+            return self.passed(Path(positional[1]))
+
+        def answered(_runner, args, _prog) -> int:
+            drawn.append((Path(args.document).name, Path(args.document).read_bytes()[:4], args.out, args.display))
+            return 0
+
+        with mock.patch.object(document_types, "_omega_result", side_effect=exported), \
+                mock.patch.object(engine_verbs, "answered", side_effect=answered):
+            status = document_types.OPERATIONS[("gsl", "snapshot")](
+                [str(self.model), str(self.folder / "ball.png"), "--define", "r=6", "--depth", "6",
+                 "--display", "xray"], "cad snapshot")
+        self.assertEqual(status, 0)
+        self.assertEqual(made, [("export", self.model.resolve(), "ball.glb", {"define": ("r=6",), "depth": 6})])
+        self.assertEqual(drawn, [("ball.glb", b"glTF", str(self.folder / "ball.png"), "xray")])
+
+
 @unittest.skipUnless(MESHES, NEEDS_MESH)
 class Mesh(unittest.TestCase):
     def setUp(self) -> None:
@@ -317,7 +417,7 @@ class Mesh(unittest.TestCase):
         self.assertEqual([path.name for path in out.parent.iterdir()], ["ball.glb"])
 
     def test_an_export_writes_the_format_its_suffix_names_and_refuses_one_it_does_not_write(self) -> None:
-        from cad.gsl import export
+        from cad.gsl._check import export
         from cad.omega._mesh import read_glb
 
         out = self.folder / "made" / "ball.glb"
@@ -331,7 +431,7 @@ class Mesh(unittest.TestCase):
         self.assertFalse((self.folder / "ball.obj").exists())
 
     def test_validate_judges_the_mesh_export_writes_a_body_for_each_return_named_short(self) -> None:
-        from cad.gsl import export, validate
+        from cad.gsl._check import export, validate
         from cad.omega import _mesh
 
         model = self.model("two", TWO)
@@ -348,8 +448,8 @@ class Mesh(unittest.TestCase):
         import contextlib
         import io
 
-        from cad_server.cli import document_types
-        from cad_server.engine import cli as engine_cli
+        from cad._cli import document_types
+        from cad._cli import engine_verbs as engine_cli
 
         drawn = []
 
@@ -361,11 +461,11 @@ class Mesh(unittest.TestCase):
         with mock.patch.object(engine_cli, "answered", answered):
             self.assertEqual(0, document_types.OPERATIONS[("gsl", "snapshot")](
                 [str(model), str(self.folder / "ball.png"), "--depth", "6", "--define", "r=6", "--display", "xray"],
-                "cad gsl snapshot"))
+                "cad snapshot"))
             said = io.StringIO()
             with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
                 status = document_types.OPERATIONS[("gsl", "snapshot")](
-                    [str(model), str(self.folder / "big.png"), "--depth", "6", "--define", "r=25"], "cad gsl snapshot")
+                    [str(model), str(self.folder / "big.png"), "--depth", "6", "--define", "r=25"], "cad snapshot")
         self.assertEqual([("ball.glb", b"glTF", str(self.folder / "ball.png"), "xray")], drawn)
         self.assertNotEqual(0, status)
         self.assertIn("cut_off", said.getvalue())
@@ -483,7 +583,7 @@ class Mesh(unittest.TestCase):
             self.assertNotIn("cad run gsl", hint, code)
         self.assertIn("round blend", hints["open_edges"])
         self.assertIn("round blend", hints["non_manifold"])
-        self.assertIn("cad gsl snapshot", hints["volume_unproven"])
+        self.assertIn("cad snapshot", hints["volume_unproven"])
 
 
 if __name__ == "__main__":

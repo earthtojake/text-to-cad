@@ -14,17 +14,17 @@ from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
-from cad.engine import document, reader  # noqa: E402
+from cad._engine import document, reader  # noqa: E402
 
 
 def shared_assembly(k: int, n: int, *, cycle: bool = False):
     """A document of one box and ``n`` assembly levels, each of ``k`` components that all refer
     to the level below (``k**n`` placements of the box); ``cycle`` also makes the top level hold
     itself, under one root."""
-    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
-    from OCP.gp import gp_Trsf, gp_Vec
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.XCAFDoc import XCAFDoc_DocumentTool
+    from nanocct.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from nanocct.gp import gp_Trsf, gp_Vec
+    from nanocct.TopLoc import TopLoc_Location
+    from nanocct.XCAFDoc import XCAFDoc_DocumentTool
 
     doc = document._new_document()
     shapes = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())

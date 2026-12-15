@@ -8,7 +8,7 @@
  * something, and the board's and the schematic's canvases are drawn from their theme's
  * palette, never from a token. All of them need the same colours as the app.
  *
- * So they live here, ONCE, as the numbers `packages/ui/src/styles/tokens.css` declares (and `brand`,
+ * So they live here, ONCE, as the numbers `packages/ui/src/styles/palette.css` declares (and `brand`,
  * `--brand`, `#3b8cf0`, the 3D selection's outline blue: the focus ring's too; the logo keeps its own #249ddd):
  * `--background` `oklch(1 0 0)` / `#282b33`, `--foreground` `oklch(0.145 0 0)` /
  * `oklch(0.985 0 0)`, and `--canvas` `#dbe1e9` / `#2c323d`, light / dark.

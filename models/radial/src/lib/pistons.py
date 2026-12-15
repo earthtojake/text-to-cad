@@ -244,17 +244,22 @@ def pin_bore_tool():
 def _sharp(shape, edges, tol_deg=8.0):
     """Edges whose two faces meet at a real angle (tangent seams dropped: a
     fillet asked of a smooth seam fails the whole set)."""
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.BRepLProp import BRepLProp_SLProps
-    from OCP.ShapeAnalysis import ShapeAnalysis_Surface
-    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
-    from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.collections import IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher
-    from OCP.gp import gp_Pnt
+    from nanocct.BRep import BRep_Tool
+    from nanocct.BRepAdaptor import BRepAdaptor_Surface
+    from nanocct.BRepLProp import BRepLProp_SLProps
+    from nanocct.ShapeAnalysis import ShapeAnalysis_Surface
+    from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE
+    from nanocct.TopExp import TopExp
+    import nanocct.TopoDS as TopoDS
+    from nanocct.NCollection import (
+        NCollection_IndexedDataMap,
+        NCollection_List,
+    )
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
+    from nanocct.gp import gp_Pnt
 
-    m = IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher()
+    m = NCollection_IndexedDataMap[TopoDS_Shape, NCollection_List[TopoDS_Shape], TopTools_ShapeMapHasher]()
     TopExp.MapShapesAndAncestors_s(shape.wrapped, TopAbs_EDGE, TopAbs_FACE, m)
     out = []
     for e in edges:

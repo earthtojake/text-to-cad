@@ -1,6 +1,5 @@
 // The reference language of KiCad schematics (.kicad_sch): what a person picks on a schematic and hands
-// to the agent, which `cad.kicad_sch.read(path).resolve(ref)` reads. Mirrors
-// cad/engine/formats/kicad/schematic_refs.py. Where a schematic and a board hold the same thing it is
+// to the agent. Where a schematic and a board hold the same thing it is
 // named the same (`boardRefs.js`), so one reference cross-probes the two:
 //
 //   #U3                 a part: every unit of it placed, on any sheet

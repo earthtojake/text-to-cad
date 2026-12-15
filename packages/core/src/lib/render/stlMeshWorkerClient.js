@@ -1,6 +1,13 @@
+// The STL worker: an STL's bytes decoded off the page, and its bodies split there. It is handed the bytes, a copy of its
+// own transferred to it (a document's `read` lends the page's own, which nothing may detach), never an address to
+// fetch. It is made on its first request and ended once it has had nothing to do for `STL_WORKER_IDLE_MS`.
 import { withStlBodies } from "./stlBodies.js";
 
+/** How long the STL worker waits with nothing to do before it is ended. */
+export const STL_WORKER_IDLE_MS = 30_000;
+
 let stlWorker = null;
+let idleTimer = null;
 let nextRequestId = 1;
 const pendingRequests = new Map();
 
@@ -13,10 +20,6 @@ function makeAbortError() {
   return error;
 }
 
-function stlWorkerSupported() {
-  return typeof Worker === "function" && typeof URL === "function";
-}
-
 function rejectPendingRequests(error) {
   for (const request of pendingRequests.values()) {
     request.cleanup();
@@ -25,13 +28,24 @@ function rejectPendingRequests(error) {
   pendingRequests.clear();
 }
 
+function endWorker() {
+  clearTimeout(idleTimer);
+  idleTimer = null;
+  stlWorker?.terminate?.();
+  stlWorker = null;
+}
+
+// Nothing pending: the worker is ended once it has waited `STL_WORKER_IDLE_MS` for more.
+function settle() {
+  clearTimeout(idleTimer);
+  idleTimer = pendingRequests.size || !stlWorker ? null : setTimeout(endWorker, STL_WORKER_IDLE_MS);
+}
+
 function ensureStlWorker() {
-  if (!stlWorkerSupported()) {
-    return null;
-  }
-  if (stlWorker) {
-    return stlWorker;
-  }
+  if (typeof Worker !== "function" || typeof URL !== "function") return null;
+  clearTimeout(idleTimer);
+  idleTimer = null;
+  if (stlWorker) return stlWorker;
   try {
     stlWorker = new Worker(new URL("./stlMeshWorker.js", import.meta.url), { type: "module" });
   } catch {
@@ -41,11 +55,10 @@ function ensureStlWorker() {
   stlWorker.addEventListener("message", (event) => {
     const message = event.data || {};
     const request = pendingRequests.get(message.id);
-    if (!request) {
-      return;
-    }
+    if (!request) return;
     pendingRequests.delete(message.id);
     request.cleanup();
+    settle();
     if (message.ok) {
       request.resolve(message.bodies || message.meshData);
       return;
@@ -55,64 +68,59 @@ function ensureStlWorker() {
     request.reject(error);
   });
   stlWorker.addEventListener("error", (event) => {
-    const error = new Error(event?.message || "STL mesh worker failed.");
-    rejectPendingRequests(error);
-    stlWorker?.terminate?.();
-    stlWorker = null;
+    rejectPendingRequests(new Error(event?.message || "STL mesh worker failed."));
+    endWorker();
   });
   return stlWorker;
 }
 
-export function loadStlMeshDataInWorker(url, { signal, resources } = {}) {
-  const resourceSignal = resources?.signal;
-  signal = signal && resourceSignal ? AbortSignal.any([signal, resourceSignal]) : signal || resourceSignal;
-  const worker = ensureStlWorker();
-  if (!worker) {
-    return null;
-  }
-  if (signal?.aborted) {
-    return Promise.reject(makeAbortError());
-  }
-
+/** One request of the worker: `message` posted with `transfer`, answered by its `id`, ended by `signal`. */
+function ask(worker, message, transfer, signal) {
+  if (signal?.aborted) return Promise.reject(makeAbortError());
   const id = nextRequestId;
   nextRequestId += 1;
-
   return new Promise((resolve, reject) => {
-    const cleanup = () => {
-      signal?.removeEventListener?.("abort", abort);
-    };
+    const cleanup = () => signal?.removeEventListener?.("abort", abort);
     const abort = () => {
       pendingRequests.delete(id);
       cleanup();
       worker.postMessage({ type: "cancel", id });
+      settle();
       reject(makeAbortError());
     };
-    pendingRequests.set(id, {
-      resolve,
-      reject,
-      cleanup
-    });
+    pendingRequests.set(id, { resolve, reject, cleanup });
     signal?.addEventListener?.("abort", abort, { once: true });
-    const post = resource => {
-      if (!pendingRequests.has(id)) return;
-      try { worker.postMessage({ type: "loadStl", id, url, resource }, resource?.kind === "bytes" ? [resource.bytes] : []); }
-      catch (error) { pendingRequests.delete(id); cleanup(); reject(error); }
-    };
-    if (resources) resources.workerTicket(url, { signal }).then(post, error => {
-      if (!pendingRequests.delete(id)) return;
-      cleanup(); reject(error);
-    });
-    else post({ kind: "url", url });
+    try {
+      worker.postMessage({ ...message, id }, transfer);
+    } catch (error) {
+      pendingRequests.delete(id);
+      cleanup();
+      settle();
+      reject(error);
+    }
   });
 }
 
-// Each decode's bodies, split once: a file reopened finds them here.
+/**
+ * An STL's decode (`buildMeshDataFromStlBuffer`) in the worker, a copy of its bytes transferred to it (`bytes` are lent:
+ * a document's `read` answers the page's own, which stay whole); null where this page has no worker.
+ * @param {Uint8Array} bytes
+ * @param {{ signal?: AbortSignal }} [options]
+ */
+export function loadStlMeshDataInWorker(bytes, { signal } = {}) {
+  const worker = ensureStlWorker();
+  if (!worker) return null;
+  const copy = bytes.slice();
+  return ask(worker, { type: "loadStl", bytes: copy.buffer }, [copy.buffer], signal);
+}
+
+// Each decode's bodies, split once: a file read again finds them here.
 const bodiesOf = new WeakMap();
 
 /**
  * An STL's bodies (`stlBodies.js`), split after its model is on screen: in the STL worker, over a copy of its triangles,
  * else here. `meshData` with its triangles in body order and a part a body; the decode itself is never written.
- * @param {object} meshData  `loadRenderStl`'s.
+ * @param {object} meshData  An STL's decode.
  * @param {{ signal?: AbortSignal }} [options]
  * @returns {Promise<object>}
  */
@@ -120,13 +128,9 @@ export function loadStlBodies(meshData, { signal } = {}) {
   const known = bodiesOf.get(meshData);
   if (known) return known;
   const worker = ensureStlWorker();
-  const split = worker ? new Promise((resolve, reject) => {
-    const id = nextRequestId;
-    nextRequestId += 1;
-    pendingRequests.set(id, { resolve, reject, cleanup: () => {} });
-    // Copies: the decode stays the cache's, and the worker sends its own back.
-    worker.postMessage({ type: "stlBodies", id, vertices: meshData.vertices, normals: meshData.normals, solids: meshData.stlSolids || [] });
-  }) : Promise.resolve().then(() => withStlBodies({ vertices: meshData.vertices, normals: meshData.normals }, meshData.stlSolids || []));
+  // Copies: the decode stays its holder's, and the worker sends its own back.
+  const split = worker ? ask(worker, { type: "stlBodies", vertices: meshData.vertices, normals: meshData.normals, solids: meshData.stlSolids || [] }, [])
+    : Promise.resolve().then(() => withStlBodies({ vertices: meshData.vertices, normals: meshData.normals }, meshData.stlSolids || []));
   const result = split.then(({ vertices, normals, parts }) => ({ ...meshData, vertices, normals, parts }));
   bodiesOf.set(meshData, result);
   result.catch(() => bodiesOf.delete(meshData));
@@ -136,22 +140,4 @@ export function loadStlBodies(meshData, { signal } = {}) {
     signal.addEventListener("abort", () => reject(makeAbortError()), { once: true });
     result.then(resolve, reject);
   });
-}
-
-// Multiple renderer sessions share worker infrastructure, while each request
-// retains its own signal. The last owner releases the worker and pending work.
-let ownerCount = 0;
-export function retainStlMeshWorker() {
-  ownerCount += 1;
-  let released = false;
-  return () => {
-    if (released) return;
-    released = true;
-    ownerCount -= 1;
-    if (!ownerCount) {
-      rejectPendingRequests(makeAbortError());
-      stlWorker?.terminate?.();
-      stlWorker = null;
-    }
-  };
 }

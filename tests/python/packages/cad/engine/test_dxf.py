@@ -19,11 +19,11 @@ from pathlib import Path
 
 import ezdxf
 
-from cad.engine import api
-from cad.engine import build as engine_build
-from cad.engine.export import ExportRefused, translate
-from cad.engine.export import dxf as engine_dxf
-from cad.engine.model import dxf
+from cad._engine import api
+from cad._engine import build as engine_build
+from cad._engine.export import ExportRefused, translate
+from cad._engine.export import dxf as engine_dxf
+from cad._engine.model import dxf
 
 from tests.python.support.paths import add_sources
 
@@ -31,12 +31,12 @@ SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
 DRAWINGS = """
 import build123d as bd
-from cad.engine import dxf, xbf
+from cad._engine import dxf, model
 
 HOLE = {hole}
 
 
-@xbf("XBF/plate.xbf")
+@model("XBF/plate.xbf")
 @dxf("plate.dxf")
 def plate():
     with bd.BuildSketch() as cut:
@@ -78,10 +78,10 @@ def backward():
 
 REFUSED = """
 import build123d as bd
-from cad.engine import dxf, xbf
+from cad._engine import dxf, model
 
 
-@xbf("XBF/solid.xbf")
+@model("XBF/solid.xbf")
 @dxf("solid.dxf")
 def solid():
     return bd.Box(1, 2, 3)
@@ -113,17 +113,17 @@ def slashed():
 
 BRACKET = """
 import build123d as bd
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/bracket.xbf")
+@model("XBF/bracket.xbf")
 def bracket():
     return bd.Box(40, 20, 3, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)) - bd.Cylinder(3, 10)
 """
 
 FLAT = """
 import build123d as bd
-from cad.engine import dxf
+from cad._engine import dxf
 
 from bracket import bracket
 
@@ -170,10 +170,21 @@ class DrawingTest(unittest.TestCase):
         # Curves stay curves: the rounded corners ARCs, the holes CIRCLEs; open lines on their layers.
         self.assertEqual(_entities(self.plate), Counter({("ARC", "CUT"): 4, ("LINE", "CUT"): 4, ("CIRCLE", "CUT"): 5,
                                                          ("LINE", "ENGRAVE"): 2, ("LINE", "BEND"): 1}))
-        self.assertEqual(engine_dxf.validate_dxf_file(self.plate), [])
+        self.assertEqual(engine_dxf.validate_drawing_document(ezdxf.readfile(str(self.plate))), [])
         # One shape is the layer CUT, and a model with no @xbf writes its DXF alone.
         self.assertEqual(set(_entities(self.folder / "gasket.dxf")), {("LINE", "CUT"), ("CIRCLE", "CUT")})
         self.assertFalse((self.folder / "XBF/gasket.xbf").exists())
+
+    def test_a_bend_layer_is_dashed_so_a_reader_by_line_type_takes_it_for_a_bend(self) -> None:
+        document = ezdxf.readfile(str(self.plate))
+        self.assertEqual({layer.dxf.name: layer.dxf.linetype for layer in document.layers
+                          if layer.dxf.name in {"CUT", "ENGRAVE", "BEND"}},
+                         {"CUT": "Continuous", "ENGRAVE": "Continuous", "BEND": "DASHED"})
+        self.assertIn("DASHED", document.linetypes)
+        # The file's own layer table says so, by the line type, whatever a reader makes of the name.
+        intents = engine_dxf.layer_table_intents(document)
+        self.assertEqual({name: intents.get(name) for name in ("CUT", "ENGRAVE", "BEND")},
+                         {"CUT": None, "ENGRAVE": None, "BEND": "bend"})
 
     def test_the_order_of_layers_and_edges_is_the_content_s(self) -> None:
         self.assertTrue(self.reports["forward"]["ok"] and self.reports["backward"]["ok"], self.reports)
@@ -208,7 +219,7 @@ class DrawingTest(unittest.TestCase):
         warm = _built(self.script, "plate")["plate"]
         self.assertEqual(warm["bodies"], {"drawings.py::plate": "loaded"})
         self.assertEqual(self.plate.read_bytes(), self.bytes)
-        # And an export of the xbf, read from the file, writes them: `cad xbf export plate.xbf
+        # And an export of the xbf, read from the file, writes them: `cad export plate.xbf
         # plate.dxf` in a process that never built it.
         again = self.folder / "again.dxf"
         translate(self.folder / "XBF/plate.xbf", None, again)
@@ -342,6 +353,16 @@ class DrawingChecksTest(unittest.TestCase):
         self.assertEqual(self.codes(document), {"units_not_set", "zero_length_entity", "duplicate_entity"})
         self.assertEqual(self.codes(self.document()), {"empty_drawing"})
 
+    def test_an_ellipse_drawn_twice_is_a_duplicate_and_another_is_not(self) -> None:
+        document = self.document()
+        modelspace = document.modelspace()
+        modelspace.add_ellipse((5, 5), (4, 2), 0.5, 0.0, 3.0, dxfattribs={"layer": "ENGRAVE"})
+        modelspace.add_ellipse((5, 5), (4, 2), 0.5, 3.0, 6.0, dxfattribs={"layer": "ENGRAVE"})
+        modelspace.add_ellipse((5, 5), (4, 2), 0.4, 0.0, 3.0, dxfattribs={"layer": "ENGRAVE"})
+        self.assertEqual(self.codes(document), set())
+        modelspace.add_ellipse((5, 5), (4, 2), 0.5, 0.0, 3.0, dxfattribs={"layer": "ENGRAVE"})
+        self.assertEqual(self.codes(document), {"duplicate_entity"})
+
     def test_a_file_that_says_it_is_a_drawing_needs_no_closed_cuts(self) -> None:
         document = self.document()
         modelspace = document.modelspace()
@@ -353,7 +374,9 @@ class DrawingChecksTest(unittest.TestCase):
         # A layer the file does not plot, or draws dashed, is construction, not a cut path.
         layered = self.document()
         layered.layers.add("KORPUS").dxf.plot = 0
+        layered.layers.add("KANTE", linetype="DASHED")
         layered.modelspace().add_line((0, 0), (10, 0), dxfattribs={"layer": "KORPUS"})
+        layered.modelspace().add_line((0, 5), (10, 5), dxfattribs={"layer": "KANTE"})
         self.assertEqual(self.codes(layered), set())
 
 

@@ -7,6 +7,7 @@ the last saved.
 ## Contents
 
 - [The method](#the-method)
+- [Route by hand](#route-by-hand)
 - [Return current and the reference plane](#return-current-and-the-reference-plane)
 - [A property check](#a-property-check)
 
@@ -26,67 +27,64 @@ the last saved.
    tangle, swap pins or gates in the schematic (two inputs of one gate, two units of a quad op-amp, pins
    the datasheet says are interchangeable), export and import the netlist again, and run ERC; never swap
    on the board alone.
-5. **Route the nets whose path matters by hand, then direct the router through the rest; never hand the
-   board to an autorouter** (no Freerouting). Tracks run octolinear (0°, 45°, 90°).
-   - **By hand**, however large the board: power whose current or noise sets its path, and its return (a
-     regulator's loops, a high-current feed; a low-current rail can go to the router at its netclass's
-     width), analog and reference nodes, crystals, fast nets and differential pairs
-     ([below](#return-current-and-the-reference-plane)), each fine-pitch part's fan-out, and any net a
-     datasheet's layout notes or the person gives a reason for. Headless KiCad has no interactive
-     router: a route is tracks, arcs and vias created in a commit (`commit = b.begin_commit()`,
-     `b.create_items([...])`, `b.push_commit(commit)`).
-   - **The rest with `route(b, plan)`**, which routes only the connections the plan names, in the plan's
-     order, round everything already on the board, and moves and deletes nothing. It is no autorouter:
-     with no plan it writes no copper.
-
-     ```python
-     from cad import kicad_pcb
-     from cad.kicad import route
-
-     with kicad_pcb.edit("board.kicad_pcb") as b:
-         routed = route(b, [
-             ("U1.3", "C4.1"),                                    # one connection, pad to pad
-             {"net": "/SENSE", "layers": ["F.Cu"], "vias": 0},    # this net on the top alone
-             "/LED", "/BTN",                                      # whole nets, with the options below
-         ], layers={"F.Cu": 1, "B.Cu": 2}, via_cost=2)             # a millimetre on B.Cu costs two on F.Cu
-         b.refill_zones()
-     print("\n".join(routed.human_lines()))   # each connection; one NOT routed says why and what walls it in
-     ```
-
-     An entry or the call gives `layers` (required: a list, or each layer's cost per millimetre), `width`
-     and `clearance` (default: the net's netclass's), `vias` (the most the entry may place) and `via_cost`
-     (in millimetres of track, default 2). A value the board's rules do not allow is refused by name.
-     - Put the connections with the least room first (a pin between two others, a short link) and the
-       long nets last. One it cannot route is answered by name, with what walls it in and what to
-       change, and the rest go on (`routed.failed`).
-     - It routes no differential pair: a net KiCad pairs by name (`D+`/`D-`, `_P`/`_N`) is refused.
-     - Leave a poured net out of the plan: a pour is no connection to the router, so it would track
-       every pad. Name as a pair only a pad its pour cannot reach, and refill after.
-     - A custom rule it does not keep (one with a condition, or a length, skew or track-angle rule) is a
-       `route: warning: ...` before routing that names the rule: read DRC after.
-     - A connection already joined gets no copper, so the step runs again harmlessly, and a block that
-       raises saves nothing, so raising after `route` is a dry run.
-     - Route a large board in steps, the nets of one area each, checking after each: a plan whose
-       region would not fit the router's memory is narrowed (a warning says so) or refused.
-
-     Say in the handover which nets the router placed.
-   - **Then fix by hand** whatever reads badly in DRC and the copper snapshots: a detour, a needless via,
-     a track crowding a pad. KiCad's DRC on the saved board, not the plan, says the result is clear.
-6. **Refill and check after every routing step.** `b.refill_zones()` in the edit, then DRC (its
-   unconnected items are the routing still to do) and a snapshot of each side's copper
-   ([views](views.md#board-snapshots)). Two things to look for:
+5. **Route by hand, in edits; never hand the board to an autorouter** (no Freerouting). cad has no router
+   and headless KiCad no interactive one: a route is tracks, arcs and vias you create
+   ([below](#route-by-hand)). Tracks run octolinear (0°, 45°, 90°). Route first what bears the least
+   length or has the least room: power whose current or noise sets its path, and its return (a
+   regulator's loops, a high-current feed), analog and reference nodes, crystals, fast nets and
+   differential pairs ([below](#return-current-and-the-reference-plane)), each fine-pitch part's fan-out, a
+   pin between two others, and any net a datasheet's layout notes or the person gives a reason for; the
+   long nets last, each at its netclass's width. Leave a poured net to its pour: track only the pads it
+   cannot reach. Route a large board one area at a time, checking after each.
+6. **Check after every routing step.** DRC (its unconnected items are the routing still to do) and the
+   property script ([below](#a-property-check)); fix by hand what reads badly in them: a detour, a needless
+   via, a track crowding a pad. Two things DRC shows only indirectly:
    - A pour's thermal reliefs round dense small pads can neck below the minimum connection width
      (`connection_width`): connect such a pour to its pads solid (the zone's pad connection).
    - KiCad gives copper that overlaps another net's pad, on any layer the copper spans (a through via
-     spans them all), that pad's net when it loads, edits or saves the board. A ground stitching via
-     through a supply pad becomes a supply via, with any copper polygon joined to it, and DRC reports
-     that net's copper, not a short. The edit says each on stderr (`warning: board.kicad_pcb: KiCad saved
-     via #via:<uuid> on +9V, not GND: it overlaps pad #J3.1 of +9V; ...`) and lists them as
-     `b.net_changes` after the block (`ref`, `was`, `now`, `pad`). Treat each as an error: move the item
-     clear of the pad and give it its net again in the next edit. The net alone does not hold while it
-     still overlaps.
-7. **Check what DRC doesn't.** Write a script of the layout's own properties and run it after every
-   step ([below](#a-property-check)).
+     spans them all), that pad's net. A ground stitching via through a supply pad becomes a supply via,
+     with any copper polygon joined to it, and DRC reports that net's copper, not a short. When the block
+     places or moves such copper, the edit says so on stderr (`warning: board.kicad_pcb: KiCad saved via
+     #via:<uuid> on +9V, not GND: it overlaps pad #J3.1 of +9V; ...`) and lists it in `b.net_changes` after
+     the block (`ref`, `was`, `now`, `pad`). Treat each as an error: move the item clear of the pad and
+     give it its net again in the next edit; the net alone does not hold while it still overlaps. Copper
+     the file already had over another net's pad is on that pad's net as the block begins, and is not said.
+
+## Route by hand
+
+Tracks and vias are KiPy's `Track`, `ArcTrack` and `Via` (`kicode.board_types`), made in a
+`kicad_pcb.edit` block with `b.create_items([...])`, each given its net (from `b.get_nets()`), layer and
+width, and placed on the pads' own positions:
+
+```python
+from cad import kicad_pcb
+from kicode.board_types import Track, Via
+from kicode.geometry import Vector2
+from kicode.proto.board.board_types_pb2 import BoardLayer
+from kicode.util.units import from_mm, to_mm
+
+with kicad_pcb.edit("board.kicad_pcb") as b:
+    led = next(net for net in b.get_nets() if net.name == "LED")
+    pad = {(f.reference_field.text.value, p.number): p.position for f in b.get_footprints() for p in f.definition.pads}
+    b.remove_items([item for item in [*b.get_tracks(), *b.get_vias()] if item.net.name == "LED"])  # its old route
+    track = Track()                                    # R1 pad 2 to a via that takes the net to B.Cu
+    track.net, track.layer, track.width = led, BoardLayer.BL_F_Cu, from_mm(0.25)  # no layer: dropped; no width: 0 mm
+    track.start, track.end = pad["R1", "2"], Vector2.from_xy_mm(0, 7)
+    via = Via()                                        # a through via, F.Cu to B.Cu
+    via.net, via.position = led, Vector2.from_xy_mm(0, 7)
+    via.diameter, via.drill_diameter = from_mm(0.6), from_mm(0.3)
+    b.create_items([track, via])                       # the rest of the net the same way
+    b.refill_zones()                                   # the pours round the new copper
+    for t in b.get_tracks():                           # read back: what KiCad kept
+        if t.net.name == "LED":
+            print(BoardLayer.Name(t.layer), to_mm(t.start.x), to_mm(t.start.y), to_mm(t.end.x), to_mm(t.end.y))
+```
+
+Removing the net's old route first makes a second run end where the first did. To move copper, set
+`position`, `start` or `end` on the items read back and send them with `b.update_items(...)`; KiCad drags
+nothing, so move every end on that point with it. An arc is an `ArcTrack` with a `mid` as well. A via's
+`type` (`ViaType` in `board_types_pb2`) and its `padstack.drill.start_layer` and `end_layer` make it blind
+or buried. A width or clearance the board's rules do not allow is saved all the same: DRC says so.
 
 ## Return current and the reference plane
 
@@ -103,7 +101,7 @@ IPC-2141A, *Design Guide for High-Speed Controlled Impedance Circuit Boards* (20
   ground plane to a power plane, or a split cannot be avoided, a stitching capacitor between the two at
   the crossing (SPRAAR7J: 1 µF or less, as close as it can go).
 - **The plane kept whole.** The anti-pads round a dense row of vias (a BGA's fan-out, a connector's pins)
-  can merge into one slot across it: look at that layer's copper snapshot and space the vias so the webs
+  can merge into one slot across it: look at that layer's copper plot and space the vias so the webs
   between them survive. A pour necked down to a strip between parts, or an island held by one via, is no
   plane: widen the neck, stitch the island or remove it. On a two-layer board the plane is the other
   side's pour: a track cut into it under a fast signal is short and runs along the signal, not across.
@@ -122,9 +120,9 @@ IPC-2141A, *Design Guide for High-Speed Controlled Impedance Circuit Boards* (20
   PHY's or transceiver's datasheet wins.
 - **The two legs together**: parallel at the one gap, symmetric round bends and pads, on one layer, with
   equal via counts placed side by side, and skew within the interface's budget (SPRAAR7J: 50 mil within
-  a USB 2.0 pair), tuned with a serpentine near the end where the mismatch arises. `route` routes no pair
-  and headless KiCad has no pair router or length tuner: write the pair as two offset copies of one
-  centre path, and any tuning bumps as geometry too.
+  a USB 2.0 pair), tuned with a serpentine near the end where the mismatch arises. Headless KiCad has no
+  pair router or length tuner: write the pair as two offset copies of one centre path, and any tuning
+  bumps as geometry too.
 
 ## A property check
 
@@ -138,32 +136,41 @@ import sys
 from collections import defaultdict
 
 from cad import kicad_pcb
+from kicode.board_types import ArcTrack
+from kicode.proto.board.board_types_pb2 import BoardLayer
+from kicode.util.units import to_mm
 
-board = kicad_pcb.read(sys.argv[1] if len(sys.argv) > 1 else "board.kicad_pcb")
+with kicad_pcb.edit(sys.argv[1] if len(sys.argv) > 1 else "board.kicad_pcb") as b:  # changes nothing
+    tracks = b.get_tracks()
+    pads = defaultdict(list)  # each net's pad centres, mm
+    for footprint in b.get_footprints():
+        for pad in footprint.definition.pads:
+            if pad.number and pad.net.name:
+                pads[pad.net.name].append((to_mm(pad.position.x), to_mm(pad.position.y)))
 
 # 1. Octolinear: every straight segment runs at a multiple of 45 degrees (arcs excluded). On a board
 # whose parts are turned to their place (a ring of LEDs on a round board), measure a part's escapes
 # against its own rotation instead.
 off_angle = []
-for track in board.tracks:
-    if track.arc:
+for track in tracks:
+    if isinstance(track, ArcTrack):
         continue
-    for (x0, y0), (x1, y1) in zip(track.points, track.points[1:]):
-        angle = math.degrees(math.atan2(y1 - y0, x1 - x0)) % 45
-        if min(angle, 45 - angle) > 0.5:
-            off_angle.append((track.net, track.layer, (round(x0, 2), round(y0, 2))))
+    (x0, y0), (x1, y1) = (to_mm(track.start.x), to_mm(track.start.y)), (to_mm(track.end.x), to_mm(track.end.y))
+    angle = math.degrees(math.atan2(y1 - y0, x1 - x0)) % 45
+    if min(angle, 45 - angle) > 0.5:
+        off_angle.append((track.net.name, BoardLayer.Name(track.layer), (round(x0, 2), round(y0, 2))))
 print(f"{len(off_angle)} segment(s) off 45-degree steps", off_angle[:5])
 
 # 2. Detours: a two-pad net's copper length against the straight line between its pads.
 length = defaultdict(float)
-for track in board.tracks:
-    length[track.net] += sum(math.dist(a, b) for a, b in zip(track.points, track.points[1:]))
-for net in board.nets:
-    straight = math.dist(net.pads[0].at, net.pads[1].at) if len(net.pads) == 2 else 0
-    if straight > 1 and length[net.name]:  # pads 1 mm or more apart
-        ratio = length[net.name] / straight
+for track in tracks:
+    length[track.net.name] += to_mm(track.length())
+for net, at in pads.items():
+    straight = math.dist(*at) if len(at) == 2 else 0
+    if straight > 1 and length[net]:  # pads 1 mm or more apart
+        ratio = length[net] / straight
         if ratio > 1.6:
-            print(f"detour: {net.name} is {ratio:.1f}x its straight line")
+            print(f"detour: {net} is {ratio:.1f}x its straight line")
 
 # 3. Width for current (IPC-2221, outer layers, 10 C rise, 35 um copper): I = 0.048 * dT^0.44 * A^0.725.
 def amps(width_mm, rise_c=10.0, copper_um=35.0):
@@ -171,12 +178,13 @@ def amps(width_mm, rise_c=10.0, copper_um=35.0):
     return 0.048 * rise_c ** 0.44 * area_mil2 ** 0.725
 
 needs = {"+5V": 1.0, "GND": 1.0}  # amps, from the circuit: fill in per net
-for track in board.tracks:
-    if track.net in needs and amps(track.width) < needs[track.net]:
-        print(f"narrow: {track.net} {track.width} mm carries {amps(track.width):.2f} A < {needs[track.net]} A")
+for track in tracks:
+    width = to_mm(track.width)
+    if track.net.name in needs and amps(width) < needs[track.net.name]:
+        print(f"narrow: {track.net.name} {width} mm carries {amps(width):.2f} A < {needs[track.net.name]} A")
 ```
 
-Grow it with the board's own properties as they come up, each measured from `kicad_pcb.read`
+Grow it with the board's own properties as they come up, each measured from the open `Board`
 ([checks](checks.md#read-it)), every threshold from the board's netclasses, its `.kicad_pro` rules and
 the datasheets, never a built-in number:
 
@@ -186,9 +194,9 @@ the datasheets, never a built-in number:
   straight or at 45°, each sized as [placement](placement.md#keep-every-pad-reachable) says;
 - a crystal's two gaps to its pins, and their difference;
 - an RF or filter chain, link by link, with each shunt's branch length from the line;
-- the ground under each fast net: points along its tracks `inside` a fill of the ground zone on the layer
-  that references it (the fills are KiCad's, so refill and save first);
-- each pair's skew (the difference of its legs' `track.length`), its legs' via counts, and the gap from
+- the ground under each fast net: points along its tracks inside a fill (`filled_polygons`) of the ground
+  zone on the layer that references it (the fills are KiCad's, so refill and save first);
+- each pair's skew (the difference of its legs' `track.length()`), its legs' via counts, and the gap from
   one leg's points to the other, edge to edge, which stays at the netclass's where the pair runs coupled
   and opens only at the pads.
 

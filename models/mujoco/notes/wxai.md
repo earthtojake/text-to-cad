@@ -275,7 +275,7 @@ gripping-force formula.
 - `cad mujoco check out/wxai/export/wxai.xml` (the plain export): OK, with the same warning naming a
   second pair, the two carriages' hulls (18.5 mm), which the plain export collides; 15 geoms and 8
   excludes, link_6 with each carriage among them.
-- `cad urdf validate out/wxai/export/wxai.urdf`: OK. Root base_link, 11 links, 10 joints (8 movable),
+- `cad inspect out/wxai/export/wxai.urdf`: OK. Root base_link, 11 links, 10 joints (8 movable),
   total mass 4 kg. Two warnings, `zero_velocity` on the two carriage joints: the specification gives
   the gripper no speed.
 
@@ -286,7 +286,7 @@ gripping-force formula.
 - Menagerie drawn at the same pose (a scratch picture, not committed): the two match link for link. Menagerie's
   meshes show the pocketing and the D405 that the dummies lack.
 
-The pictures are of the robot's description, drawn from the plain URDF (`cad urdf snapshot
+The pictures are of the robot's description, drawn from the plain URDF (`cad snapshot
 out/wxai/export/wxai.urdf out/wxai/wxai.png`); cad draws no MJCF, which MuJoCo Studio shows (`cad run
 mujoco-studio --model out/wxai/scene.xml`). The shared daemon was started without a display, so the
 snapshot failed with "no X display" and the pictures were drawn in-process instead, under `xvfb-run`.
@@ -317,10 +317,10 @@ snapshot failed with "no X display" and the pictures were drawn in-process inste
    `<mimic>` both express it, but there was no AP242-named function that made it.
 3. **kinematics.md's revolute recipe turned a STEP part 90 degrees at angle 0.** Fixed: the recipe
    builds the RigidJoint from the hinge's own frame (`hinge.location`) and snaps axis directions, and
-   the engine refuses a child connect_to turns at its joint's zero though it was built where it
+   the engine refuses a child attach turns at its joint's zero though it was built where it
    stands, naming the joint, the turn and the frame to use.
    - With `bd.RigidJoint(name, child, bd.Plane(origin=axis.position, z_dir=axis.direction).location)`
-     and a Y-axis hinge on the STEP-read link_1, `connect_to(angle=0)` turned link_2 by 90 deg about Y.
+     and a Y-axis hinge on the STEP-read link_1, `attach(angle=0)` turned link_2 by 90 deg about Y.
    - First cause: axis directions from `face.axis_of_rotation` carry 1e-17 noise, and
      `bd.Plane(z_dir=(1e-17, 1, 0)).x_dir` is X where `bd.Plane(z_dir=(0, 1, 0)).x_dir` is Z.
    - After snapping the direction, the hinge's own frame (`parent.location *
@@ -341,7 +341,7 @@ snapshot failed with "no X display" and the pictures were drawn in-process inste
    its sibling (a scratch test, not committed: `cam` landed in `base`), so fastening by RigidJoint pairs is
    the only way, and it merges. A comparison has to merge Menagerie's fixed bodies.
 6. **URDF joint limits are written with `effort="0" velocity="0"`.** Fixed: `limits(assembly, joint, effort=,
-   velocity=)`, and `cad urdf validate` warns of a 0. The spec gives both (27/7 N*m;
+   velocity=)`, and `cad inspect` warns of a 0. The spec gives both (27/7 N*m;
    6.28 and 9.42 rad/s), but there is no declaration for them, and a ROS controller reads 0 velocity
    literally.
 7. **One collision hull per part, no decomposition**: link_6 and link_2 (above). Fixed:
@@ -356,6 +356,6 @@ snapshot failed with "no X display" and the pictures were drawn in-process inste
 
 - `src/lib/` has no `__init__.py`, and the model imports `lib.step_axes` as a namespace package. The
   models README warns that a namespace package is not imported afresh by a warm worker, so after an
-  edit to `step_axes.py`, `cad stop` (or `daemon=False`) picks it up.
+  edit to `step_axes.py`, `cad server stop` (or `daemon=False`) picks it up.
 - The model copies every occurrence with `.located(...)` before labelling or jointing it. The STEP
   reader's objects are memoised per worker and must not be mutated.

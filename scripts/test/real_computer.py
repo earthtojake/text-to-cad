@@ -144,7 +144,7 @@ def default_free() -> bool:
 class Loopback(http.server.ThreadingHTTPServer):
     """A stand-in's server on loopback, bound without ``HTTPServer``'s naming of the host by reverse DNS
     (``socket.getfqdn``), which waits about 35 s where no resolver answers (GitHub's Macs), as cad's own server
-    does (``cad_server.viewer.handler``). Nothing reads the name."""
+    does (``cad._viewer.handler``). Nothing reads the name."""
 
     def server_bind(self) -> None:
         socketserver.TCPServer.server_bind(self)
@@ -489,7 +489,7 @@ class Computer:
 
     def stop(self, cad: Path | None = None, seconds: float = GONE_SECONDS) -> list[str]:
         """The computer's cad server stopped by its own command, every process from its folder awaited until gone
-        (``cad stop`` returns once the server's door is shut and its lock free: the server's process is still
+        (``cad server stop`` returns once the server's door is shut and its lock free: the server's process is still
         exiting then, and a kernel worker's multiprocessing resource tracker ends only after the worker), then what
         is still running after ``seconds`` ended. What had to be ended, which the caller treats as left behind."""
         if cad is not None and cad.exists():
@@ -799,15 +799,16 @@ def stamp(patch: int = 9999, version: str | None = None) -> str:
 
 def publish(wheels: Path, version: str, out: Path, *, replace: dict[str, bytes] | None = None,
             commands: bool = True, requires: list[str] | None = None) -> list[Path]:
-    """Every wheel of one release in ``wheels`` (cad's and its aliases': cad-server, cad-mcp, cadgen) written into
-    ``out`` as release ``version`` (``rewrite``; ``replace``, ``commands`` and ``requires`` apply to cad's own wheel).
-    The wheels written."""
+    """Every wheel of one release in ``wheels`` (cad's, which carries the core, and its aliases': cad-server, cad-mcp,
+    cadgen) written into ``out`` as release ``version`` (``rewrite``; ``replace``, ``commands`` and ``requires`` apply
+    to cad's own wheel). The wheels written."""
     found = sorted(Path(wheels).glob("*.whl"))
     releases = {path.name.split("-")[1] for path in found}
     if len(releases) != 1 or not any(path.name.startswith("cad-") for path in found):
         raise Failed(f"{wheels}: expected the wheels of one release, cad's among them: {[path.name for path in found]}")
-    return [rewrite(path, out, version, **({"replace": replace, "commands": commands, "requires": requires}
-                                            if path.name.startswith("cad-") else {})) for path in found]
+    out.mkdir(parents=True, exist_ok=True)
+    return [*(rewrite(path, out, version, **({"replace": replace, "commands": commands, "requires": requires}
+                                              if path.name.startswith("cad-") else {})) for path in found)]
 
 
 def quiet(state: Path) -> None:

@@ -11,4 +11,4 @@ ROOT = Path(__file__).resolve().parent.parent      # models/branding
 
 if __name__ == "__main__":
     for logo in (logo_c, logo_cad, logo_texttocad):
-        export(logo, ROOT / "STEP" / f"{logo.__name__}.step")
+        export(logo(), ROOT / "STEP" / f"{logo.__name__}.step")

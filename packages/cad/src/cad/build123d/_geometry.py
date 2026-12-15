@@ -51,8 +51,8 @@ class MassProperties:
 
 def _wrapped(shape, expected=None):
     from build123d import Shape
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX
+    from nanocct.TopExp import TopExp_Explorer
+    from nanocct.TopAbs import TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX
 
     if not isinstance(shape, expected or Shape):
         raise TypeError(f"expected {(expected or Shape).__name__}, got {type(shape).__name__}")
@@ -68,7 +68,7 @@ def _wrapped(shape, expected=None):
 
 
 def _copy(shape):
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_Copy
 
     copier = BRepBuilderAPI_Copy(shape, True, False)
     if not copier.IsDone() or copier.Shape().IsNull():
@@ -82,20 +82,9 @@ def _cast(shape):
     return Compound.cast(shape)
 
 
-def _items(collection) -> list:
-    """An OCCT list's elements, taking exactly ``Size()`` from its iterator.
-
-    Exhausting the binding's iterator ends in a C++ exception that pybind
-    turns into StopIteration; unwinding it costs ~2.4 ms on macOS arm64, which
-    a check paid once per issue, per status list, per sub-shape.
-    """
-    iterator = iter(collection)
-    return [next(iterator) for _ in range(collection.Size())]
-
-
 def _properties(shape):
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
+    from nanocct.BRepGProp import BRepGProp
+    from nanocct.GProp import GProp_GProps
 
     props = GProp_GProps()
     BRepGProp.VolumeProperties_s(shape, props, False, False, False)
@@ -106,8 +95,8 @@ def _properties(shape):
 
 def _distance_members(shape):
     """Unpack containers without turning solid interiors into boundaries."""
-    from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_COMPSOLID
-    from OCP.TopoDS import TopoDS_Iterator
+    from nanocct.TopAbs import TopAbs_COMPOUND, TopAbs_COMPSOLID
+    from nanocct.TopoDS import TopoDS_Iterator
 
     members, pending = [], [shape]
     while pending:
@@ -138,7 +127,7 @@ def closest_points(a: Shape, b: Shape) -> ClosestPoints:
     point (``bd.Vertex``) where a point answers the question.
     """
     from build123d import Vector
-    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from nanocct.BRepExtrema import BRepExtrema_DistShapeShape
 
     def measure(left, right):
         query = BRepExtrema_DistShapeShape(left, right)
@@ -160,8 +149,8 @@ def closest_points(a: Shape, b: Shape) -> ClosestPoints:
         if len(left_members) == len(right_members) == 1:
             return measure(left_members[0], right_members[0])
 
-        from OCP.BRepBndLib import BRepBndLib
-        from OCP.Bnd import Bnd_Box
+        from nanocct.BRepBndLib import BRepBndLib
+        from nanocct.Bnd import Bnd_Box
 
         def bounds(shape):
             box = Bnd_Box()
@@ -215,8 +204,8 @@ def _solids(shape) -> list:
     compound's placement; ``TypeError`` for anything else, and for a compound
     that holds no solid."""
     from build123d import Compound, Solid
-    from OCP.TopAbs import TopAbs_SOLID
-    from OCP.TopExp import TopExp_Explorer
+    from nanocct.TopAbs import TopAbs_SOLID
+    from nanocct.TopExp import TopExp_Explorer
 
     if isinstance(shape, Solid):
         return [_wrapped(shape, Solid)]
@@ -232,10 +221,10 @@ def _solids(shape) -> list:
 
 
 def _overlap(left, right, parallel: bool = False) -> float:
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
-    from OCP.BRepBndLib import BRepBndLib
-    from OCP.BRepCheck import BRepCheck_Analyzer
-    from OCP.Bnd import Bnd_Box
+    from nanocct.BRepAlgoAPI import BRepAlgoAPI_Common
+    from nanocct.BRepBndLib import BRepBndLib
+    from nanocct.BRepCheck import BRepCheck_Analyzer
+    from nanocct.Bnd import Bnd_Box
 
     try:
         if _properties(left).Mass() <= 0 or _properties(right).Mass() <= 0:
@@ -246,10 +235,11 @@ def _overlap(left, right, parallel: bool = False) -> float:
         if boxes[0].IsOut(boxes[1]):
             return 0.0
         if parallel:
-            from OCP.collections import List_TopoDS_Shape
+            from nanocct.NCollection import NCollection_List
+            from nanocct.TopoDS import TopoDS_Shape
 
             boolean = BRepAlgoAPI_Common()
-            arguments, tools = List_TopoDS_Shape(), List_TopoDS_Shape()
+            arguments, tools = NCollection_List[TopoDS_Shape](), NCollection_List[TopoDS_Shape]()
             arguments.Append(_copy(left))
             tools.Append(_copy(right))
             boolean.SetArguments(arguments)
@@ -297,8 +287,8 @@ def is_sound(shape: Shape) -> bool:
     ``GeometryError``. Closure, solid count and signed volume are separate
     questions; the faulty entities are ``self_intersections``'s.
     """
-    from OCP.BOPAlgo import BOPAlgo_CheckStatus
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Check
+    from nanocct.BOPAlgo import BOPAlgo_CheckStatus
+    from nanocct.BRepAlgoAPI import BRepAlgoAPI_Check
 
     wrapped = _verdict_input(shape)
     if wrapped is None:
@@ -310,7 +300,7 @@ def is_sound(shape: Shape) -> bool:
         checker = BRepAlgoAPI_Check(wrapped)
         if checker.HasErrors():
             raise GeometryError("boolean argument checker failed")
-        for result in _items(checker.Result()):
+        for result in list(checker.Result()):
             if result.GetCheckStatus() in inconclusive:
                 raise GeometryError(f"boolean argument check was inconclusive: {result.GetCheckStatus().name}")
         return bool(checker.IsValid())
@@ -320,15 +310,6 @@ def is_sound(shape: Shape) -> bool:
         raise GeometryError(f"soundness check failed: {exc}") from exc
 
 
-def _result_statuses(result) -> list:
-    """A ``BRepCheck_Result``'s own status list.
-
-    Raises ``TypeError`` where the kernel binding cannot hand the list over
-    (OCP 8 binds no ``NCollection_List<BRepCheck_Status>``); the caller then
-    asks the per-type checkers instead."""
-    return _items(result.Status())
-
-
 def topology_errors(shape: Shape) -> tuple[GeometryIssue, ...]:
     """BRepCheck topology/geometry faults, with affected owned entities.
 
@@ -336,10 +317,11 @@ def topology_errors(shape: Shape) -> tuple[GeometryIssue, ...]:
     solids can have valid topology. Closure, signed volume and expensive
     boolean self-intersection testing are separate questions.
     """
-    from OCP.BRepCheck import BRepCheck_Analyzer, BRepCheck_NoError
-    from cad.engine.kernel.checks import probed_statuses
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.BRepCheck import BRepCheck_Analyzer, BRepCheck_NoError
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
 
     wrapped = _wrapped(shape)
     try:
@@ -347,7 +329,7 @@ def topology_errors(shape: Shape) -> tuple[GeometryIssue, ...]:
         analyzer = BRepCheck_Analyzer(private)
         if analyzer.IsValid():
             return ()
-        entities = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        entities = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
         TopExp.MapShapes_s(private, entities)
         issues = []
         for i in range(1, entities.Extent() + 1):
@@ -363,19 +345,11 @@ def topology_errors(shape: Shape) -> tuple[GeometryIssue, ...]:
                         seen.add(key)
                         affected = (entity,) if context is None else (entity, context)
                         issues.append(GeometryIssue(status.name, tuple(_cast(s) for s in affected)))
-            try:
-                statuses = _result_statuses(result)
-            except TypeError:
-                # OCP 8 binds no NCollection_List<BRepCheck_Status>, so the result's
-                # lists are unreadable there. The per-type checkers answer one
-                # question each with one status, which is enough to name the fault.
-                collect(probed_statuses(entity))
-                continue
-            collect(statuses)
+            collect(result.Status())
             result.InitContextIterator()
             while result.MoreShapeInContext():
                 context = result.ContextualShape()
-                collect(_items(result.StatusOnShape(context)), context)
+                collect(list(result.StatusOnShape(context)), context)
                 result.NextShapeInContext()
         if not issues:
             raise GeometryError("topology is invalid but the kernel provided no diagnostic")
@@ -391,10 +365,12 @@ def boundary_edges(shell: Shell) -> tuple[Edge, ...]:
     Geometry is neither sewn nor repaired.
     """
     from build123d import Shell
-    from OCP.ShapeAnalysis import ShapeAnalysis_Shell
-    from OCP.TopAbs import TopAbs_EDGE
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.ShapeAnalysis import ShapeAnalysis_Shell
+    from nanocct.TopAbs import TopAbs_EDGE
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
 
     wrapped = _wrapped(shell, Shell)
     try:
@@ -402,7 +378,7 @@ def boundary_edges(shell: Shell) -> tuple[Edge, ...]:
         private = _copy(wrapped)
         analyzer.LoadShells(private)
         analyzer.CheckOrientedShells(private, True)
-        edges = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        edges = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
         TopExp.MapShapes_s(analyzer.FreeEdges(), TopAbs_EDGE, edges)
         return tuple(_cast(edges.FindKey(i)) for i in range(1, edges.Extent() + 1))
     except Exception as exc:
@@ -415,8 +391,8 @@ def self_intersections(shape: Shape) -> tuple[GeometryIssue, ...]:
     This can be expensive. Codes are OCCT's ``BOPAlgo_SelfIntersect``; affected
     entities are owned copies. Inconclusive/failed checks raise an exception.
     """
-    from OCP.BOPAlgo import BOPAlgo_CheckStatus
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Check
+    from nanocct.BOPAlgo import BOPAlgo_CheckStatus
+    from nanocct.BRepAlgoAPI import BRepAlgoAPI_Check
 
     wrapped = _wrapped(shape)
     try:
@@ -426,11 +402,11 @@ def self_intersections(shape: Shape) -> tuple[GeometryIssue, ...]:
         if checker.HasErrors():
             raise GeometryError("self-intersection checker failed")
         issues = []
-        for result in _items(checker.Result()):
+        for result in list(checker.Result()):
             status = result.GetCheckStatus()
             if status != BOPAlgo_CheckStatus.BOPAlgo_SelfIntersect:
                 raise GeometryError(f"self-intersection check was inconclusive: {status.name}")
-            entities = _items(result.GetFaultyShapes1()) + _items(result.GetFaultyShapes2())
+            entities = list(result.GetFaultyShapes1()) + list(result.GetFaultyShapes2())
             issues.append(GeometryIssue(status.name, tuple(_cast(s) for s in entities or [private])))
         if not checker.IsValid() and not issues:
             raise GeometryError("self-intersection check failed without diagnostics")
@@ -447,7 +423,7 @@ def mass_properties(bodies: Iterable[tuple[Solid, float]]) -> MassProperties:
     axes. For mm and kg/mm³ the outputs are mm³, kg, mm and kg·mm².
     """
     from build123d import Solid, Vector
-    from OCP.GProp import GProp_GProps
+    from nanocct.GProp import GProp_GProps
 
     combined = GProp_GProps()
     volume, count = 0.0, 0

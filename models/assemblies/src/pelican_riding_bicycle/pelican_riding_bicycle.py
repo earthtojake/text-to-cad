@@ -1,5 +1,5 @@
 from __future__ import annotations
-from cad import model
+from cad import xbf
 
 import math
 from collections.abc import Sequence
@@ -90,8 +90,8 @@ def _softened(shape: bd.Shape, radius: float) -> bd.Shape:
 
 
 def _transformed(shape: bd.Shape, center: Vector3, axis_x: Vector3, axis_y: Vector3, axis_z: Vector3) -> bd.Shape:
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
-    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from nanocct.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf
     x_dir = _v_norm(axis_x)
     y_dir = _v_norm(axis_y)
     z_dir = _v_norm(axis_z)
@@ -312,7 +312,7 @@ def _make_ground_shadow() -> bd.Compound:
     return _group("subtle_ground_shadow", [front_pad, rear_pad])
 
 
-@model
+@xbf
 def pelican_riding_bicycle() -> bd.Compound:
     bicycle = _make_bicycle()
     pelican = _make_pelican()

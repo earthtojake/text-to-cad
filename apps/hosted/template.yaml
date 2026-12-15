@@ -1,0 +1,2008 @@
+# cad-fun on AWS: one stack a stage (cad-fun-<stage>), made and changed by scripts/deploy/hosted_aws.py.
+#
+# What it holds, by section: the bucket (the accounts' bytes, the static site, the function's packages, a temporary
+# prefix); the tables (accounts and their feed's number, documents, the change feed, personal tokens); the API
+# function, its role, its log and the HTTP API in front of it; sign-in (its tables and what the function may do with
+# them); the event socket (a WebSocket API, its function, the connections it holds, and the publisher the change
+# feed's stream calls); the sweeper (an account's deletion and the sweep of the bytes no document names, a function
+# the API calls without waiting for it and a rule calls each hour); the CAD functions (the tasks table, the image's
+# repository and, once the stack is given an image, the two functions that run a build and a read, the network with no
+# way out that they run in, and the function that settles a task as its invocation ends); and CloudFront in front, the
+# one address a person and a program reach: /api/events upgraded goes to the WebSocket API, /api/*, the documents'
+# pages /p/* and sign-in's paths to the API function, the rest to the static site. Nothing here costs anything while
+# nothing asks it: storage, on-demand tables, requests, the seconds a function runs and the minutes a socket is open
+# are paid as they are used (the sweeper's hourly call, a moment when nothing is queued, is within Lambda's free
+# requests). Moderation (reports, takedowns, the operator's record, the topic a report is told by, the operator's
+# policy) and the limits (the HTTP API's throttling, the API function's reserved concurrency) cost nothing either
+# while nothing is reported or asked.
+#
+# A stack is made in two steps, because the function's package is kept in the stack's own bucket: first the bucket
+# alone (the deploy script cuts this file to it); then, the package uploaded to deploy/, everything (with no CodeKey,
+# the tables and the repository alone; the CAD functions where ImageUri names their image). A stage on its own domain
+# (Domain, with CertificateArn: CloudFront's alias and certificate) answers there alone: CloudFront's own address sends
+# a read there and refuses the rest, and neither API answers a request that did not come through CloudFront (the
+# origin secret: cad_fun/function.py). Without them, CloudFront's address is the service's. The deploy script
+# sends this file without its comments, through the bucket: it is larger than the 51,200 bytes CloudFormation takes
+# with a request. docs/design/hosted.md says what each part is for.
+
+AWSTemplateFormatVersion: "2010-09-09"
+Description: cad-fun, the hosted service, on AWS (apps/hosted)
+
+Parameters:
+  Stage:
+    Type: String
+    AllowedPattern: "[a-z][a-z0-9]{0,15}"
+    Description: Which stage this stack is (staging, production, or a trial's own name); names its functions and logs.
+  CodeKey:
+    Type: String
+    Default: ""
+    Description: The function's package in the stack's bucket (deploy/function-<sha256>.zip); empty for the first step.
+  CodeDigest:
+    Type: String
+    Default: ""
+    Description: The SHA-256 of the function's package, which the service names its code by.
+  Origin:
+    Type: String
+    Default: ""
+    Description: >-
+      The service's origin (https://<host>, no slash): the authorization server's issuer and the API's base. Empty,
+      https://<Domain> where the stage has one, else the origin each request names; the deploy script sets it to
+      CloudFront's address once there is one, or to https://<Domain> with --domain.
+  Domain:
+    Type: String
+    Default: ""
+    AllowedPattern: "([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}|"
+    Description: >-
+      The stage's own host (one, no www), whose certificate CertificateArn is: CloudFront's alias, and the one address
+      the service answers at. Empty, CloudFront's own address is the service's.
+  CertificateArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "arn:aws:acm:us-east-1:[0-9]{12}:certificate/[0-9a-f-]+|"
+    Description: >-
+      The ACM certificate of Domain (and of FormerDomains, where there are any), in us-east-1 (where CloudFront reads
+      them), issued: hosted_aws.py certificate requests it and deploy --domain finds it. Empty with Domain: no alias.
+  FormerDomains:
+    Type: String
+    Default: ""
+    AllowedPattern: "([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}(,([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63})*|"
+    Description: >-
+      The hosts the project's site answered at before Domain, comma-separated (texttocad.dev,www.texttocad.dev):
+      CloudFront's aliases beside Domain, on the same certificate. Each sends a read to the same path of Domain, but
+      for the one-line installer (/install.sh, /install.ps1, /install.py), which it answers itself, as installed
+      copies and published commands name it there. Only with Domain.
+  ApiUrl:
+    Type: String
+    Default: ""
+    AllowedPattern: "https://[^\\s]+|"
+    Description: >-
+      The base of the project's API this stage sends a person's feedback to (its /feedback): the stage's own
+      (https://api.texttocad.dev/v1 for production's). Empty, the service offers no feedback: no Feedback button, and
+      /api/feedback answers 501. hosted_aws.py deploy --api sets it, and keeps it where not given.
+  MailFrom:
+    Type: String
+    Default: ""
+    Description: The address sign-in codes are mailed from (SES must have verified its domain); empty, none is mailed.
+  OriginSecret:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: >-
+      The value CloudFront sends the function with every request (x-cad-origin-secret), which vouches for the viewer's
+      address it gives. The deploy script makes it once a stage and keeps it in SSM, where the function reads it.
+  ReportsTo:
+    Type: String
+    Default: ""
+    Description: >-
+      The address a new report is mailed to, by the reports topic (SNS mails it once to confirm the subscription);
+      empty, none is mailed, and reports are read with hosted_aws.py reports.
+  ThrottleRate:
+    Type: Number
+    Default: 50
+    MinValue: 1
+    Description: The requests a second the HTTP API takes from everyone together, past which it answers 429.
+  ThrottleBurst:
+    Type: Number
+    Default: 100
+    MinValue: 1
+    Description: The burst above ThrottleRate the HTTP API takes at once.
+  AccountBytes:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    Description: >-
+      What an account's documents may hold together, in bytes; 0, the default, is no ceiling. With one, a commit or
+      an upload past it is refused 413 (cad_fun/storage.py).
+  ApiConcurrency:
+    Type: Number
+    Default: 50
+    MinValue: 0
+    Description: >-
+      The API function's reserved concurrency: the most requests it answers at once, every caller's together, of
+      which the waits for a task's end hold 60% at most (cad_fun/limits.py); 0 reserves none, for an account whose
+      own concurrency is too small to reserve from (its waits are then counted as of 50).
+  SweepGraceSeconds:
+    Type: Number
+    Default: 86400
+    MinValue: 60
+    Description: >-
+      How old bytes no document names must be before the sweep takes them, and how long a deleted account's last
+      trace is kept (cad_fun/sweeper.py): a day, so an upload in flight is never taken; a trial shortens it.
+  Boundary:
+    Type: String
+    Default: ""
+    Description: >-
+      The managed policy every role of the stack is held within (its permissions boundary), by its ARN: the one the
+      stage's deploy role is made with (deploy-role.yaml), which that role must put on any role it makes or changes.
+      Empty, the roles have none (a stage deployed by its owner, with no deploy role).
+  # --- the CAD functions' parameters ---
+  ImageUri:
+    Type: String
+    Default: ""
+    Description: >-
+      The CAD functions' image in the stack's repository, by its digest (<repository>@sha256:<digest>); empty, the
+      stack has no CAD functions (the repository is there to push the image to first).
+  BuildConcurrency:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    Description: The most builds the stage runs at once, every account's together (the build function's reserved concurrency).
+  ReadConcurrency:
+    Type: Number
+    Default: 20
+    MinValue: 1
+    Description: The most reads the stage runs at once, every account's together (the read function's reserved concurrency).
+
+Conditions:
+  HasCode: !Not [!Equals [!Ref CodeKey, ""]]
+  IsProduction: !Equals [!Ref Stage, production]
+  HasMail: !And [!Condition HasCode, !Not [!Equals [!Ref MailFrom, ""]]]
+  HasOriginSecret: !Not [!Equals [!Ref OriginSecret, ""]]
+  HasReportsTo: !And [!Condition HasCode, !Not [!Equals [!Ref ReportsTo, ""]]]
+  HasWork: !And [!Condition HasCode, !Not [!Equals [!Ref ImageUri, ""]]]  # the CAD functions
+  HasOrigin: !Not [!Equals [!Ref Origin, ""]]
+  HasDomain: !And [!Not [!Equals [!Ref Domain, ""]], !Not [!Equals [!Ref CertificateArn, ""]]]
+  HasFormerDomains: !And [!Condition HasDomain, !Not [!Equals [!Ref FormerDomains, ""]]]
+  HasApiConcurrency: !Not [!Equals [!Ref ApiConcurrency, 0]]
+  HasBoundary: !Not [!Equals [!Ref Boundary, ""]]
+
+Resources:
+  # --- the bucket ----------------------------------------------------------------------------------------------------
+  # accounts/<account>/blobs/<sha256>: each file's bytes, written once. accounts/<account>/derived/: what a page draws
+  # of them (service/cad_fun/pieces.py). site/: the static site CloudFront serves. deploy/: the function's packages.
+  # tmp/: what is kept a day (what a task's function reads and leaves; an answer written for a link).
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      LifecycleConfiguration:
+        Rules:
+          - Id: tmp-a-day
+            Status: Enabled
+            Prefix: tmp/
+            ExpirationInDays: 1
+          - Id: packages-a-month
+            Status: Enabled
+            Prefix: deploy/
+            ExpirationInDays: 30
+          - Id: held-a-year  # a document taken down: its files, preserved (cad_fun/moderation.py)
+            Status: Enabled
+            Prefix: held/
+            ExpirationInDays: 365
+          - Id: unfinished-uploads-a-week
+            Status: Enabled
+            AbortIncompleteMultipartUpload: {DaysAfterInitiation: 7}
+      # A file's bytes are read by a link the function signs (GET /api/documents/<id>/file), from the page's origin,
+      # and written by one (POST /api/uploads), from wherever a client sends them.
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods: [GET, HEAD, PUT]
+            AllowedOrigins: ["*"]
+            AllowedHeaders: ["*"]
+            ExposedHeaders: [Content-Length, Content-Range, ETag]
+            MaxAge: 3600
+
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt Bucket.Arn, !Sub "${Bucket.Arn}/*"]
+            Condition: {Bool: {"aws:SecureTransport": "false"}}
+          - !If
+            - HasCode
+            - Sid: CloudFrontReadsTheSite
+              Effect: Allow
+              Principal: {Service: cloudfront.amazonaws.com}
+              Action: s3:GetObject
+              Resource: !Sub "${Bucket.Arn}/site/*"
+              Condition:
+                StringEquals:
+                  "AWS:SourceArn": !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
+            - !Ref AWS::NoValue
+
+  # --- the tables ----------------------------------------------------------------------------------------------------
+  # Each on demand: nothing is paid while nothing is read or written.
+  # id -> seq (the feed's last number), epoch (the feed's token, which its cursors name), created; deleting; and the
+  # sweep's: sweep_queue and sweep_due while it is queued, sweep_mark, sweep_gen and sweep_until (its lease)
+  Accounts:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: !If [IsProduction, true, false]}
+      AttributeDefinitions:
+        - {AttributeName: id, AttributeType: S}
+        - {AttributeName: sweep_queue, AttributeType: S}
+        - {AttributeName: sweep_due, AttributeType: N}
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+      GlobalSecondaryIndexes:
+        - IndexName: sweep-due  # the accounts queued for the sweeper (or being deleted), the soonest due first
+          KeySchema:
+            - {AttributeName: sweep_queue, KeyType: HASH}
+            - {AttributeName: sweep_due, KeyType: RANGE}
+          Projection: {ProjectionType: KEYS_ONLY}
+
+  Documents:  # id -> account, kind, name, version, files, facts, parameters, created, updated, starred, seq
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: !If [IsProduction, true, false]}
+      AttributeDefinitions:
+        - {AttributeName: id, AttributeType: S}
+        - {AttributeName: account, AttributeType: S}
+        - {AttributeName: updated, AttributeType: N}
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+      GlobalSecondaryIndexes:
+        - IndexName: account-updated  # an account's documents, the last changed first
+          KeySchema:
+            - {AttributeName: account, KeyType: HASH}
+            - {AttributeName: updated, KeyType: RANGE}
+          Projection: {ProjectionType: ALL}
+
+  Feed:  # (account, seq) -> document, version, places, at; kept until expires
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      StreamSpecification: {StreamViewType: NEW_IMAGE}  # each change, read by the event socket's publisher
+      AttributeDefinitions:
+        - {AttributeName: account, AttributeType: S}
+        - {AttributeName: seq, AttributeType: N}
+      KeySchema:
+        - {AttributeName: account, KeyType: HASH}
+        - {AttributeName: seq, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  Tokens:  # digest (a personal token's SHA-256) -> id, account, name, scopes, created, expires, used
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      AttributeDefinitions:
+        - {AttributeName: digest, AttributeType: S}
+        - {AttributeName: account, AttributeType: S}
+        - {AttributeName: created, AttributeType: S}
+      KeySchema: [{AttributeName: digest, KeyType: HASH}]
+      GlobalSecondaryIndexes:
+        - IndexName: account-created  # an account's tokens, as /account and GET /v1/tokens list them
+          KeySchema:
+            - {AttributeName: account, KeyType: HASH}
+            - {AttributeName: created, KeyType: RANGE}
+          Projection: {ProjectionType: ALL}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  Views:  # (account, key): view:<id> -> surface, thread, model, seen, focused, hidden, requests; opened -> at, pending
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: account, AttributeType: S}
+        - {AttributeName: key, AttributeType: S}
+      KeySchema:
+        - {AttributeName: account, KeyType: HASH}
+        - {AttributeName: key, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  # --- the API function ----------------------------------------------------------------------------------------------
+  ApiLog:
+    Type: AWS::Logs::LogGroup
+    Condition: HasCode
+    Properties:
+      LogGroupName: !Sub /aws/lambda/cad-fun-${Stage}-api
+      RetentionInDays: 14
+
+  # What the API reads, and no more: the accounts' bytes (it signs links to them) and the static site's page, and the
+  # tables; and the bucket's listing, without which S3 answers a file that is not there as refused, not as missing. A
+  # later stage's routes that change something add their own writes.
+  ApiRole:
+    Type: AWS::IAM::Role
+    Condition: HasCode
+    Properties:
+      PermissionsBoundary: !If [HasBoundary, !Ref Boundary, !Ref AWS::NoValue]
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: api
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${ApiLog.Arn}"
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: [!Sub "${Bucket.Arn}/accounts/*/blobs/*", !Sub "${Bucket.Arn}/site/*"]
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Bucket.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query]
+                Resource:
+                  - !GetAtt Accounts.Arn
+                  - !GetAtt Documents.Arn
+                  - !Sub "${Documents.Arn}/index/account-updated"
+                  - !GetAtt Feed.Arn
+                  - !GetAtt Tokens.Arn
+              # An account's documents changed: a commit, a star, a share, a delete, each one transaction of the
+              # account's number, the document (and its name) and the change in its feed; its settings kept.
+              - Effect: Allow
+                Action: [dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:ConditionCheckItem]
+                Resource: [!GetAtt Accounts.Arn, !GetAtt Documents.Arn, !GetAtt Feed.Arn]
+              - Effect: Allow
+                Action: dynamodb:BatchGetItem  # the documents a view's sync watches (cad_sync), read together
+                Resource: !GetAtt Documents.Arn
+              # A file's bytes written by a link the function signs (POST /api/uploads), once, at their digest, or by
+              # the MCP server (cad_push, and cad_clone's copy of a share's).
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "${Bucket.Arn}/accounts/*/blobs/*"
+              # The MCP server's views of the account's documents, and the agent's requests waiting for them.
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query]
+                Resource: !GetAtt Views.Arn
+
+  Api:
+    Type: AWS::Lambda::Function
+    Condition: HasCode
+    Properties:
+      FunctionName: !Sub cad-fun-${Stage}-api
+      Description: cad-fun's API, the local viewer service's routes over S3 and DynamoDB
+      Runtime: python3.13
+      Architectures: [arm64]
+      Handler: cad_fun.function.handler
+      MemorySize: 1024
+      Timeout: 29
+      # The most instances answering at once: what every caller together may cost, a second, is at most this many
+      # functions' seconds (the moderation section's limits); the rest of the account's concurrency is the others'.
+      # The function is told it too (API_CONCURRENCY), and keeps 40% of it from the waits for a task's end.
+      ReservedConcurrentExecutions: !If [HasApiConcurrency, !Ref ApiConcurrency, !Ref AWS::NoValue]
+      Role: !GetAtt ApiRole.Arn
+      Code:
+        S3Bucket: !Ref Bucket
+        S3Key: !Ref CodeKey
+      LoggingConfig:
+        LogGroup: !Ref ApiLog
+      Environment:
+        Variables:
+          BUCKET: !Ref Bucket
+          ACCOUNTS_TABLE: !Ref Accounts
+          DOCUMENTS_TABLE: !Ref Documents
+          FEED_TABLE: !Ref Feed
+          TOKENS_TABLE: !Ref Tokens
+          CODE_DIGEST: !Ref CodeDigest
+          IDENTITIES_TABLE: !Ref Identities
+          SESSIONS_TABLE: !Ref Sessions
+          CODES_TABLE: !Ref Codes
+          OAUTH_TABLE: !Ref OAuth
+          VIEWS_TABLE: !Ref Views
+          ORIGIN: !If [HasOrigin, !Ref Origin, !If [HasDomain, !Sub "https://${Domain}", ""]]
+          MCP_ORIGIN: !If [HasOrigin, !Ref Origin, !If [HasDomain, !Sub "https://${Domain}", ""]]
+          SECRETS_PATH: !Sub /cad-fun/${Stage}/
+          MAIL_FROM: !Ref MailFrom
+          API_URL: !Ref ApiUrl
+          SWEEPER_FUNCTION: !Sub cad-fun-${Stage}-sweeper
+          SWEEP_GRACE_SECONDS: !Ref SweepGraceSeconds
+          MODERATION_TABLE: !Ref Moderation
+          REPORTS_TOPIC: !Ref Reports
+          API_CONCURRENCY: !Ref ApiConcurrency
+          ACCOUNT_BYTES: !Ref AccountBytes
+          STAGE: !Ref Stage
+          # The CAD functions (below): where the stack has none, the API offers no task and no CAD tool.
+          TASKS_TABLE: !Ref Tasks
+          BUILD_FUNCTION: !If [HasWork, !Sub "cad-fun-${Stage}-build", ""]
+          READ_FUNCTION: !If [HasWork, !Sub "cad-fun-${Stage}-read", ""]
+
+  # The function's HTTP API, which CloudFront forwards to: every request, as payload 2.0, to the function, and its
+  # answer back as the function gave it (a function's URL renames WWW-Authenticate, which an HTTP API keeps). Its own
+  # address answers the same routes with the same credentials: every route asks who calls itself. An answer is
+  # waited on for at most 30 seconds (and CloudFront waits for an origin no longer than 60): nothing the API does
+  # takes longer, as every long piece of work is a task of its own.
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Condition: HasCode
+    Properties:
+      Name: !Sub cad-fun-${Stage}-api
+      ProtocolType: HTTP
+
+  HttpApiFunction:
+    Type: AWS::ApiGatewayV2::Integration
+    Condition: HasCode
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt Api.Arn
+      PayloadFormatVersion: "2.0"
+      TimeoutInMillis: 30000
+
+  HttpApiRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: HasCode
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: $default
+      Target: !Sub integrations/${HttpApiFunction}
+
+  # The stage's throttling (the moderation section's): ThrottleRate a second from everyone together, past which 429.
+  # It is the stage's cost ceiling, not any caller's limit: a total for everyone, so a lower one on a route would let
+  # one caller take that route from everyone. Each caller's own limits are counted in the function (limits.py), by
+  # account or, where no credential comes, by address.
+  HttpApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Condition: HasCode
+    DependsOn: HttpApiRoute
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingRateLimit: !Ref ThrottleRate
+        ThrottlingBurstLimit: !Ref ThrottleBurst
+
+  HttpApiInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: HasCode
+    Properties:
+      FunctionName: !Ref Api
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*"
+
+  # --- sign-in -------------------------------------------------------------------------------------------------------
+  # Accounts and how they sign in (GitHub, Google, an email code), the browser's sessions, the device flow cad login
+  # uses, personal tokens and the OAuth authorization server agent apps connect through (apps/hosted/service/
+  # cad_fun/auth). Its tables, each on demand, each item kept until it expires (the table's TTL; every read checks it
+  # too). Its secrets (the providers' client ids and secrets, the email codes' key) are SecureString parameters under
+  # /cad-fun/<stage>/, put by scripts/deploy/hosted_aws.py secrets: nothing secret is in this template.
+  Identities:  # id: identity:<provider>:<subject> -> account; address:<email> -> account
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: !If [IsProduction, true, false]}
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+
+  Sessions:  # digest (a session's SHA-256) -> account, created, used; kept until expires
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: digest, AttributeType: S}
+        - {AttributeName: account, AttributeType: S}
+      KeySchema: [{AttributeName: digest, KeyType: HASH}]
+      GlobalSecondaryIndexes:
+        - IndexName: account  # an account's sessions, which its deletion deletes
+          KeySchema: [{AttributeName: account, KeyType: HASH}]
+          Projection: {ProjectionType: KEYS_ONLY}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  Codes:  # id: code:<id> -> an email code's HMAC and tries; count:<what>:<digest> -> a rate's count; until expires
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  OAuth:  # (pk, sk) -> data (JSON): clients, grants, access tokens, consents, device flows; until expires
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  # What sign-in may do beside the API's reads: its tables; an account's tokens; an account's deletion begun (its
+  # item marked, the sweeper called without waiting for it, which deletes the rest); its secrets read; and a code
+  # mailed from MailFrom alone.
+  SigninPolicy:
+    Type: AWS::IAM::RolePolicy
+    Condition: HasCode
+    Properties:
+      RoleName: !Ref ApiRole
+      PolicyName: signin
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:Query]
+            Resource:
+              - !GetAtt Identities.Arn
+              - !GetAtt Sessions.Arn
+              - !GetAtt Codes.Arn
+              - !GetAtt OAuth.Arn
+              - !GetAtt Accounts.Arn
+              - !GetAtt Tokens.Arn
+              - !Sub "${Tokens.Arn}/index/account-created"
+          - Effect: Allow
+            Action: lambda:InvokeFunction
+            Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-sweeper"
+          - Effect: Allow  # the path is asked for with its slash, which its ARN keeps
+            Action: ssm:GetParametersByPath
+            Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cad-fun/${Stage}/"
+          - !If
+            - HasMail
+            - Effect: Allow
+              Action: ses:SendEmail
+              Resource: "*"
+              Condition: {StringEquals: {"ses:FromAddress": !Ref MailFrom}}
+            - !Ref AWS::NoValue
+
+  # --- moderation ----------------------------------------------------------------------------------------------------
+  # Reports, takedowns and what operators did (cad_fun/moderation.py, apps/hosted/ABUSE.md): the moderation table; the
+  # topic a new report is told by (cad_fun/reports.py), which mails ReportsTo where it is given; what the API function
+  # may do with them; the routes the HTTP API throttles apart (each the same function: HttpApiStage says how much); and
+  # the operator's policy, the least the deploy script's commands need (reports, takedown, restore, suspend,
+  # unsuspend, actions), to attach to whoever moderates: no route of the service is the operator's.
+  Moderation:  # (pk, sk): report/<id>, takedown/<document>, blocked/<sha256>, action/<id>; until expires
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: !If [IsProduction, true, false]}
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  Reports:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub cad-fun-${Stage}-reports
+      DisplayName: cad.fun reports
+
+  ReportsMail:
+    Type: AWS::SNS::Subscription
+    Condition: HasReportsTo
+    Properties:
+      TopicArn: !Ref Reports
+      Protocol: email
+      Endpoint: !Ref ReportsTo
+
+  # A report kept and told; a share held to the takedowns (the blocked bytes read together).
+  ModerationPolicy:
+    Type: AWS::IAM::RolePolicy
+    Condition: HasCode
+    Properties:
+      RoleName: !Ref ApiRole
+      PolicyName: moderation
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: [dynamodb:PutItem, dynamodb:BatchGetItem]
+            Resource: !GetAtt Moderation.Arn
+          - Effect: Allow
+            Action: sns:Publish
+            Resource: !Ref Reports
+
+  # The operator's: the stack's outputs read; the moderation table; a document's change (the account's number, the
+  # document, the change in its feed: Store.change's transaction); an account suspended or lifted; a document's files
+  # copied under held/ and deleted from there by a restore. Nothing else of the accounts' bytes, and no secret.
+  OperatorPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Condition: HasCode
+    Properties:
+      Description: !Sub What an operator of cad-fun-${Stage} needs for hosted_aws.py's moderation commands
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: cloudformation:DescribeStacks
+            Resource: !Ref AWS::StackId
+          - Effect: Allow
+            Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:Query, dynamodb:BatchGetItem]
+            Resource: !GetAtt Moderation.Arn
+          - Effect: Allow
+            Action: [dynamodb:GetItem, dynamodb:UpdateItem, dynamodb:PutItem, dynamodb:ConditionCheckItem]
+            Resource: [!GetAtt Accounts.Arn, !GetAtt Documents.Arn, !GetAtt Feed.Arn]
+          - Effect: Allow
+            Action: s3:GetObject
+            Resource: !Sub "${Bucket.Arn}/accounts/*/blobs/*"
+          - Effect: Allow
+            Action: [s3:PutObject, s3:DeleteObject]
+            Resource: !Sub "${Bucket.Arn}/held/*"
+
+  # --- the sweeper ---------------------------------------------------------------------------------------------------
+  # One function (cad_fun/sweeper.py), called by the API without waiting for it to delete an account just marked, by
+  # itself to go on with a deletion its time ran out on, and each hour by a rule, for the accounts queued and due
+  # (an account's bytes swept, a deletion that stopped taken up again). It runs a few seconds an hour when nothing is
+  # queued, and nothing between its calls.
+  SweeperLog:
+    Type: AWS::Logs::LogGroup
+    Condition: HasCode
+    Properties:
+      LogGroupName: !Sub /aws/lambda/cad-fun-${Stage}-sweeper
+      RetentionInDays: 14
+
+  # What the sweeper reads and deletes, and no more: the queue and an account's item (its lease, its tombstone);
+  # an account's rows of every table, found by its key or index and deleted in batches; its identities, each where it
+  # still names it; its bytes (listed under accounts/, deleted); its sockets closed; and itself called again. Of an
+  # account's tasks (the CAD functions' section): its rows, each task still going marked to stop, and what they left
+  # under the temporary prefix.
+  SweeperRole:
+    Type: AWS::IAM::Role
+    Condition: HasCode
+    Properties:
+      PermissionsBoundary: !If [HasBoundary, !Ref Boundary, !Ref AWS::NoValue]
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: sweeper
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${SweeperLog.Arn}"
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem]
+                Resource: !GetAtt Accounts.Arn
+              - Effect: Allow
+                Action: dynamodb:Query
+                Resource:
+                  - !Sub "${Accounts.Arn}/index/sweep-due"
+                  - !Sub "${Documents.Arn}/index/account-updated"
+                  - !GetAtt Feed.Arn
+                  - !Sub "${Tokens.Arn}/index/account-created"
+                  - !Sub "${Sessions.Arn}/index/account"
+                  - !GetAtt OAuth.Arn
+                  - !GetAtt Views.Arn
+                  - !Sub "${Connections.Arn}/index/account"
+                  - !GetAtt Tasks.Arn
+              - Effect: Allow
+                Action: dynamodb:GetItem  # a document the feed says changed, read again
+                Resource: !GetAtt Documents.Arn
+              - Effect: Allow
+                Action: dynamodb:BatchWriteItem
+                Resource:
+                  - !GetAtt Documents.Arn
+                  - !GetAtt Feed.Arn
+                  - !GetAtt Tokens.Arn
+                  - !GetAtt Sessions.Arn
+                  - !GetAtt OAuth.Arn
+                  - !GetAtt Views.Arn
+                  - !GetAtt Connections.Arn
+                  - !GetAtt Tasks.Arn
+              - Effect: Allow
+                Action: dynamodb:DeleteItem
+                Resource: !GetAtt Identities.Arn
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Bucket.Arn
+                Condition: {StringLike: {"s3:prefix": ["accounts/*", "tmp/tasks/*"]}}
+              - Effect: Allow
+                Action: s3:DeleteObject
+                Resource: !Sub "${Bucket.Arn}/accounts/*"
+              - Effect: Allow  # a deleted account's tasks: one still going marked to stop, what they left deleted
+                Action: [s3:PutObject, s3:DeleteObject]
+                Resource: !Sub "${Bucket.Arn}/tmp/tasks/*"
+              - Effect: Allow
+                Action: execute-api:ManageConnections
+                Resource: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${EventsApi}/events/*/@connections/*"
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-sweeper"
+
+  Sweeper:
+    Type: AWS::Lambda::Function
+    Condition: HasCode
+    Properties:
+      FunctionName: !Sub cad-fun-${Stage}-sweeper
+      Description: cad-fun's sweeper, an account's deletion and the sweep of the bytes no document names
+      Runtime: python3.13
+      Architectures: [arm64]
+      Handler: cad_fun.sweeper.handler
+      MemorySize: 512
+      Timeout: 300
+      Role: !GetAtt SweeperRole.Arn
+      Code:
+        S3Bucket: !Ref Bucket
+        S3Key: !Ref CodeKey
+      LoggingConfig:
+        LogGroup: !Ref SweeperLog
+      Environment:
+        Variables:
+          BUCKET: !Ref Bucket
+          ACCOUNTS_TABLE: !Ref Accounts
+          DOCUMENTS_TABLE: !Ref Documents
+          FEED_TABLE: !Ref Feed
+          TOKENS_TABLE: !Ref Tokens
+          IDENTITIES_TABLE: !Ref Identities
+          SESSIONS_TABLE: !Ref Sessions
+          OAUTH_TABLE: !Ref OAuth
+          VIEWS_TABLE: !Ref Views
+          CONNECTIONS_TABLE: !Ref Connections
+          EVENTS_ENDPOINT: !Sub "https://${EventsApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/events"
+          SWEEP_GRACE_SECONDS: !Ref SweepGraceSeconds
+          TASKS_TABLE: !Ref Tasks
+
+  # A call that fails is not tried again: the next hour's call takes up what is left.
+  SweeperCalls:
+    Type: AWS::Lambda::EventInvokeConfig
+    Condition: HasCode
+    Properties:
+      FunctionName: !Ref Sweeper
+      Qualifier: $LATEST
+      MaximumRetryAttempts: 0
+
+  SweeperSchedule:
+    Type: AWS::Events::Rule
+    Condition: HasCode
+    Properties:
+      Description: cad-fun's sweeper, each hour
+      ScheduleExpression: rate(1 hour)
+      State: ENABLED
+      Targets:
+        - Id: sweeper
+          Arn: !GetAtt Sweeper.Arn
+
+  SweeperScheduleInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: HasCode
+    Properties:
+      FunctionName: !Ref Sweeper
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt SweeperSchedule.Arn
+
+  # --- the event socket ----------------------------------------------------------------------------------------------
+  # /api/events as a WebSocket (cad_fun/event_socket.py): API Gateway holds each connection and calls the events
+  # function for its handshake, each message it sends and its end; the connections table says whose each is and
+  # what it watches; the feed table's stream calls the publisher (cad_fun/publisher.py) with each change, which
+  # says it to the account's connections that watch it. A connection costs its minutes and messages, and nothing runs
+  # between them.
+  Connections:  # connection -> account, via, origin, connected, expires, and its watch: documents, places, named, cursor
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: connection, AttributeType: S}
+        - {AttributeName: account, AttributeType: S}
+      KeySchema: [{AttributeName: connection, KeyType: HASH}]
+      GlobalSecondaryIndexes:
+        - IndexName: account  # an account's connections
+          KeySchema: [{AttributeName: account, KeyType: HASH}]
+          Projection: {ProjectionType: ALL}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  EventsApi:
+    Type: AWS::ApiGatewayV2::Api
+    Condition: HasCode
+    Properties:
+      Name: !Sub cad-fun-${Stage}-events
+      Description: cad-fun's event socket, /api/events
+      ProtocolType: WEBSOCKET
+      # Every message is the default route's: the socket's messages name no action.
+      RouteSelectionExpression: $request.body.action
+
+  EventsIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Condition: HasCode
+    Properties:
+      ApiId: !Ref EventsApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Events.Arn}/invocations"
+
+  EventsConnect:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: HasCode
+    Properties:
+      ApiId: !Ref EventsApi
+      RouteKey: $connect
+      AuthorizationType: NONE  # the function asks who is asking, as every route of the service does
+      Target: !Sub integrations/${EventsIntegration}
+
+  EventsDisconnect:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: HasCode
+    Properties:
+      ApiId: !Ref EventsApi
+      RouteKey: $disconnect
+      Target: !Sub integrations/${EventsIntegration}
+
+  EventsDefault:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: HasCode
+    Properties:
+      ApiId: !Ref EventsApi
+      RouteKey: $default
+      RouteResponseSelectionExpression: $default  # the function's answer is said back on the connection
+      Target: !Sub integrations/${EventsIntegration}
+
+  EventsDefaultResponse:
+    Type: AWS::ApiGatewayV2::RouteResponse
+    Condition: HasCode
+    Properties:
+      ApiId: !Ref EventsApi
+      RouteId: !Ref EventsDefault
+      RouteResponseKey: $default
+
+  # The API's one stage, whose name is its path: CloudFront asks /events for /api/events (EventsRequest).
+  EventsStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Condition: HasCode
+    DependsOn: [EventsConnect, EventsDisconnect, EventsDefault, EventsDefaultResponse]
+    Properties:
+      ApiId: !Ref EventsApi
+      StageName: events
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 100
+        ThrottlingBurstLimit: 200
+
+  EventsInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: HasCode
+    Properties:
+      FunctionName: !Ref Events
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${EventsApi}/*"
+
+  EventsLog:
+    Type: AWS::Logs::LogGroup
+    Condition: HasCode
+    Properties:
+      LogGroupName: !Sub /aws/lambda/cad-fun-${Stage}-events
+      RetentionInDays: 14
+
+  # What a handshake and a watch read (who is asking: a personal token, whose last use it notes, an access token, a
+  # session, an account's suspension; the account's documents and its feed), the account's requests it counts (the
+  # codes table, as the API function does), the connections it keeps, and a message said to a connection of this
+  # API's. Of the stage's secrets, the origin secret alone: a handshake without it did not come through CloudFront.
+  EventsRole:
+    Type: AWS::IAM::Role
+    Condition: HasCode
+    Properties:
+      PermissionsBoundary: !If [HasBoundary, !Ref Boundary, !Ref AWS::NoValue]
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: events
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${EventsLog.Arn}"
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query]
+                Resource:
+                  - !GetAtt Accounts.Arn
+                  - !GetAtt Documents.Arn
+                  - !Sub "${Documents.Arn}/index/account-updated"
+                  - !GetAtt Feed.Arn
+                  - !GetAtt Tokens.Arn
+                  - !GetAtt Sessions.Arn
+                  - !GetAtt OAuth.Arn
+              - Effect: Allow
+                Action: dynamodb:UpdateItem  # a personal token's last use
+                Resource: !GetAtt Tokens.Arn
+              - Effect: Allow
+                Action: [dynamodb:UpdateItem, dynamodb:PutItem]  # the account's requests counted (limits)
+                Resource: !GetAtt Codes.Arn
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cad-fun/${Stage}/origin-secret"
+              - Effect: Allow
+                Action: dynamodb:BatchGetItem  # the documents a watch names, read together
+                Resource: !GetAtt Documents.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem]
+                Resource: !GetAtt Connections.Arn
+              - Effect: Allow
+                Action: execute-api:ManageConnections
+                Resource: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${EventsApi}/events/*/@connections/*"
+
+  Events:
+    Type: AWS::Lambda::Function
+    Condition: HasCode
+    Properties:
+      FunctionName: !Sub cad-fun-${Stage}-events
+      Description: cad-fun's event socket, the WebSocket API's handshakes and messages
+      Runtime: python3.13
+      Architectures: [arm64]
+      Handler: cad_fun.event_socket.handler
+      MemorySize: 1024
+      Timeout: 29  # as long as API Gateway waits for it
+      Role: !GetAtt EventsRole.Arn
+      Code:
+        S3Bucket: !Ref Bucket
+        S3Key: !Ref CodeKey
+      LoggingConfig:
+        LogGroup: !Ref EventsLog
+      Environment:
+        Variables:
+          BUCKET: !Ref Bucket
+          ACCOUNTS_TABLE: !Ref Accounts
+          DOCUMENTS_TABLE: !Ref Documents
+          FEED_TABLE: !Ref Feed
+          TOKENS_TABLE: !Ref Tokens
+          CONNECTIONS_TABLE: !Ref Connections
+          EVENTS_ENDPOINT: !Sub "https://${EventsApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/events"
+          CODE_DIGEST: !Ref CodeDigest
+          IDENTITIES_TABLE: !Ref Identities
+          SESSIONS_TABLE: !Ref Sessions
+          CODES_TABLE: !Ref Codes
+          OAUTH_TABLE: !Ref OAuth
+          ORIGIN_SECRET_PARAMETER: !Sub /cad-fun/${Stage}/origin-secret
+          STAGE: !Ref Stage  # production answers no handshake without the origin secret (function.through_cloudfront)
+          ORIGIN: !If [HasOrigin, !Ref Origin, !If [HasDomain, !Sub "https://${Domain}", ""]]
+          MCP_ORIGIN: !If [HasOrigin, !Ref Origin, !If [HasDomain, !Sub "https://${Domain}", ""]]
+
+  PublisherLog:
+    Type: AWS::Logs::LogGroup
+    Condition: HasCode
+    Properties:
+      LogGroupName: !Sub /aws/lambda/cad-fun-${Stage}-publisher
+      RetentionInDays: 14
+
+  # What the publisher reads (the feed's stream, an account's connections, its documents and its feed's epoch), the
+  # row of a connection that is gone, which it deletes, and a message said to a connection of this API's.
+  PublisherRole:
+    Type: AWS::IAM::Role
+    Condition: HasCode
+    Properties:
+      PermissionsBoundary: !If [HasBoundary, !Ref Boundary, !Ref AWS::NoValue]
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: publisher
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${PublisherLog.Arn}"
+              - Effect: Allow
+                Action: [dynamodb:DescribeStream, dynamodb:GetRecords, dynamodb:GetShardIterator]
+                Resource: !GetAtt Feed.StreamArn
+              - Effect: Allow
+                Action: dynamodb:ListStreams
+                Resource: "*"
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query]
+                Resource:
+                  - !GetAtt Accounts.Arn
+                  - !GetAtt Documents.Arn
+                  - !Sub "${Documents.Arn}/index/account-updated"
+              - Effect: Allow
+                Action: [dynamodb:Query, dynamodb:DeleteItem]
+                Resource:
+                  - !GetAtt Connections.Arn
+                  - !Sub "${Connections.Arn}/index/account"
+              - Effect: Allow
+                Action: execute-api:ManageConnections
+                Resource: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${EventsApi}/events/*/@connections/*"
+
+  Publisher:
+    Type: AWS::Lambda::Function
+    Condition: HasCode
+    Properties:
+      FunctionName: !Sub cad-fun-${Stage}-publisher
+      Description: cad-fun's event publisher, each change of the feed said to the sockets that watch it
+      Runtime: python3.13
+      Architectures: [arm64]
+      Handler: cad_fun.publisher.handler
+      MemorySize: 1024
+      Timeout: 30
+      Role: !GetAtt PublisherRole.Arn
+      Code:
+        S3Bucket: !Ref Bucket
+        S3Key: !Ref CodeKey
+      LoggingConfig:
+        LogGroup: !Ref PublisherLog
+      Environment:
+        Variables:
+          BUCKET: !Ref Bucket
+          ACCOUNTS_TABLE: !Ref Accounts
+          DOCUMENTS_TABLE: !Ref Documents
+          FEED_TABLE: !Ref Feed
+          TOKENS_TABLE: !Ref Tokens
+          CONNECTIONS_TABLE: !Ref Connections
+          EVENTS_ENDPOINT: !Sub "https://${EventsApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/events"
+          CODE_DIGEST: !Ref CodeDigest
+          IDENTITIES_TABLE: !Ref Identities
+          SESSIONS_TABLE: !Ref Sessions
+          CODES_TABLE: !Ref Codes
+          OAUTH_TABLE: !Ref OAuth
+          ORIGIN: !If [HasOrigin, !Ref Origin, !If [HasDomain, !Sub "https://${Domain}", ""]]
+          MCP_ORIGIN: !If [HasOrigin, !Ref Origin, !If [HasDomain, !Sub "https://${Domain}", ""]]
+
+  # The feed's stream, read as soon as a change is written (no waiting for a batch to fill): each change written (a
+  # row the table's TTL takes is none), an account's in order; a batch that fails is tried twice more, then dropped (a
+  # page reads what it missed when it next connects with its cursor).
+  PublisherSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Condition: HasCode
+    Properties:
+      EventSourceArn: !GetAtt Feed.StreamArn
+      FunctionName: !Ref Publisher
+      StartingPosition: LATEST
+      BatchSize: 100
+      MaximumBatchingWindowInSeconds: 0
+      MaximumRetryAttempts: 2
+      MaximumRecordAgeInSeconds: 300
+      BisectBatchOnFunctionError: true
+      FilterCriteria:
+        Filters:
+          - Pattern: '{"eventName": ["INSERT"]}'
+
+  # What CloudFront asks its origins for /api/events: a WebSocket's handshake goes to the WebSocket API, at its stage's
+  # path (the API answers no other), and anything else to the API function, which answers that the events are a
+  # WebSocket; each with the host the viewer asked for, which a browser's Origin is held to. A handshake is known by
+  # its Sec-WebSocket-Key: a function is not shown the Upgrade and Connection headers. The API function is also given
+  # the viewer's address, as ForwardedHost gives it (its origin adds the secret that vouches for it); a handshake is
+  # given none: the socket counts no limit by address, and the WebSocket API's origin carries no secret.
+  EventsRequest:
+    Type: AWS::CloudFront::Function
+    Condition: HasCode
+    Properties:
+      Name: !Sub cad-fun-${Stage}-events-request
+      AutoPublish: true
+      FunctionConfig:
+        Comment: /api/events upgraded goes to the WebSocket API's stage, else to the API function
+        Runtime: cloudfront-js-2.0
+      FunctionCode: !Sub
+        - |
+          import cf from 'cloudfront';
+          var CANONICAL = '${Canonical}';
+          function canonical(request) {
+            if (!CANONICAL || request.headers.host.value === CANONICAL) return null;
+            if (request.method !== 'GET' && request.method !== 'HEAD') {
+              return {statusCode: 403, statusDescription: 'Forbidden', headers: {'cache-control': {value: 'no-store'}}};
+            }
+            var query = [];
+            for (var name in request.querystring) {
+              var field = request.querystring[name];
+              var values = field.multiValue ? field.multiValue : [field];
+              for (var i = 0; i < values.length; i++) {
+                query.push(values[i].value === '' ? name : name + '=' + values[i].value);
+              }
+            }
+            var location = 'https://' + CANONICAL + request.uri + (query.length ? '?' + query.join('&') : '');
+            return {statusCode: 308, statusDescription: 'Permanent Redirect',
+                    headers: {location: {value: location}, 'cache-control': {value: 'no-store'}}};
+          }
+          function handler(event) {
+            var request = event.request;
+            var elsewhere = canonical(request);
+            if (elsewhere) return elsewhere;
+            request.headers['x-forwarded-host'] = {value: request.headers.host.value};
+            if (request.headers['sec-websocket-key']) {
+              delete request.headers['x-viewer-address'];
+              request.uri = '/events';
+            } else {
+              request.headers['x-viewer-address'] = {value: event.viewer.ip};
+              cf.selectRequestOriginById('api');
+            }
+            return request;
+          }
+        - Canonical: !If [HasDomain, !Ref Domain, ""]
+
+  # --- the CAD functions ---------------------------------------------------------------------------------------------
+  # What runs a task (service/cad_fun/tasks.py): a build of a model from its code, and the command's verbs on a
+  # document. Two functions of one container image (Dockerfile), each isolated by tenant, the account: an instance
+  # serves one account for its whole life, so what one account's code leaves in an instance's memory or its /tmp no
+  # other account's invocation meets. An account's code can read what its function holds, so a CAD function holds
+  # nothing of the service's: its role writes its log and no more, and a task's files come and go by links the API
+  # signs for that task alone. Both run in a network with no route out: two private subnets whose one route table
+  # holds the gateway endpoint for S3 (which costs nothing) and nothing else -- no internet gateway, no NAT gateway,
+  # no interface endpoint -- so an account's code reaches this stack's bucket, by those links, and no other
+  # address. What a function left is settled by the service: as the task is read, and by the finish function, which
+  # Lambda sends each invocation's end to. Nothing here is provisioned: a function costs while it runs, the image
+  # what its bytes cost to keep.
+
+  # The image's repository: the deploy script pushes the image here, then names it to the stack by its digest.
+  Images:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Sub cad-fun-${Stage}
+      EmptyOnDelete: true
+      ImageScanningConfiguration: {ScanOnPush: false}
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules": [{"rulePriority": 1, "description": "the last three images",
+          "selection": {"tagStatus": "any", "countType": "imageCountMoreThan", "countNumber": 3},
+          "action": {"type": "expire"}}]}
+      RepositoryPolicyText:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: LambdaPullsTheImage
+            Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
+            Condition:
+              StringLike:
+                "aws:sourceArn": !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-*"
+
+  # The tasks (service/cad_fun/tasks.py): (account, sk) -> a task (task:<id>), what an account runs now (run:<id>)
+  # and the build of a module going now (lock:<name>); each deleted at its expires.
+  Tasks:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub cad-fun-${Stage}-tasks
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: account, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: account, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  # What the service may do for a task beside the API's own (which commits what a task made, as it commits any
+  # document): ask either function to run one (by its name, which the API works out from its own), sign, read and
+  # clear what is under a task's prefix.
+  TasksPolicy:
+    Type: AWS::IAM::RolePolicy
+    Condition: HasCode
+    Properties:
+      RoleName: !Ref ApiRole
+      PolicyName: tasks
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:Query]
+            Resource: !GetAtt Tasks.Arn
+          - Effect: Allow
+            Action: lambda:InvokeFunction
+            Resource:
+              - !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-build"
+              - !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-read"
+          - Effect: Allow
+            Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+            Resource: !Sub "${Bucket.Arn}/tmp/tasks/*"
+          # What a page draws of a document, and a document written as another file (service/cad_fun/pieces.py):
+          # kept under the account from what a task of the read function left, read by the API for a page's reads
+          # and by the links it signs; an answer too long for a function written for a day, in parts where it is
+          # copied out of what is kept. The sweeper deletes them, with the bytes they were made of.
+          - Effect: Allow
+            Action: [s3:GetObject, s3:PutObject]
+            Resource: [!Sub "${Bucket.Arn}/accounts/*/derived/*", !Sub "${Bucket.Arn}/tmp/answers/*"]
+          - Effect: Allow
+            Action: s3:AbortMultipartUpload
+            Resource: !Sub "${Bucket.Arn}/tmp/answers/*"
+
+  # What settles a task as its invocation ends (cad_fun.tasks.finished): the API's own package and role (its
+  # moderation policy among it: a task's commit is held to the takedowns), asked by Lambda alone, with each
+  # invocation's end. A task read meanwhile is settled by the API itself. It knows the CAD functions by their
+  # names, as the API does: a build's document committed here has what its page draws started.
+  Finish:
+    Type: AWS::Lambda::Function
+    Condition: HasWork
+    DependsOn: [TasksPolicy, ModerationPolicy]
+    Properties:
+      FunctionName: !Sub cad-fun-${Stage}-finish
+      Description: cad-fun's tasks settled as their invocations end
+      Runtime: python3.13
+      Architectures: [arm64]
+      Handler: cad_fun.tasks.finished
+      MemorySize: 1024
+      Timeout: 120
+      Role: !GetAtt ApiRole.Arn
+      Code:
+        S3Bucket: !Ref Bucket
+        S3Key: !Ref CodeKey
+      LoggingConfig:
+        LogGroup: !Ref ApiLog
+      Environment:
+        Variables:
+          BUCKET: !Ref Bucket
+          ACCOUNTS_TABLE: !Ref Accounts
+          DOCUMENTS_TABLE: !Ref Documents
+          FEED_TABLE: !Ref Feed
+          TOKENS_TABLE: !Ref Tokens
+          TASKS_TABLE: !Ref Tasks
+          BUILD_FUNCTION: !Sub "cad-fun-${Stage}-build"
+          READ_FUNCTION: !Sub "cad-fun-${Stage}-read"
+          MODERATION_TABLE: !Ref Moderation  # a task's commit is held to the takedowns, as the API's is
+          ACCOUNT_BYTES: !Ref AccountBytes  # and to the account's budget
+          CODE_DIGEST: !Ref CodeDigest
+
+  # The network: no gateway to the internet and no NAT, so nothing in it has a route out; the gateway endpoint for
+  # S3 is its only way anywhere, let through to what a task's links name in this stack's bucket alone: the
+  # accounts' bytes read, a task's prefix read and written. Its resolver, which answers whatever asks it from inside
+  # whatever the routes are, is held to one name (WorkNames): a question is a way out too.
+  WorkNetwork:
+    Type: AWS::EC2::VPC
+    Condition: HasWork
+    Properties:
+      CidrBlock: 10.71.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{Key: Name, Value: !Sub "cad-fun-${Stage}"}]
+
+  WorkSubnetA:
+    Type: AWS::EC2::Subnet
+    Condition: HasWork
+    Properties:
+      VpcId: !Ref WorkNetwork
+      CidrBlock: 10.71.0.0/20
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags: [{Key: Name, Value: !Sub "cad-fun-${Stage}-a"}]
+
+  WorkSubnetB:
+    Type: AWS::EC2::Subnet
+    Condition: HasWork
+    Properties:
+      VpcId: !Ref WorkNetwork
+      CidrBlock: 10.71.16.0/20
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags: [{Key: Name, Value: !Sub "cad-fun-${Stage}-b"}]
+
+  WorkRoutes:
+    Type: AWS::EC2::RouteTable
+    Condition: HasWork
+    Properties:
+      VpcId: !Ref WorkNetwork
+      Tags: [{Key: Name, Value: !Sub "cad-fun-${Stage}"}]
+
+  WorkRoutesA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: HasWork
+    Properties: {SubnetId: !Ref WorkSubnetA, RouteTableId: !Ref WorkRoutes}
+
+  WorkRoutesB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: HasWork
+    Properties: {SubnetId: !Ref WorkSubnetB, RouteTableId: !Ref WorkRoutes}
+
+  WorkBucketEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: HasWork
+    Properties:
+      VpcEndpointType: Gateway
+      VpcId: !Ref WorkNetwork
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.s3
+      RouteTableIds: [!Ref WorkRoutes]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: [!Sub "${Bucket.Arn}/accounts/*/blobs/*", !Sub "${Bucket.Arn}/tmp/tasks/*"]
+          - Effect: Allow
+            Principal: "*"
+            Action: s3:PutObject
+            Resource: !Sub "${Bucket.Arn}/tmp/tasks/*"
+
+  # The names the network's resolver answers: the bucket's own, where a task's links are, and no other. A name asked
+  # is carried out to whoever serves its zone and an answer comes back, so a resolver that answers any name is a
+  # way out and in for code that has no route (a few hundred bytes a second): every other name is answered as one
+  # that does not exist. The bucket's name is answered whatever names S3's own answer goes through (its aliases).
+  # A list costs by the names it holds ($0.0005 a name a month: two names here) and a question $0.60 a million;
+  # nothing by the hour.
+  WorkNames:
+    Type: AWS::Route53Resolver::FirewallDomainList
+    Condition: HasWork
+    Properties:
+      Name: !Sub cad-fun-${Stage}-bucket
+      Domains: [!Sub "${Bucket}.s3.${AWS::Region}.amazonaws.com."]
+
+  WorkOtherNames:
+    Type: AWS::Route53Resolver::FirewallDomainList
+    Condition: HasWork
+    Properties:
+      Name: !Sub cad-fun-${Stage}-every-other
+      Domains: ["*."]
+
+  WorkNamesRules:
+    Type: AWS::Route53Resolver::FirewallRuleGroup
+    Condition: HasWork
+    Properties:
+      Name: !Sub cad-fun-${Stage}
+      FirewallRules:
+        - Priority: 100
+          Action: ALLOW
+          FirewallDomainListId: !Ref WorkNames
+          FirewallDomainRedirectionAction: TRUST_REDIRECTION_DOMAIN
+        - Priority: 200
+          Action: BLOCK
+          BlockResponse: NXDOMAIN
+          FirewallDomainListId: !Ref WorkOtherNames
+
+  WorkNamesHeld:
+    Type: AWS::Route53Resolver::FirewallRuleGroupAssociation
+    Condition: HasWork
+    Properties:
+      Name: !Sub cad-fun-${Stage}
+      FirewallRuleGroupId: !Ref WorkNamesRules
+      VpcId: !Ref WorkNetwork
+      Priority: 101
+      MutationProtection: DISABLED
+
+  # Where the firewall cannot be asked (an outage of its own), the resolver answers no name at all rather than every
+  # name: a network is made failing closed, and open the firewall's outage would be the way out its rules close.
+  # Nothing here says so, because nothing can: AWS::Route53Resolver::FirewallConfig takes a setting other than a
+  # network's own and refuses this one ("DISABLED is the default (unmanaged) value"). A deploy reads the setting
+  # instead, and stops where it is anything else (scripts/deploy/hosted_aws.py's names_closed; the output
+  # WorkNetwork is for it).
+
+  WorkGroup:  # nothing comes in; what goes out is HTTPS, which only the endpoint carries anywhere
+    Type: AWS::EC2::SecurityGroup
+    Condition: HasWork
+    Properties:
+      GroupDescription: !Sub "cad-fun-${Stage}: the CAD functions"
+      VpcId: !Ref WorkNetwork
+      SecurityGroupEgress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0}
+
+  BuildLog:
+    Type: AWS::Logs::LogGroup
+    Condition: HasWork
+    Properties:
+      LogGroupName: !Sub /aws/lambda/cad-fun-${Stage}-build
+      RetentionInDays: 14
+
+  ReadLog:
+    Type: AWS::Logs::LogGroup
+    Condition: HasWork
+    Properties:
+      LogGroupName: !Sub /aws/lambda/cad-fun-${Stage}-read
+      RetentionInDays: 14
+
+  # What a CAD function may do: write its own log, and no more. An account's code can read its function's
+  # credentials (it runs as the function's user), so there is nothing here for it to take: nothing of an account's,
+  # nothing of the service's. A role each, so neither writes the other's log.
+  BuildRole:
+    Type: AWS::IAM::Role
+    Condition: HasWork
+    Properties:
+      PermissionsBoundary: !If [HasBoundary, !Ref Boundary, !Ref AWS::NoValue]
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: log
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt BuildLog.Arn
+
+  ReadRole:
+    Type: AWS::IAM::Role
+    Condition: HasWork
+    Properties:
+      PermissionsBoundary: !If [HasBoundary, !Ref Boundary, !Ref AWS::NoValue]
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: log
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt ReadLog.Arn
+
+  # What Lambda does in a function's name with its role, outside the function: hold its place in the network (an
+  # interface made in this stack's two subnets with its one security group, nowhere else; an interface deleted, which
+  # Lambda takes for every resource of the account's in the region and with no condition, or it refuses to make the
+  # function; EC2 answers a description only for every resource) and send each invocation's end to the finish
+  # function. The credentials a function itself holds are refused both: every request made with them carries the
+  # function they were given to (lambda:SourceFunctionArn), wherever it is made from, and Lambda's own carry none.
+  WorkPolicy:
+    Type: AWS::IAM::Policy
+    Condition: HasWork
+    Properties:
+      PolicyName: work
+      Roles: [!Ref BuildRole, !Ref ReadRole]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: ec2:CreateNetworkInterface
+            Resource:
+              - !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:network-interface/*"
+              - !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/${WorkSubnetA}"
+              - !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/${WorkSubnetB}"
+              - !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/${WorkGroup.GroupId}"
+          - Effect: Allow
+            Action: [ec2:DeleteNetworkInterface, ec2:AssignPrivateIpAddresses, ec2:UnassignPrivateIpAddresses]
+            Resource: !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:*/*"
+          - Effect: Allow
+            Action: [ec2:DescribeNetworkInterfaces, ec2:DescribeSubnets]
+            Resource: "*"
+          - Effect: Deny
+            Action: ["ec2:*", "lambda:*"]
+            Resource: "*"
+            Condition:
+              ArnLike:
+                "lambda:SourceFunctionArn": !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-*"
+          - Effect: Allow  # each invocation's end, which the finish function believes by the task's own word
+            Action: lambda:InvokeFunction
+            Resource: !GetAtt Finish.Arn
+
+  # A build: the most memory and time a function has. A read: a document opened and one verb run on it.
+  Build:
+    Type: AWS::Lambda::Function
+    Condition: HasWork
+    DependsOn: [WorkPolicy, WorkBucketEndpoint, WorkRoutesA, WorkRoutesB, WorkNamesHeld]
+    Properties:
+      FunctionName: !Sub cad-fun-${Stage}-build
+      Description: cad-fun's builds, a model made from its code and committed as its document
+      PackageType: Image
+      Code: {ImageUri: !Ref ImageUri}
+      ImageConfig: {Command: [cad_fun.work.function.build]}
+      Architectures: [x86_64]
+      MemorySize: 10240
+      Timeout: 900
+      EphemeralStorage: {Size: 2048}
+      ReservedConcurrentExecutions: !Ref BuildConcurrency
+      TenancyConfig: {TenantIsolationMode: PER_TENANT}
+      Role: !GetAtt BuildRole.Arn
+      VpcConfig:
+        SubnetIds: [!Ref WorkSubnetA, !Ref WorkSubnetB]
+        SecurityGroupIds: [!Ref WorkGroup]
+      LoggingConfig:
+        LogGroup: !Ref BuildLog
+
+  Read:
+    Type: AWS::Lambda::Function
+    Condition: HasWork
+    DependsOn: [WorkPolicy, WorkBucketEndpoint, WorkRoutesA, WorkRoutesB, WorkNamesHeld]
+    Properties:
+      FunctionName: !Sub cad-fun-${Stage}-read
+      Description: cad-fun's reads, one verb of the command on one document
+      PackageType: Image
+      Code: {ImageUri: !Ref ImageUri}
+      ImageConfig: {Command: [cad_fun.work.function.read]}
+      Architectures: [x86_64]
+      MemorySize: 4096
+      Timeout: 300
+      EphemeralStorage: {Size: 2048}
+      ReservedConcurrentExecutions: !Ref ReadConcurrency
+      TenancyConfig: {TenantIsolationMode: PER_TENANT}
+      Role: !GetAtt ReadRole.Arn
+      VpcConfig:
+        SubnetIds: [!Ref WorkSubnetA, !Ref WorkSubnetB]
+        SecurityGroupIds: [!Ref WorkGroup]
+      LoggingConfig:
+        LogGroup: !Ref ReadLog
+
+  # A task is asked for once: an invocation that fails is not sent again, and one no instance takes within five
+  # minutes is dropped. However an invocation ends, Lambda says so to the finish function, which settles its task.
+  BuildInvocations:
+    Type: AWS::Lambda::EventInvokeConfig
+    Condition: HasWork
+    Properties:
+      FunctionName: !Ref Build
+      Qualifier: $LATEST
+      MaximumRetryAttempts: 0
+      MaximumEventAgeInSeconds: 300
+      DestinationConfig:
+        OnSuccess: {Destination: !GetAtt Finish.Arn}
+        OnFailure: {Destination: !GetAtt Finish.Arn}
+
+  ReadInvocations:
+    Type: AWS::Lambda::EventInvokeConfig
+    Condition: HasWork
+    Properties:
+      FunctionName: !Ref Read
+      Qualifier: $LATEST
+      MaximumRetryAttempts: 0
+      MaximumEventAgeInSeconds: 300
+      DestinationConfig:
+        OnSuccess: {Destination: !GetAtt Finish.Arn}
+        OnFailure: {Destination: !GetAtt Finish.Arn}
+
+  # --- CloudFront ----------------------------------------------------------------------------------------------------
+  # The address the function is asked for, which a link it answers names (CloudFront sends the function its own host),
+  # and the address the viewer asked from, which sign-in's limits count by (the HTTP API sees CloudFront's); the
+  # function takes that address only with the origin secret CloudFront adds (the api origin's custom header).
+  # With a domain, each viewer-request function first holds the request to the one address (canonical): one asked of
+  # CloudFront's own address is sent to the domain, 308 with the same path and query, where it is a read (GET, HEAD),
+  # and refused, 403, where it is not (a change, or an agent's MCP call, is made again at the domain, never carried
+  # there with its credential). The same lines in each function: a function is its own code alone.
+  ForwardedHost:
+    Type: AWS::CloudFront::Function
+    Condition: HasCode
+    Properties:
+      Name: !Sub cad-fun-${Stage}-forwarded-host
+      AutoPublish: true
+      FunctionConfig:
+        Comment: The host a viewer asked for, as x-forwarded-host, and its address, as x-viewer-address
+        Runtime: cloudfront-js-2.0
+      FunctionCode: !Sub
+        - |
+          var CANONICAL = '${Canonical}';
+          function canonical(request) {
+            if (!CANONICAL || request.headers.host.value === CANONICAL) return null;
+            if (request.method !== 'GET' && request.method !== 'HEAD') {
+              return {statusCode: 403, statusDescription: 'Forbidden', headers: {'cache-control': {value: 'no-store'}}};
+            }
+            var query = [];
+            for (var name in request.querystring) {
+              var field = request.querystring[name];
+              var values = field.multiValue ? field.multiValue : [field];
+              for (var i = 0; i < values.length; i++) {
+                query.push(values[i].value === '' ? name : name + '=' + values[i].value);
+              }
+            }
+            var location = 'https://' + CANONICAL + request.uri + (query.length ? '?' + query.join('&') : '');
+            return {statusCode: 308, statusDescription: 'Permanent Redirect',
+                    headers: {location: {value: location}, 'cache-control': {value: 'no-store'}}};
+          }
+          function handler(event) {
+            var request = event.request;
+            var elsewhere = canonical(request);
+            if (elsewhere) return elsewhere;
+            request.headers['x-forwarded-host'] = {value: request.headers.host.value};
+            request.headers['x-viewer-address'] = {value: event.viewer.ip};
+            return request;
+          }
+        - Canonical: !If [HasDomain, !Ref Domain, ""]
+
+  # The static site's front page: a browser signed in (its session's cookie, which no page's script can read) goes to
+  # its home; any other is shown the landing page, the project's site's homepage. Decided here, before the cache,
+  # so the cached landing page is the same for everyone. The cookie's presence is all that is read: a cookie whose
+  # session is over is ended by the home's answer, which sends the browser back here (cad_fun/page.py's to_front).
+  # The hosts the site answered at before (FormerDomains) are held to the one address as any other host is, but for
+  # the one-line installer, which each answers itself, for good: a command published with that address, and the
+  # program an installed script downloads from beside itself, never meet a redirect.
+  SiteRequest:
+    Type: AWS::CloudFront::Function
+    Condition: HasCode
+    Properties:
+      Name: !Sub cad-fun-${Stage}-site-request
+      AutoPublish: true
+      FunctionConfig:
+        Comment: / is the landing page, or the home for a browser signed in
+        Runtime: cloudfront-js-2.0
+      FunctionCode: !Sub
+        - |
+          var CANONICAL = '${Canonical}';
+          var FORMER = ',${Former},';
+          var INSTALLER = {'/install.sh': 1, '/install.ps1': 1, '/install.py': 1};
+          function canonical(request) {
+            if (!CANONICAL || request.headers.host.value === CANONICAL) return null;
+            if (request.method !== 'GET' && request.method !== 'HEAD') {
+              return {statusCode: 403, statusDescription: 'Forbidden', headers: {'cache-control': {value: 'no-store'}}};
+            }
+            var query = [];
+            for (var name in request.querystring) {
+              var field = request.querystring[name];
+              var values = field.multiValue ? field.multiValue : [field];
+              for (var i = 0; i < values.length; i++) {
+                query.push(values[i].value === '' ? name : name + '=' + values[i].value);
+              }
+            }
+            var location = 'https://' + CANONICAL + request.uri + (query.length ? '?' + query.join('&') : '');
+            return {statusCode: 308, statusDescription: 'Permanent Redirect',
+                    headers: {location: {value: location}, 'cache-control': {value: 'no-store'}}};
+          }
+          function handler(event) {
+            var request = event.request;
+            var host = request.headers.host.value;
+            if (host && INSTALLER[request.uri] && FORMER.indexOf(',' + host + ',') !== -1) return request;
+            var elsewhere = canonical(request);
+            if (elsewhere) return elsewhere;
+            if (request.uri === '/' || request.uri === '/index.html') {
+              if (request.cookies.cad_session) {
+                return {statusCode: 302, statusDescription: 'Found',
+                        headers: {location: {value: '/home'}, 'cache-control': {value: 'no-store'}}};
+              }
+              request.uri = '/landing.html';
+            }
+            return request;
+          }
+        - Canonical: !If [HasDomain, !Ref Domain, ""]
+          Former: !If [HasFormerDomains, !Ref FormerDomains, ""]
+
+  # The security headers of the static site (the project's site, and the service's terms, privacy policy and rules):
+  # never framed, no referrer to another site, and a policy of its own files alone, which is the widest any page of
+  # it needs. Each page then narrows it itself, in a <meta> the site's build writes (apps/hosted/site.mjs): a page of
+  # the project's site allows its inline scripts by their hashes alone (the policy here says 'unsafe-inline' only so
+  # that those hashes, a page's own, decide; a browser holds a page to both), and a page of the service's allows no
+  # script at all. Production's site is for search engines to read; a stage's is not.
+  SitePagesHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Condition: HasCode
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub cad-fun-${Stage}-site-pages
+        Comment: The front pages' policy
+        SecurityHeadersConfig:
+          ContentSecurityPolicy:
+            Override: true
+            ContentSecurityPolicy: "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+          FrameOptions: {FrameOption: DENY, Override: true}
+          ReferrerPolicy: {ReferrerPolicy: same-origin, Override: true}
+          ContentTypeOptions: {Override: true}
+          StrictTransportSecurity: {AccessControlMaxAgeSec: 31536000, Override: true}
+        CustomHeadersConfig: !If
+          - IsProduction
+          - !Ref AWS::NoValue
+          - Items:
+              - {Header: X-Robots-Tag, Value: "noindex, nofollow", Override: true}
+
+  # The viewer's built files (its scripts, its workers, its styles), named by their content: its workers are scripts
+  # whose answer's policy is theirs, so it is the page's own (``cad_fun/page.py``) but for its inline scripts, which a
+  # worker has none of: its own origin, WebAssembly (its mesh decoder), and the bucket's links to a document's bytes.
+  ViewerAssetsHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Condition: HasCode
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub cad-fun-${Stage}-viewer-assets
+        Comment: The viewer's files' policy, its workers'
+        SecurityHeadersConfig:
+          ContentSecurityPolicy:
+            Override: true
+            ContentSecurityPolicy: !Sub "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://${Bucket.RegionalDomainName}; font-src 'self' data:; connect-src 'self' data: blob: https://${Bucket.RegionalDomainName}; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
+          FrameOptions: {FrameOption: DENY, Override: true}
+          ReferrerPolicy: {ReferrerPolicy: no-referrer, Override: true}
+          ContentTypeOptions: {Override: true}
+          StrictTransportSecurity: {AccessControlMaxAgeSec: 31536000, Override: true}
+        CustomHeadersConfig:
+          Items:
+            - {Header: X-Robots-Tag, Value: "noindex, nofollow", Override: true}
+
+  SiteAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Condition: HasCode
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub cad-fun-${Stage}-site
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Condition: HasCode
+    Properties:
+      DistributionConfig:
+        Comment: !Sub cad-fun ${Stage}
+        Enabled: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        DefaultRootObject: landing.html
+        # The stage's own host, where it has one: its alias (no www), and its certificate, by SNI, TLS 1.2 at least;
+        # beside it the hosts the site answered at before (FormerDomains), which the functions send on to it.
+        # Without, CloudFront's own address and certificate.
+        Aliases: !If
+          - HasDomain
+          - !If [HasFormerDomains, !Split [",", !Sub "${Domain},${FormerDomains}"], [!Ref Domain]]
+          - !Ref AWS::NoValue
+        ViewerCertificate: !If
+          - HasDomain
+          - {AcmCertificateArn: !Ref CertificateArn, SslSupportMethod: sni-only, MinimumProtocolVersion: TLSv1.2_2021}
+          - !Ref AWS::NoValue
+        Origins:
+          - Id: site
+            DomainName: !GetAtt Bucket.RegionalDomainName
+            OriginPath: /site
+            OriginAccessControlId: !GetAtt SiteAccess.Id
+            S3OriginConfig: {OriginAccessIdentity: ""}
+          - Id: api
+            DomainName: !Sub "${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}"
+            # What says a request came through CloudFront (the function refuses one without it: no caller may use the
+            # HTTP API's own address), and so vouches for x-viewer-address.
+            OriginCustomHeaders: !If
+              - HasOriginSecret
+              - [{HeaderName: x-cad-origin-secret, HeaderValue: !Ref OriginSecret}]
+              - !Ref AWS::NoValue
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+          # The function again, asked under /site-missing for a path the static site has no file for (the origin
+          # group below): its redirect, or the site's page for nothing (cad_fun/function.py's site_missing).
+          - Id: missing
+            DomainName: !Sub "${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}"
+            OriginPath: /site-missing
+            OriginCustomHeaders: !If
+              - HasOriginSecret
+              - [{HeaderName: x-cad-origin-secret, HeaderValue: !Ref OriginSecret}]
+              - !Ref AWS::NoValue
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+          - Id: events  # the event socket's WebSocket API
+            DomainName: !Sub "${EventsApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}"
+            # The same secret: a handshake without it did not come through CloudFront, and is refused.
+            OriginCustomHeaders: !If
+              - HasOriginSecret
+              - [{HeaderName: x-cad-origin-secret, HeaderValue: !Ref OriginSecret}]
+              - !Ref AWS::NoValue
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+        # The static site's files, and for a path it has none for (the bucket answers 403, which says no more than
+        # that) the function's answer: a read is asked of the bucket first, then of the function.
+        OriginGroups:
+          Quantity: 1
+          Items:
+            - Id: site-or-missing
+              FailoverCriteria: {StatusCodes: {Quantity: 2, Items: [403, 404]}}
+              Members: {Quantity: 2, Items: [{OriginId: site}, {OriginId: missing}]}
+        # The static site: its pages and their files, cached as CloudFront's managed CachingOptimized policy says,
+        # which keeps each as long as its own Cache-Control (the deploy's: a page revalidated, a file named by its
+        # content for good); the landing page at / (SiteRequest).
+        DefaultCacheBehavior:
+          TargetOriginId: site-or-missing
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          AllowedMethods: [GET, HEAD]
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # Managed-CachingOptimized
+          ResponseHeadersPolicyId: !Ref SitePagesHeaders
+          FunctionAssociations:
+            - {EventType: viewer-request, FunctionARN: !GetAtt SiteRequest.FunctionMetadata.FunctionARN}
+        CacheBehaviors:
+          # The viewer's built files, under their own policy (ViewerAssetsHeaders).
+          - PathPattern: /assets/*
+            TargetOriginId: site
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD]
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # Managed-CachingOptimized
+            ResponseHeadersPolicyId: !Ref ViewerAssetsHeaders
+            FunctionAssociations:  # the one address (SiteRequest's canonical; its / alone is the landing page's)
+              - {EventType: viewer-request, FunctionARN: !GetAtt SiteRequest.FunctionMetadata.FunctionARN}
+          # The API and the viewer's page: never cached, every header but Host sent on (Authorization among them).
+          # The event socket, before the API's other paths: the upgrade passed to the WebSocket API (EventsRequest).
+          - PathPattern: /api/events
+            TargetOriginId: events
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt EventsRequest.FunctionMetadata.FunctionARN}
+          - PathPattern: /api/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          # The report form, and a report sent (cad_fun/reports.py).
+          - PathPattern: /report
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          # The account's home: the viewer's page, for a browser signed in (cad_fun/page.py).
+          - PathPattern: /home
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          - PathPattern: /p/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          # Sign-in's paths (the sign-in section), each as the API's.
+          - PathPattern: /signin*
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          - PathPattern: /signout
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          - PathPattern: /device*
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          - PathPattern: /account
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          - PathPattern: /oauth/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          - PathPattern: /.well-known/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          - PathPattern: /v1/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          - PathPattern: /mcp
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+
+Outputs:
+  Bucket:
+    Value: !Ref Bucket
+  AccountsTable:
+    Value: !Ref Accounts
+  DocumentsTable:
+    Value: !Ref Documents
+  FeedTable:
+    Value: !Ref Feed
+  TokensTable:
+    Value: !Ref Tokens
+  IdentitiesTable:
+    Value: !Ref Identities
+  SessionsTable:
+    Value: !Ref Sessions
+  CodesTable:
+    Value: !Ref Codes
+  OAuthTable:
+    Value: !Ref OAuth
+  ConnectionsTable:
+    Value: !Ref Connections
+  ViewsTable:
+    Value: !Ref Views
+  ModerationTable:
+    Value: !Ref Moderation
+  ReportsTopic:
+    Value: !Ref Reports
+  OperatorPolicy:
+    Condition: HasCode
+    Description: The managed policy to attach to whoever runs the moderation commands
+    Value: !Ref OperatorPolicy
+  EventsEndpoint:
+    Condition: HasCode
+    Description: The event socket's own address (CloudFront's /api/events is the one a page opens)
+    Value: !Sub "wss://${EventsApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/events"
+  Function:
+    Condition: HasCode
+    Value: !Ref Api
+  SweeperFunction:
+    Condition: HasCode
+    Value: !Ref Sweeper
+  ImagesRepository:
+    Description: Where the CAD functions' image is pushed
+    Value: !GetAtt Images.RepositoryUri
+  TasksTable:
+    Value: !Ref Tasks
+  BuildFunction:
+    Condition: HasWork
+    Value: !Ref Build
+  ReadFunction:
+    Condition: HasWork
+    Value: !Ref Read
+  WorkNetwork:
+    Condition: HasWork
+    Description: The CAD functions' network, whose resolver a deploy reads to be failing closed
+    Value: !Ref WorkNetwork
+  ApiEndpoint:
+    Condition: HasCode
+    Description: The HTTP API's own address, which CloudFront forwards to
+    Value: !GetAtt HttpApi.ApiEndpoint
+  Address:
+    Condition: HasCode
+    Description: The service's address, its domain's where it has one, else CloudFront's
+    Value: !If [HasDomain, !Sub "https://${Domain}", !Sub "https://${Distribution.DomainName}"]
+  DistributionAddress:
+    Condition: HasCode
+    Description: CloudFront's own address (with a domain, it sends a read to the domain and refuses the rest)
+    Value: !Sub "https://${Distribution.DomainName}"

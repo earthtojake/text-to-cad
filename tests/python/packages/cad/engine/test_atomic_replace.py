@@ -1,16 +1,18 @@
-"""The engine's rename waits out a Windows handle about to close and nothing else, as cadgen's
+"""The engine's rename waits out a Windows handle about to close and nothing else, as cad's
 own does (``tests/python/packages/cad/test_atomic_replace.py`` holds that policy)."""
 
 from __future__ import annotations
 
+import contextlib
 import os
+import re
 import tempfile
 import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine import atomic_replace
+from cad._engine import atomic_replace
 
 
 def refusal(winerror: int) -> PermissionError:
@@ -105,6 +107,78 @@ class StagingTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
 
+    @unittest.skipIf(os.name == "nt", "Windows keeps a read-only flag, no mode")
+    def test_a_file_put_over_another_keeps_that_one_s_mode_a_read_only_one_too(self) -> None:
+        import stat
+
+        for mode in (0o444, 0o640, 0o600):
+            with self.subTest(mode=f"{mode:o}"):
+                target = self.folder / f"part-{mode:o}.xbf"
+                target.write_bytes(b"before")
+                os.chmod(target, mode)
+                written, _size = atomic_replace.put(target, lambda staged: staged.write_bytes(b"after"))
+                self.assertTrue(written)
+                self.assertEqual(target.read_bytes(), b"after")
+                self.assertEqual(stat.S_IMODE(target.stat().st_mode), mode)
+        new = self.folder / "new.xbf"
+        atomic_replace.put(new, lambda staged: staged.write_bytes(b"made"))
+        umask = os.umask(0)
+        os.umask(umask)
+        self.assertEqual(stat.S_IMODE(new.stat().st_mode), 0o666 & ~umask, "a new file: the mode the system gives")
+
+    def test_a_write_the_system_refuses_names_its_target_never_the_staging_file(self) -> None:
+        import errno
+
+        target = self.folder / "part.step"
+        target.write_bytes(b"before")
+        full = OSError(errno.ENOSPC, "No space left on device")
+        said = f"cannot write {target}: No space left on device"
+
+        def writes_past_a_full_disk(staged: Path) -> None:
+            staged.write_bytes(b"half")
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        def names_its_own_file(staged: Path) -> None:
+            raise OSError(errno.ENAMETOOLONG, "File name too long", str(staged))
+
+        # The staging folder, the file made in it, and its move over the target: each the target's failure, in one
+        # line, the system's reason kept; the target holds what it held, and nothing is left beside it.
+        for patched, write in ((mock.patch.object(atomic_replace, "_stage", side_effect=full), None),
+                               (mock.patch.object(atomic_replace, "replace_atomic", side_effect=full), None),
+                               (contextlib.nullcontext(), writes_past_a_full_disk),
+                               (contextlib.nullcontext(), names_its_own_file)):
+            with patched, self.assertRaises(atomic_replace.WriteFailed) as failed:
+                atomic_replace.put(target, write or (lambda staged: staged.write_bytes(b"after")))
+            self.assertRegex(str(failed.exception), rf"^cannot write {re.escape(str(target))}: [A-Z][a-z ]+$")
+            self.assertNotIn(".tmp", str(failed.exception))
+            self.assertIsInstance(failed.exception, OSError)
+            self.assertNotIsInstance(failed.exception, ValueError)
+            self.assertEqual((target.read_bytes(), sorted(path.name for path in self.folder.iterdir())),
+                             (b"before", ["part.step"]))
+        with mock.patch.object(atomic_replace, "_stage", side_effect=full):
+            with self.assertRaises(atomic_replace.WriteFailed) as failed:
+                atomic_replace.put(target, lambda staged: staged.write_bytes(b"after"))
+            self.assertEqual((str(failed.exception), failed.exception.errno), (said, errno.ENOSPC))
+            with self.assertRaises(atomic_replace.WriteFailed) as failed, atomic_replace.staging(target):
+                self.fail("no folder was made")
+            self.assertEqual(str(failed.exception), said)
+        # An error of another file than the one being written is that file's, as it is.
+        missing = FileNotFoundError(errno.ENOENT, "No such file or directory", str(self.folder / "source.step"))
+        with self.assertRaises(FileNotFoundError) as passed:
+            atomic_replace.put(target, mock.Mock(side_effect=missing))
+        self.assertIs(passed.exception, missing)
+        # A folder this user may not write in refuses the staging folder by whatever error its file system gives
+        # (a /proc answers "no such file"): the folder's refusal, an input to change, as a read-only one's is.
+        odd = FileNotFoundError(errno.ENOENT, "No such file or directory", str(self.folder / ".part.abcdefgh.tmp"))
+        with mock.patch.object(atomic_replace, "_stage", side_effect=odd), \
+                mock.patch.object(atomic_replace.os, "access", return_value=False):
+            with self.assertRaises(atomic_replace.FolderRefused) as refused:
+                atomic_replace.put(target, lambda staged: staged.write_bytes(b"after"))
+            self.assertEqual(str(refused.exception), atomic_replace.refused_folder(target))
+            self.assertEqual(atomic_replace.put(target, lambda staged: staged.write_bytes(b"before")), (False, 6))
+            with self.assertRaises(atomic_replace.FolderRefused), atomic_replace.staging(target):
+                self.fail("no folder was made")
+
     def test_a_stage_is_in_a_private_folder_of_its_own_that_goes_with_the_block(self) -> None:
         target = self.folder / "part.glb"
         with atomic_replace.staging(target) as stage:
@@ -137,12 +211,50 @@ class StagingTest(unittest.TestCase):
         self.assertEqual(atomic_replace.put(target, lambda path: path.write_bytes(b"PNG")), (False, 3))
         self.assertEqual(sorted(path.name for path in self.folder.iterdir()), [".viewer.abcd1234.tmp", "view.png"])
 
+    def test_a_target_whose_stem_leaves_its_staging_folder_no_room_is_staged_under_a_digest_of_it(self) -> None:
+        target = self.folder / f"{'n' * 250}.xbf"  # 254 bytes: a legal name on ext4, APFS and NTFS
+        try:
+            target.write_bytes(b"")
+            target.unlink()
+        except OSError:
+            self.skipTest("this folder takes no name this long")
+        with atomic_replace.staging(target) as stage:
+            self.assertEqual(stage.name, target.name)
+            self.assertEqual(stage.parent.parent, self.folder)
+            self.assertLessEqual(len(os.fsencode(stage.parent.name)), atomic_replace.NAME_MAX)
+            self.assertRegex(stage.parent.name, r"^\.cad-[0-9a-f]{16}\.[a-z0-9_]{8}\.tmp$")
+        self.assertEqual(atomic_replace.put(target, lambda path: path.write_bytes(b"made")), (True, 4))
+        self.assertEqual(target.read_bytes(), b"made")
+
+        stale = self.folder / f".{atomic_replace._staged_stem(target)}.abcd1234.tmp"
+        stale.mkdir()
+        old = time.time() - atomic_replace.STALE_SECONDS - 60
+        os.utime(stale, (old, old))
+        self.assertEqual(atomic_replace.put(target, lambda path: path.write_bytes(b"made again")), (True, 10))
+        self.assertEqual([path.name for path in self.folder.iterdir()], [target.name], "a killed writer's swept")
+        self.assertEqual(atomic_replace._staged_stem(self.folder / f"{'n' * 241}.xbf"), "n" * 241, "room: its own")
+
+    def test_a_folder_that_takes_no_new_file_is_told_before_anything_is_written_and_nothing_is_left(self) -> None:
+        import errno
+
+        target = self.folder / "part.step"
+        self.assertFalse(atomic_replace.refusing(target), "a folder this user writes")
+        self.assertFalse(atomic_replace.refusing(self.folder / "absent" / "part.step"), "a folder the write makes")
+        denied = PermissionError(errno.EACCES, "denied")
+        # Where the system says it takes none (off Windows), or always (on Windows), a staging folder answers.
+        with mock.patch.object(atomic_replace.os, "access", return_value=False), \
+                mock.patch.object(atomic_replace.tempfile, "mkdtemp", side_effect=denied):
+            self.assertTrue(atomic_replace.refusing(target))
+        with mock.patch.object(atomic_replace.os, "access", return_value=False):
+            self.assertFalse(atomic_replace.refusing(target), "a staging folder made there: it takes one")
+        self.assertEqual(list(self.folder.iterdir()), [], "nothing left behind")
+
     @unittest.skipIf(os.name == "nt", "a symbolic link another user leaves is a POSIX folder's")
     def test_writers_never_write_through_or_move_a_link_left_at_a_predictable_name(self) -> None:
         import threading
 
-        from cad.engine import snapshot
-        from cad.engine.export import dxf
+        from cad._engine import snapshot
+        from cad._engine.export import dxf
 
         kept = self.folder / "kept.txt"
         kept.write_text("MARKER", encoding="utf-8")
@@ -159,3 +271,47 @@ class StagingTest(unittest.TestCase):
         self.assertEqual((self.folder / "view.png").read_bytes(), b"\x89PNG\r\n\x1a\nfixture")
         self.assertFalse((self.folder / "view.png").is_symlink())
         self.assertEqual((self.folder / "plan.dxf").read_bytes(), b"0\nEOF\n")
+
+
+class OpenReadTest(unittest.TestCase):
+    """A reader of a file another process renames over: refused for that moment on Windows, it opens it again."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory(prefix="cad-engine-read-")
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "part.xbf"
+        self.path.write_bytes(b"new")
+
+    def read(self) -> bytes:
+        with atomic_replace.open_read(self.path) as handle:
+            return handle.read()
+
+    def test_a_file_refused_for_a_moment_on_windows_is_opened_again(self) -> None:
+        from tests.python.support.refusals import refused
+
+        with mock.patch.object(atomic_replace, "WINDOWS", True), refused(self.path, 2) as tried, \
+                mock.patch.object(atomic_replace.time, "sleep") as sleep:
+            self.assertEqual(self.read(), b"new")
+        self.assertEqual(tried, [3])
+        self.assertEqual([call.args for call in sleep.call_args_list], [(0.05,), (0.1,)])
+
+    def test_a_refusal_throughout_is_raised_after_about_a_second(self) -> None:
+        from tests.python.support.refusals import refused
+
+        with mock.patch.object(atomic_replace, "WINDOWS", True), refused(self.path, None) as tried, \
+                mock.patch.object(atomic_replace.time, "sleep") as sleep, self.assertRaises(PermissionError):
+            self.read()
+        self.assertEqual(tried, [len(atomic_replace.READ_PAUSES) + 1])
+        self.assertAlmostEqual(sum(call.args[0] for call in sleep.call_args_list), 1.0)
+
+    def test_no_file_there_and_a_refusal_off_windows_are_said_at_once(self) -> None:
+        from tests.python.support.refusals import refused
+
+        with mock.patch.object(atomic_replace.time, "sleep") as sleep:
+            with mock.patch.object(atomic_replace, "WINDOWS", False), refused(self.path, 1), \
+                    self.assertRaises(PermissionError):
+                self.read()
+            self.path.unlink()
+            with mock.patch.object(atomic_replace, "WINDOWS", True), self.assertRaises(FileNotFoundError):
+                self.read()
+        sleep.assert_not_called()

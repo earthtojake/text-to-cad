@@ -261,7 +261,7 @@ def _apply(matrix: np.ndarray, points: np.ndarray) -> np.ndarray:
 
 
 def _trsf(matrix: np.ndarray) -> Any:
-    from OCP.gp import gp_Trsf
+    from nanocct.gp import gp_Trsf
 
     trsf = gp_Trsf()
     m = matrix
@@ -293,24 +293,27 @@ def _adjacency(part: brep.Part) -> list[_Join]:
     """Every edge two faces of ``part`` share, whether they meet tangent there, and its midpoint: what
     ``_dfm_brep.edges`` gives less the corner's convexity, in time linear in the edges (each face's
     surface properties made once)."""
-    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d
-    from OCP.BRepGProp import BRepGProp_Face
-    from OCP.gp import gp_Pnt, gp_Vec
-    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
-    from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS
-    from OCP.collections import (
-        IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher as TopTools_IndexedDataMapOfShapeListOfShape)
+    from nanocct.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d
+    from nanocct.BRepGProp import BRepGProp_Face
+    from nanocct.gp import gp_Pnt, gp_Vec
+    from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE
+    from nanocct.TopExp import TopExp
+    import nanocct.TopoDS as TopoDS
+    from nanocct.NCollection import (
+        NCollection_IndexedDataMap,
+        NCollection_List,
+    )
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
+    TopTools_IndexedDataMapOfShapeListOfShape = NCollection_IndexedDataMap[TopoDS_Shape, NCollection_List[TopoDS_Shape], TopTools_ShapeMapHasher]
 
     ancestry = TopTools_IndexedDataMapOfShapeListOfShape()
     TopExp.MapShapesAndAncestors_s(part.shape.wrapped, TopAbs_EDGE, TopAbs_FACE, ancestry)
     props: dict[int, Any] = {}
     found: list[_Join] = []
     for index in range(1, ancestry.Extent() + 1):
-        listed = ancestry.FindFromIndex(index)  # iterating an OCCT list from Python costs milliseconds an item
         owners: list[Any] = []
-        for owner in ([] if listed.Size() == 0 else [listed.First()] if listed.Size() == 1
-                      else [listed.First(), listed.Last()] if listed.Size() == 2 else list(listed)):
+        for owner in ancestry.FindFromIndex(index):
             if not any(owner.IsSame(other) for other in owners):
                 owners.append(owner)
         if len(owners) != 2:
@@ -344,10 +347,10 @@ def _samples(face: Any, count: int) -> list[brep.Sample]:
     of the face's area: the face's triangulation's triangles taken at evenly spaced fractions of its
     cumulative area, each sample the surface at its triangle's middle (``_dfm_brep.samples`` evaluates every
     sub-triangle's; this evaluates only those taken, the surface's properties made once)."""
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepGProp import BRepGProp_Face
-    from OCP.gp import gp_Pnt, gp_Vec
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.BRep import BRep_Tool
+    from nanocct.BRepGProp import BRepGProp_Face
+    from nanocct.gp import gp_Pnt, gp_Vec
+    from nanocct.TopLoc import TopLoc_Location
 
     brep._triangulated(face, brep.deflection_for(face))  # the face's own size: the same however it is turned
     location = TopLoc_Location()
@@ -388,9 +391,9 @@ def _samples(face: Any, count: int) -> list[brep.Sample]:
 
 def _triangles(face: Any) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None:
     """A face's triangulation: its triangles' corners and each one's outward area vector, or None."""
-    from OCP.BRep import BRep_Tool
-    from OCP.TopAbs import TopAbs_REVERSED
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.BRep import BRep_Tool
+    from nanocct.TopAbs import TopAbs_REVERSED
+    from nanocct.TopLoc import TopLoc_Location
 
     brep._triangulated(face, brep.deflection_for(face))
     location = TopLoc_Location()
@@ -442,8 +445,8 @@ def _cut_about(face: Any, origin: np.ndarray, axis: np.ndarray, radius: float) -
 def _edge_points(edge: Any, reverse: bool, count: int = 48, more: float = 0.0) -> tuple[np.ndarray, str, Any]:
     """An edge's points in its wire's direction: a line's two ends, a curve sampled; its kind and its circle
     (centre, axis, radius) when it is one. An arc's chords are counted as if it were ``more`` mm longer."""
-    from OCP.BRepAdaptor import BRepAdaptor_Curve
-    from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Line
+    from nanocct.BRepAdaptor import BRepAdaptor_Curve
+    from nanocct.GeomAbs import GeomAbs_Circle, GeomAbs_Line
 
     curve = BRepAdaptor_Curve(edge)
     first, last = curve.FirstParameter(), curve.LastParameter()
@@ -466,7 +469,7 @@ def _edge_points(edge: Any, reverse: bool, count: int = 48, more: float = 0.0) -
         # an ellipse, a spline: ``count`` points, or more where its chords must be to stay within ``CHORD_MM`` of
         # the curve, as an arc's are (``count`` alone left an outline's extent and area short where it bends
         # sharply)
-        from OCP.GCPnts import GCPnts_QuasiUniformDeflection
+        from nanocct.GCPnts import GCPnts_QuasiUniformDeflection
 
         params = np.linspace(first, last, count + 1)
         sampled = GCPnts_QuasiUniformDeflection(curve, plane.CHORD_MM, first, last)
@@ -487,8 +490,8 @@ def _wire_loop(wire: Any, face: Any, mapping: Callable[[np.ndarray], np.ndarray]
     XY), each segment's straightness and source edge; also the wire's 3D points and its edges. In the XY,
     an arc ``redrawn`` (its sweep a rounding's) that is a whole number of chords long is kept either way
     (``plane.Loop.ways``)."""
-    from OCP.BRepTools import BRepTools_WireExplorer
-    from OCP.TopAbs import TopAbs_REVERSED
+    from nanocct.BRepTools import BRepTools_WireExplorer
+    from nanocct.TopAbs import TopAbs_REVERSED
 
     explorer = BRepTools_WireExplorer(wire, face)
     points3, straight, sources, circles, edges, ways = [], [], [], [], [], []
@@ -529,8 +532,8 @@ def _redrawn(pieces: list[Any]) -> Callable[[Any, Any], bool]:
     """Whether an arc of the flat was drawn anew, its sweep so known to within rounding: a break's, drawn
     through three points (``_Analysis._projected``), or a split skin's, merged (``clean``). No arc of the skins'
     and strips' own ``pieces``, whose parameters are exact, is then as long on its circle."""
-    from OCP.BRepAdaptor import BRepAdaptor_Curve
-    from OCP.GeomAbs import GeomAbs_Circle
+    from nanocct.BRepAdaptor import BRepAdaptor_Curve
+    from nanocct.GeomAbs import GeomAbs_Circle
 
     arcs = []
     for piece in pieces:
@@ -570,9 +573,9 @@ def _own_tolerances(face: Any) -> Any:
     """A face laid into the flat with the tolerances its own edges need: what it had in the part was the
     part's, set by edges that are not in the flat (Linux's fillet of an elliptical notch leaves 0.9 mm on a
     vertex), and the flat's fuse would take the breaks within it as touching."""
-    from OCP.BRepLib import BRepLib
-    from OCP.Precision import Precision
-    from OCP.ShapeFix import ShapeFix_ShapeTolerance
+    from nanocct.BRepLib import BRepLib
+    from nanocct.Precision import Precision
+    from nanocct.ShapeFix import ShapeFix_ShapeTolerance
 
     ShapeFix_ShapeTolerance().SetTolerance(face.wrapped, Precision.Confusion_s())
     BRepLib.UpdateTolerances_s(face.wrapped, True)
@@ -584,7 +587,8 @@ def _merged_flat(shape: Any) -> Any:
     read back from a STEP leaves a flange's laid plane tilted some 3e-12 rad (its directions rounded), above the
     kernel's 1e-12 for one plane, and the flange would stay a face of its own (its outline read as a cutout)."""
     import build123d as bd
-    from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
+    # OCCT's own class: nanocct's ShapeClean add-on has no SetAngularTolerance.
+    from nanocct.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
 
     unify = ShapeUpgrade_UnifySameDomain(shape.wrapped, True, True, True)
     unify.AllowInternalEdges(False)
@@ -611,9 +615,9 @@ def _overlap(pieces: list[Any]) -> float:
     boxes overlap (two that meet along a line share none), measured by intersecting them -- never by the
     pieces' areas less the fused pattern's, which counts whatever a fuse loses of faces that are not exact
     (a STEP's planes and cylinders written as NURBS)."""
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
+    from nanocct.BRepAlgoAPI import BRepAlgoAPI_Common
+    from nanocct.BRepGProp import BRepGProp
+    from nanocct.GProp import GProp_GProps
 
     boxes = [piece.bounding_box() for piece in pieces]
     lo = np.array([(box.min.X, box.min.Y) for box in boxes])
@@ -693,10 +697,10 @@ def _band(faces: list[Any]) -> Any | None:
     None. The kernel does not merge them where that parameter runs past its period (the far half of a hole's full
     round, swept); two halves that were two faces whole are not end to end in it, and stay two."""
     import build123d as bd
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
-    from OCP.BRepTools import BRepTools
+    from nanocct.BRep import BRep_Tool
+    from nanocct.BRepAdaptor import BRepAdaptor_Surface
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+    from nanocct.BRepTools import BRepTools
 
     rings = sorted((BRepTools.UVBounds_s(face.wrapped) for face in faces), key=lambda ring: ring[2])
     if any(abs(u1 - u0 - 2.0 * math.pi) > 1e-9 for u0, u1, _, _ in rings) or \
@@ -1456,8 +1460,8 @@ class _Analysis:
                 self.formed.add(a)
 
     def _largest_circle(self, ordinal: int) -> float:
-        from OCP.BRepAdaptor import BRepAdaptor_Curve
-        from OCP.GeomAbs import GeomAbs_Circle
+        from nanocct.BRepAdaptor import BRepAdaptor_Curve
+        from nanocct.GeomAbs import GeomAbs_Circle
 
         best = 0.0
         for edge in self.faces[ordinal - 1].edges():
@@ -1477,7 +1481,7 @@ class _Analysis:
         """A cone's whole circles, smallest first: each point's edge, the points (closed) and the circle. A cone
         in several faces (two half faces, as some systems write a hole) is whole: its arcs of one circle that
         together are a whole turn are that circle."""
-        from OCP.BRepAdaptor import BRepAdaptor_Curve
+        from nanocct.BRepAdaptor import BRepAdaptor_Curve
 
         circles: list[tuple[tuple[np.ndarray, np.ndarray, float], float, list[tuple[Any, np.ndarray]]]] = []
         seen: set[int] = set()
@@ -1901,7 +1905,7 @@ class _Analysis:
 
     def unfold(self) -> None:
         import build123d as bd
-        from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+        from nanocct.BRepBuilderAPI import BRepBuilderAPI_Transform
 
         if not self.flanges:
             self.unfold_note = "no flat flange to unfold from"
@@ -2248,9 +2252,10 @@ class _Analysis:
         (``_halves`` lays each)."""
         if self._joined is None:
             import build123d as bd
-            from OCP.BRep import BRep_Builder
-            from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
-            from OCP.TopoDS import TopoDS_Compound
+            from nanocct.BRep import BRep_Builder
+            # OCCT #1541 workaround; back to nanocct.ShapeUpgrade once OCCT is fixed
+            from nanocct.AddOns.ShapeClean import ShapeUpgrade_UnifySameDomain
+            from nanocct.TopoDS import TopoDS_Compound
 
             def merged(members: list[int]) -> Any | None:
                 """The one face the kernel makes of the part's faces ``members``, or None."""
@@ -2402,8 +2407,8 @@ class _Analysis:
             return built if built.area > 1e-9 else None
 
         try:
-            from OCP.BRepTools import BRepTools_WireExplorer
-            from OCP.TopAbs import TopAbs_REVERSED
+            from nanocct.BRepTools import BRepTools_WireExplorer
+            from nanocct.TopAbs import TopAbs_REVERSED
 
             edges = face.outer_wire().edges()
             seams = [edge for edge in edges if sum(edge.wrapped.IsSame(other.wrapped) for other in edges) > 1]
@@ -3476,7 +3481,7 @@ def _unfolded(shape: Any, thickness: float | None, k_factor: float | None,
         if fraction is not None and abs(fraction - 1.0) > rules_side.FLAT_MATERIAL_SLACK:
             raise ValueError(f"{name}'s flat pattern holds {100 * fraction:.0f}% of its material, so it is not its "
                              "blank: a stretch off the sheet's thickness, or a flange or a bend that did not unfold "
-                             "(check it with cad.build123d.sheet_metal)")
+                             "(check it with cad dfm FILE --process sheet)")
         lines, tangents = [], []
         for bend in analysis.bends:
             if bend.frame is None:

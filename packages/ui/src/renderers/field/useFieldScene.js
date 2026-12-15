@@ -1,65 +1,91 @@
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import * as THREE from "three";
+import { DOCUMENT_MOVED } from "@cad/core/client";
 import { buildFieldScene } from "@cad/core/lib/render/fieldScene.js";
+import { DOCUMENT_UNREADABLE } from "@cad/core/lib/unreadable.js";
+import { useDocument } from "../workspace/useDocument.js";
 
-const COMPILING = Object.freeze({ phase: "read", label: "Compiling field", done: 0, total: 0, determinate: false });
+/** What a field's load says before its backend answers: its field is compiled. */
+export const FIELD_OPENING = Object.freeze({ phase: "read", label: "Compiling field", done: 0, total: 0, determinate: false });
+
+// The panel the payload fills is painted before the scene is built: its first frame compiles the field's program.
+const painted = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+const releaseField = value => value?.scene?.dispose();
+
+// A read of the model's pieces. What gsl refuses of the model is said as a model that does not compile (gsl's words
+// and how to find the line), final until the model changes; what stood in gsl's way on this install (`refused`: no
+// gsl here) is no word on the model, said as the request that failed, with the integration that makes the piece
+// where the backend names it (`integration`: what this install lacks).
+async function pieces(document, kind, ids, signal) {
+  try {
+    return await document.derived.read("", kind, ids, { signal });
+  } catch (error) {
+    if (error?.code !== DOCUMENT_UNREADABLE) throw error;
+    const failure = { operation: "compiling", status: error.status, detail: [error.message, error.hint].filter(Boolean).join(" ") };
+    if (error.refused) {
+      throw Object.assign(new Error(error.message, { cause: error }), { refused: error.refused,
+        ...(error.integration ? { integration: error.integration } : {}), failure: { ...failure, kind: "http" } });
+    }
+    throw Object.assign(error, { failure: { ...failure, kind: "compile" } });
+  }
+}
+// A piece the store has none of: the model changed since its document was read, and is read again.
+const moved = document => Object.assign(new Error(`${document.name} changed while it was read.`), { code: DOCUMENT_MOVED });
 
 /**
- * The model's field as the scene on screen: one `GET <document>/field` for the file, then each
- * texture it names, built into the scene that marches it (`buildFieldScene`). The server keeps the
- * field by the model's bytes, so reopening a file compiles nothing. A new revision of the same file
- * replaces the scene when it is ready, so the previous one stays visible meanwhile, and stays, with
- * the error beside it, if that revision does not compile.
+ * The reader of a GSL model's document (`DocumentReader`): its field as its backend makes it of the document's
+ * version (`document.derived`'s `field` piece, a local viewer's alone), then each texture it names (a `texture` piece,
+ * `<version>/<name>`), built into the scene that marches it (`buildFieldScene`). A field is kept by the bytes of the
+ * model and of what it reads (its `key`): a version of the model that compiles to the field on screen is the value on
+ * screen again, nothing rebuilt. `onPayload` is told of each field as soon as it is read, before its scene is built
+ * and its program compiled (seconds, on the first frame that draws it).
+ * @param {{ onPayload?: (payload: object) => void }} [options]
+ * @returns {import("../workspace/document.js").DocumentReader<{ payload: object, scene: object }>}
+ */
+export function fieldReader({ onPayload = () => {} } = {}) {
+  return async (document, { previous, signal }) => {
+    if (typeof document.derived?.read !== "function") {
+      throw new Error(`${document.name} is drawn from the field its backend makes of it, and this host makes none: a GSL model is drawn by cad on the computer that holds it.`);
+    }
+    const held = previous[0] || null;
+    const [bytes] = await pieces(document, "field", [document.version], signal);
+    signal.throwIfAborted();
+    if (!bytes) throw moved(document);
+    let answer;
+    try {
+      answer = JSON.parse(new TextDecoder().decode(bytes));
+    } catch (cause) {
+      throw Object.assign(new Error(`The field read of ${document.name} is not JSON.`, { cause }), { code: DOCUMENT_UNREADABLE });
+    }
+    if (held && answer?.key && answer.key === held.payload?.key) return held;
+    onPayload(answer);
+    await painted();
+    const names = (answer.textures || []).map(texture => texture.name);
+    const read = names.length ? await pieces(document, "texture", names.map(name => `${document.version}/${name}`), signal) : [];
+    signal.throwIfAborted();
+    if (read.some(texels => !texels)) throw moved(document);
+    return { payload: answer, scene: buildFieldScene(THREE, answer, Object.fromEntries(names.map((name, at) => [name, read[at]]))) };
+  };
+}
+
+/**
+ * The model's field as the scene on screen, read from its document and followed as it changes (`useDocument`): a new
+ * version is compiled behind the scene on screen, which stays (with the error beside it, where that version does not
+ * compile) until the new one is ready.
  *
  * `payload` is the field as read, as soon as it is read: what the view's panel shows of the model (its sliders) needs
- * no scene, so it is shown, and painted, before the scene is built and its program compiled (seconds, on the first
- * frame that draws it). Until the payload of a new revision is read, the last one stays. `enabled` false: none of it.
+ * no scene, so it is shown, and painted, before the scene is built. Until the field of a new version is read, the last
+ * one stays. `enabled` false (a device that cannot draw it, `FieldDevice.jsx`): nothing read, nothing built.
  *
- * @returns {{ scene: object | null, payload: object | null, revision: string, busy: boolean, progress: object | null, error: unknown }}
+ * @param {{ documents: import("@cad/core/client").CadDocuments | null | undefined, file: string, enabled?: boolean,
+ *   onGone?: (() => void) | null }} options
+ * @returns {{ scene: object | null, payload: object | null, load: import("../workspace/document.js").DocumentLoad<{ payload: object, scene: object }> }}
  */
-export function useFieldScene({ client, file, revision = "", enabled = true }) {
-  const [state, setState] = useState({ scene: null, payload: null, file: "", revision: "", busy: true, progress: COMPILING, error: null });
-  const sceneRef = useRef(null);
-  const adopt = (scene) => {
-    const previous = sceneRef.current;
-    sceneRef.current = scene;
-    previous?.dispose();
-  };
-  useEffect(() => () => adopt(null), []);
-  useEffect(() => {
-    // Not drawn here (a device that cannot, `FieldDevice.jsx`): nothing read, nothing built.
-    if (!enabled) {
-      adopt(null);
-      setState({ scene: null, payload: null, file, revision, busy: false, progress: null, error: null });
-      return undefined;
-    }
-    if (!file) {
-      adopt(null);
-      setState({ scene: null, payload: null, file, revision, busy: false, progress: null, error: new Error("This model has no file to read.") });
-      return undefined;
-    }
-    const controller = new AbortController();
-    const { signal } = controller;
-    setState(current => ({ ...current, busy: true, progress: current.scene && current.file === file ? current.progress : COMPILING, error: null }));
-    (async () => {
-      const payload = await client.fieldPayload(file, { signal });
-      if (signal.aborted) return;
-      setState(current => ({ ...current, payload }));
-      // The panel the payload fills is painted before the scene is built: its first frame compiles the field's program.
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const textures = Object.fromEntries(await Promise.all((payload.textures || []).map(
-        async (texture) => [texture.name, await client.fieldTexture(file, texture.name, { signal })])));
-      if (signal.aborted) return;
-      const scene = buildFieldScene(THREE, payload, textures);
-      adopt(scene);
-      setState({ scene, payload, file, revision, busy: false, progress: null, error: null });
-    })().catch((error) => {
-      if (signal.aborted) return;
-      // A revision that does not compile leaves the one on screen there, the error beside it.
-      setState(current => ({ scene: current.file === file ? current.scene : null, payload: current.file === file || current.payload ? current.payload : null,
-        file, revision, busy: false, progress: null, error }));
-    });
-    return () => controller.abort();
-  }, [client, file, revision, enabled]);
-  return state;
+export function useFieldScene({ documents, file, enabled = true, onGone = null }) {
+  const [read, setRead] = useState(null);
+  const reader = useMemo(() => fieldReader({ onPayload: setRead }), []);
+  const load = useDocument({ documents, file: enabled ? file : "", read: reader, release: releaseField, opening: FIELD_OPENING, onGone });
+  const scene = enabled ? load.value?.scene || null : null;
+  const payload = enabled ? read || load.value?.payload || null : null;
+  return { scene, payload, load };
 }

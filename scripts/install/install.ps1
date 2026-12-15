@@ -66,9 +66,14 @@ function Install-TextToCad {
     }
 
     # uv's own installer, run by a PowerShell of the kind running this one, its output to the window (never the
-    # function's own output); its exit status.
+    # function's own output); its exit status. That PowerShell is this process where it is one (powershell.exe,
+    # pwsh.exe); else the one in the folder of the PowerShell running this ($PSHOME): the program that hosts it here
+    # (the ISE's powershell_ise.exe, a remote session's wsmprovhost.exe, another program's) takes no -Command.
     function Install-Uv {
         $shell = (Get-Process -Id $PID).Path
+        if (@('powershell', 'pwsh') -notcontains [IO.Path]::GetFileNameWithoutExtension("$shell")) {
+            $shell = Join-Path $PSHOME $(if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } else { 'powershell.exe' })
+        }
         & $shell -NoProfile -ExecutionPolicy ByPass -Command 'irm https://astral.sh/uv/install.ps1 | iex' | Out-Host
         return $LASTEXITCODE
     }

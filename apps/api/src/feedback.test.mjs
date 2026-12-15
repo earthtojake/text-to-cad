@@ -1,5 +1,6 @@
-// POST /v1/feedback through the handler (handler.mjs), over a database of its own in memory that answers as D1 does:
-// what is kept, what is refused, the limit, and who may read an answer.
+// POST /v1/feedback through the handler (handler.mjs), over a table and a bucket of its own in memory that answer as
+// the function's do (aws.mjs: `feedbackTable`, `feedbackBucket`): what is kept, what is refused, the limit, and who may
+// read an answer.
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
 import { COLUMNS, feedbackStore, MAX_FEEDBACK_BYTES, MAX_SCREENSHOT_BYTES } from './feedback.mjs';
@@ -24,45 +25,35 @@ const WEBP = Uint8Array.from([0x52, 0x49, 0x46, 0x46, 26, 0, 0, 0, 0x57, 0x45, 0
 const base64 = bytes => Buffer.from(bytes).toString('base64');
 const shot = (type, bytes) => ({ type, data: base64(bytes) });
 
-// An R2 bucket in memory: each object by its key, with its metadata; `failing` refuses every put.
+// A bucket in memory: each object by its key, with its type; `failing` refuses every put.
 function bucket({ failing = false } = {}) {
   const objects = new Map();
   return {
     objects,
-    async put(key, value, options) {
-      if (failing) throw Object.assign(new Error('R2 put failed'), { name: 'R2Error' });
-      objects.set(key, { bytes: new Uint8Array(value), contentType: options?.httpMetadata?.contentType });
+    async put(key, bytes, type) {
+      if (failing) throw Object.assign(new Error('the bucket refused'), { name: 'NoSuchBucket' });
+      objects.set(key, { bytes: new Uint8Array(bytes), contentType: type });
     },
-    async delete(keys) { for (const key of [keys].flat()) objects.delete(key); },
+    async delete(keys) { for (const key of keys) objects.delete(key); },
   };
 }
 
-// A D1 database in memory: each statement prepared, the values bound to it, and the rows it added.
-function database({ failing = false } = {}) {
+// A table in memory: the items it was given, in order.
+function table({ failing = false } = {}) {
   const rows = [];
-  const statements = [];
   return {
     rows,
-    statements,
-    prepare(sql) {
-      statements.push(sql);
-      return {
-        bind: (...values) => ({
-          async run() {
-            if (failing) throw Object.assign(new Error('D1_ERROR: no such table: feedback'), { name: 'D1_ERROR' });
-            rows.push(Object.fromEntries(COLUMNS.map((column, index) => [column, values[index]])));
-            return { success: true };
-          },
-        }),
-      };
+    async put(item) {
+      if (failing) throw Object.assign(new Error('Requested resource not found'), { name: 'ResourceNotFoundException' });
+      rows.push(item);
     },
   };
 }
 
-const post = (body, { headers = {}, db = database(), files = bucket(), limiter, client = '203.0.113.7', country = 'DE' } = {}) =>
+const post = (body, { headers = {}, db = table(), files = bucket(), limiter, client = '203.0.113.7', country = 'DE' } = {}) =>
   handle(new Request('https://api.texttocad.dev/v1/feedback', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'cf-connecting-ip': client ?? '', ...headers },
+    headers: { 'content-type': 'application/json', 'cloudfront-viewer-address': `${client ?? ''}:46532`, ...headers },
     body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
   }), {}, { feedback: db && feedbackStore(db, files), feedbackLimiter: limiter, client, country });
 
@@ -74,8 +65,8 @@ async function quietly(run) {
   return lines;
 }
 
-test("a bug is one row: what the person wrote, the form's context, the error card as JSON and the country", async () => {
-  const db = database();
+test("a bug is one item: what the person wrote, the form's context, the error card as JSON, the country and status new", async () => {
+  const db = table();
   const reply = await post(BUG, { db });
   assert.equal(reply.status, 201);
   const { id } = await reply.json();
@@ -85,24 +76,25 @@ test("a bug is one row: what the person wrote, the form's context, the error car
   assert.deepEqual({ ...row, created_at: undefined }, {
     id, created_at: undefined, kind: 'bug', message: 'The part vanished when I turned on Clip.', email: 'someone@example.com',
     source: 'viewer', version: '0.11.24', platform: 'darwin', app: 'claude-code', language: 'en',
-    alert: JSON.stringify(BUG.alert), screenshots: null, country: 'DE',
+    alert: JSON.stringify(BUG.alert), screenshots: null, country: 'DE', status: 'new',
   });
   assert.ok(Math.abs(Date.parse(row.created_at) - Date.now()) < 5000 && row.created_at.endsWith('Z'));
   // Never the address it came from, nor the user agent.
   assert.ok(!JSON.stringify(db.rows).includes('203.0.113.7'));
-  assert.deepEqual(db.statements, [`INSERT INTO feedback (${COLUMNS.join(', ')}) VALUES (${COLUMNS.map(() => '?').join(', ')})`]);
+  // Every field, null where not given, and the status: the same fields for every report.
+  assert.deepEqual(Object.keys(row), [...COLUMNS, 'status']);
 });
 
 test('an idea from the CAD app: a field not given, or given empty or null, is null', async () => {
-  const db = database();
+  const db = table();
   const reply = await post({ ...IDEA, email: '', version: null }, { db, country: null });
   assert.equal(reply.status, 201);
   assert.equal(db.rows[0].id, (await reply.json()).id);
   assert.deepEqual({ ...db.rows[0], id: undefined, created_at: undefined }, {
     id: undefined, created_at: undefined, kind: 'idea', message: 'A plugin for Zed, please.', email: null, source: 'app', version: null,
-    platform: null, app: null, language: null, alert: null, screenshots: null, country: null,
+    platform: null, app: null, language: null, alert: null, screenshots: null, country: null, status: 'new',
   });
-  // Each report is a row of its own, under an id of its own.
+  // Each report is an item of its own, under an id of its own.
   assert.equal((await post({ ...IDEA, kind: 'other', message: 'Thanks!' }, { db })).status, 201);
   assert.equal(new Set(db.rows.map(row => row.id)).size, 2);
   // A development build's version, a region's language.
@@ -110,7 +102,7 @@ test('an idea from the CAD app: a field not given, or given empty or null, is nu
 });
 
 test("a bug sent from the viewer's error card may say nothing more: its message is null", async () => {
-  const db = database();
+  const db = table();
   for (const message of [undefined, null, '', '  \n ']) {
     assert.equal((await post({ ...BUG, message }, { db })).status, 201, String(message));
   }
@@ -181,12 +173,12 @@ test('anything outside the contract is refused by its rule, and nothing is kept'
     [{ ...BUG, screenshots: [{ type: 'image/png', data: base64(PNG).replace(/=+$/, '') + '!' }] }, 'screenshots[0].data is not base64'],
     [{ ...BUG, screenshots: [{ type: 'image/png', data: '' }] }, 'screenshots[0].data is not base64'],
     [{ ...BUG, screenshots: [shot('image/png', Buffer.concat([PNG, Buffer.alloc(MAX_SCREENSHOT_BYTES - PNG.length + 1)]))] },
-      'screenshots[0] is larger than 5 MiB'],
+      `screenshots[0] is larger than ${MAX_SCREENSHOT_BYTES} bytes`],
     [[BUG], 'feedback is an object'],
     [null, 'feedback is an object'],
     ['{', 'the body is not JSON'],
   ];
-  const db = database();
+  const db = table();
   const lines = await quietly(async () => {
     for (const [body, rule] of refusals) {
       const reply = await post(body, { db });
@@ -199,8 +191,18 @@ test('anything outside the contract is refused by its rule, and nothing is kept'
     && !line.includes('someone')));
 });
 
-test('a body past 24 MiB is 413, by its length or its size; one that is not JSON is 415', async () => {
-  const db = database();
+test('the ceilings are what a 6 MB request can carry, and a page\'s report and a viewer service\'s fit them', () => {
+  // Lambda hands the function at most 6 MB, the body as text, the event's own wrapping given 64 KiB.
+  assert.equal(MAX_FEEDBACK_BYTES, 6_000_000 - 64 * 1024);
+  // One screenshot may take all but the text's 96 KiB, as base64 (4/3 of its bytes).
+  assert.equal(MAX_SCREENSHOT_BYTES, Math.floor((MAX_FEEDBACK_BYTES - 96 * 1024) * 3 / 4));
+  // A page's three screenshots, 4 MiB together, as base64 (each padded to 4), with the longest text, fit.
+  const page = 3 * 4 * Math.ceil(Math.ceil(4 * 1024 * 1024 / 3) / 3) + 96 * 1024;
+  assert.ok(page <= MAX_FEEDBACK_BYTES - 1024, `${page}`);
+});
+
+test('a body past its ceiling is 413, by its length or its size; one that is not JSON is 415', async () => {
+  const db = table();
   await quietly(async () => {
     const said = await post(BUG, { db, headers: { 'content-length': String(MAX_FEEDBACK_BYTES + 1) } });
     assert.deepEqual([said.status, await said.json()], [413, { error: 'the feedback is too large' }]);
@@ -211,15 +213,20 @@ test('a body past 24 MiB is 413, by its length or its size; one that is not JSON
     assert.deepEqual([text.status, await text.json()], [415, { error: 'the body must be application/json' }]);
   });
   assert.deepEqual(db.rows, []);
-  // At its longest a report fits.
+  // At its longest a report fits, its text in characters of three bytes each and a screenshot at its largest beside.
   const longest = { ...BUG, message: 'x'.repeat(5000), alert: { title: 't'.repeat(200), message: 'm'.repeat(2000), reason: 'r'.repeat(2000),
     details: 'd'.repeat(16_000), file: 'f'.repeat(255) } };
   assert.equal((await post(longest, { db })).status, 201);
+  const wide = { ...BUG, message: '図'.repeat(5000), alert: { title: '図'.repeat(200), message: '図'.repeat(2000), reason: '図'.repeat(2000),
+    details: '図'.repeat(16_000), file: 'f'.repeat(255) },
+  screenshots: [shot('image/jpeg', Buffer.concat([JPEG, Buffer.alloc(MAX_SCREENSHOT_BYTES - JPEG.length, 7)]))] };
+  assert.ok(Buffer.byteLength(JSON.stringify(wide)) <= MAX_FEEDBACK_BYTES);
+  assert.equal((await post(wide, { db, files: bucket() })).status, 201);
 });
 
-test('screenshots are objects of the bucket under the report id, PNG, JPEG and WebP, and the row names them', async () => {
-  const [db, files] = [database(), bucket()];
-  const big = Buffer.concat([JPEG, Buffer.alloc(MAX_SCREENSHOT_BYTES - JPEG.length, 7)]); // 5 MiB exactly: the most
+test('screenshots are objects of the bucket under the report id, PNG, JPEG and WebP, and the item names them', async () => {
+  const [db, files] = [table(), bucket()];
+  const big = Buffer.concat([JPEG, Buffer.alloc(MAX_SCREENSHOT_BYTES - JPEG.length, 7)]); // the most one may be
   const reply = await post({ ...IDEA, kind: 'other', screenshots: [shot('image/png', PNG), shot('image/jpeg', big), shot('image/webp', WEBP)] },
     { db, files });
   assert.equal(reply.status, 201);
@@ -240,23 +247,23 @@ test('screenshots are objects of the bucket under the report id, PNG, JPEG and W
   assert.equal(files.objects.size, 3);
 });
 
-test("a row that is not written takes its screenshots with it; a bucket that fails, or none, keeps nothing: 503", async () => {
+test("an item that is not written takes its screenshots with it; a bucket that fails, or none, keeps nothing: 503", async () => {
   const report = { ...BUG, screenshots: [shot('image/png', PNG), shot('image/webp', WEBP)] };
   let files = bucket();
   let lines = await quietly(async () => {
-    const reply = await post(report, { db: database({ failing: true }), files });
+    const reply = await post(report, { db: table({ failing: true }), files });
     assert.deepEqual([reply.status, await reply.json()], [503, { error: 'feedback not stored' }]);
   });
   assert.equal(files.objects.size, 0);
-  assert.deepEqual(lines.error, ['feedback not stored: D1_ERROR']);
-  // The second put fails: the first is deleted, and no row is written.
-  const db = database();
+  assert.deepEqual(lines.error, ['feedback not stored: ResourceNotFoundException']);
+  // The second put fails: the first is deleted, and no item is written.
+  const db = table();
   let puts = 0;
   files = bucket();
   const put = files.put;
-  files.put = async (...args) => { puts += 1; if (puts === 2) throw Object.assign(new Error('R2'), { name: 'R2Error' }); return put(...args); };
+  files.put = async (...args) => { puts += 1; if (puts === 2) throw Object.assign(new Error('S3'), { name: 'SlowDown' }); return put(...args); };
   lines = await quietly(async () => assert.equal((await post(report, { db, files })).status, 503));
-  assert.deepEqual([files.objects.size, db.rows.length, lines.error], [0, 0, ['feedback not stored: R2Error']]);
+  assert.deepEqual([files.objects.size, db.rows.length, lines.error], [0, 0, ['feedback not stored: SlowDown']]);
   // No bucket: a report with screenshots is not kept, one without is.
   lines = await quietly(async () => assert.equal((await post(report, { db, files: null })).status, 503));
   assert.deepEqual([db.rows.length, lines.error], [0, ['feedback not stored: no_bucket']]);
@@ -266,7 +273,7 @@ test("a row that is not written takes its screenshots with it; a bucket that fai
 test('an address may send five a minute: then 429 with Retry-After, and nothing kept', async () => {
   let at = 0;
   const limiter = rateLimiter({ limit: 5, windowMs: 60_000, now: () => at });
-  const db = database();
+  const db = table();
   const lines = await quietly(async () => {
     // A refused report counts too: the limit is on asking.
     assert.equal((await post({ ...BUG, kind: 'complaint' }, { db, limiter })).status, 400);
@@ -281,23 +288,23 @@ test('an address may send five a minute: then 429 with Retry-After, and nothing 
   assert.equal((await post(BUG, { db, limiter })).status, 201);
 });
 
-test('without its database, or when the insert fails, it is 503: logged by name, never what was sent', async () => {
+test('without its table, or when the write fails, it is 503: logged by name, never what was sent', async () => {
   let lines = await quietly(async () => {
     const none = await post(BUG, { db: null });
     assert.deepEqual([none.status, await none.json()], [503, { error: 'feedback not stored' }]);
   });
-  assert.deepEqual(lines.error, ['feedback not stored: no database']);
+  assert.deepEqual(lines.error, ['feedback not stored: no table']);
   lines = await quietly(async () => {
-    const failing = await post(BUG, { db: database({ failing: true }) });
+    const failing = await post(BUG, { db: table({ failing: true }) });
     assert.deepEqual([failing.status, await failing.json()], [503, { error: 'feedback not stored' }]);
   });
-  assert.deepEqual(lines.error, ['feedback not stored: D1_ERROR']);
+  assert.deepEqual(lines.error, ['feedback not stored: ResourceNotFoundException']);
   // A refusal is still a refusal.
   await quietly(async () => assert.equal((await post({ ...BUG, kind: 'x' }, { db: null })).status, 400));
 });
 
-test('a browser may not post, whatever page it is on: 403, nothing kept and no CORS; the cad server needs none', async () => {
-  const db = database();
+test('a browser may not post, whatever page it is on: 403, nothing kept and no CORS; the viewer service needs none', async () => {
+  const db = table();
   await quietly(async () => {
     for (const origin of ['https://texttocad.dev', 'https://example.com', 'null']) {
       const page = await post(BUG, { db, headers: { origin } });
@@ -314,7 +321,7 @@ test('a browser may not post, whatever page it is on: 403, nothing kept and no C
 });
 
 test('with a trailing slash it is the same route; any other method is not found', async () => {
-  const db = database();
+  const db = table();
   const reply = await handle(new Request('https://api.texttocad.dev/v1/feedback/', { method: 'POST',
     headers: { 'content-type': 'application/json' }, body: JSON.stringify(BUG) }), {}, { feedback: feedbackStore(db) });
   assert.equal(reply.status, 201);

@@ -1,0 +1,1 @@
+<robot name="r"><link name="base"><visual><geometry><mesh filename="https://example.test/a.stl"/></geometry></visual></link></robot>

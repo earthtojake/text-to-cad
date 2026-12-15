@@ -1,6 +1,6 @@
 # examples
 
-Every script of `models/examples/src`, on cadgen 0.8: a `@model` each, writing nothing, but
+Every script of `models/examples/src`, on cadgen 0.8: a `@xbf` each, writing nothing, but
 the two print parts below, which declare their files, and the import's `__main__`, which
 exports the two STEPs it reads.
 
@@ -9,7 +9,7 @@ exports the two STEPs it reads.
 | `l_bracket.py` | — | L-bracket with gussets and a filleted transition (`lib/part_common.safe_fillet`) |
 | `electronics_enclosure_base.py` | — | Open-top enclosure with rounded corners and standoffs |
 | `basic_shape_mating_test_fixture.py` | — | Seven parts and a sub-assembly seated on a base plate by build123d joints |
-| `electronics_enclosure_base_import.py` | `STEP/electronics_enclosure_base.step`, `STEP/basic_shape_mating_test_fixture.step` (its `__main__` exports them) | The enclosure's and the fixture's STEP read back with `read_step` |
+| `electronics_enclosure_base_import.py` | `STEP/electronics_enclosure_base.step`, `STEP/basic_shape_mating_test_fixture.step` (its `__main__` exports them) | The enclosure's and the fixture's STEP read back with `step.read` |
 | `electronics_enclosure_base_drawing.py` | `PDF/electronics_enclosure_base_drawing.pdf` | **Engineering drawing** (`@eng_drawing`) of the enclosure, calling its model: three views with hidden lines and centre marks, measured dimensions, hole callouts, title block. Build the enclosure first. |
 | `cam_follower_roller.py` | — | Cam follower roller with central bearing bore and rounded outer profile (Steel 4140) |
 | `centrifugal_impeller.py` | — | Single solid centrifugal impeller (Aluminum 6061-T6) |
@@ -37,7 +37,7 @@ exports the two STEPs it reads.
 | `t_slot_slider_block.py` | — | T-slot slider block with central channel, side relief cuts, and mounting holes (Aluminum 6061-T6) |
 
 The 24 parts after the first five are the old project's, ported as they were: `@step`
-became `@model`, `build123d` is imported directly, and the two that also declared STL,
+became `@xbf`, `build123d` is imported directly, and the two that also declared STL,
 3MF and GLB keep those decorators, alone: this corpus's example of declared files, a print
 part whose STL, 3MF and GLB every run writes (`../STL/`, `../3MF/`, `../GLB/`, gitignored). Their shared builders are `lib/simple_model_library.py` (the
 `make_*` parts) and `lib/part_common.py`, plain modules; a colour is the sRGB hex itself,
@@ -69,7 +69,7 @@ python electronics_enclosure_base_drawing.py   # builds the enclosure too
 ```
 
 The fixture's `AssemblyHelper` frames are build123d joints: a `RigidJoint` on
-each part in its own frame and `connect_to` moving the part onto the base
+each part in its own frame and `attach` moving the part onto the base
 (`offset=` as a second fixed joint, `<frame>:offset`, as the old helper made).
 
 `electronics_enclosure_base_drawing.py` is cadgen's `@eng_drawing`, outside the
@@ -79,6 +79,6 @@ engine builds (a replay when current) and hands back as a shape, and takes every
 dimension's constants from the model module. Its PDF (`../PDF/`, gitignored) carries no
 date: an unchanged drawing writes the same bytes.
 
-`electronics_enclosure_base_import.py` keeps the drawing's old read: `read_step` of
+`electronics_enclosure_base_import.py` keeps the drawing's old read: `step.read` of
 the enclosure's STEP, plus a read of the fixture's STEP to exercise an imported
 assembly's names and colours.

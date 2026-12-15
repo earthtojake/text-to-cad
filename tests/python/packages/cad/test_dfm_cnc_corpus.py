@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 """The CNC check's planted-defect corpus: parts built here with known defects and clean controls, each
-written to a STEP in a temporary folder and checked through ``cad.step.dfm`` as a person would.
+written to a STEP in a temporary folder and checked as ``cad dfm PART.step --process cnc`` checks it.
 
 The ground truth is the construction's: each case names the rules that must fail and the box (world
 millimetres) of the feature they must fail at -- a failure's face, read back by the engine's own loader
@@ -35,7 +35,8 @@ import build123d as bd
 
 import cad.step
 from cad.build123d import _dfm_brep as brep
-from cad.build123d import cnc
+from tests.python.support.shape_checks import cnc
+from tests.python.support import operations
 
 A = bd.Align
 Box3 = tuple[tuple[float, float, float], tuple[float, float, float]]
@@ -563,7 +564,7 @@ class CorpusTest(unittest.TestCase):
                 bd.export_step(case.build(), str(path), unit=case.unit)
             else:
                 bd.export_step(case.build(), str(path))
-            result = cad.step.dfm(path, process="cnc", **case.options)
+            result = operations.dfm(path, process="cnc", **case.options)
             document = brep.read("step", path)
             faces = {part.ref("face", n): face for part in document.parts
                      for n, face in enumerate(part.faces(), start=1)}

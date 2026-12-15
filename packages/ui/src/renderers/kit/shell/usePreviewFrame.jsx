@@ -7,6 +7,7 @@ import { TooltipHint } from "@cad/ui/primitives/tooltip";
 import { cn } from "@cad/ui/utils";
 import { useI18n } from "@cad/ui/i18n";
 import { NAVBAR_CONTROL_CLASS } from "../../../lib/navbarRow.js";
+import { fileLabel } from "../../../lib/fileLabel.js";
 import { useControlUsage } from "../../../usage/controls.js";
 import { backdropScheme, relativeLuminance, usePreviewIdle } from "../tools/PreviewChrome.jsx";
 import { PreviewIcon } from "./PreviewIcon.jsx";
@@ -144,8 +145,8 @@ export function usePreviewFrame({ previewing, setPreviewing, modelKey, fileView,
     setTimeout(go, 100);
   };
   const leave = () => setPreviewing(false);
-  // Preview's bar names what it shows: the file's name, or its path's last part.
-  const name = fileView.file?.name || String(fileView.file?.path ?? "").split("/").pop() || "";
+  // Preview's bar names what it shows as the navbar does: the file's name, or its path's last part, as a label.
+  const name = fileLabel(fileView.file?.name || String(fileView.file?.path ?? "").split("/").pop() || "");
   // While Preview is up the host's chrome steps aside (FileViewer's navbar): said as it opens, and as
   // it closes or the view goes.
   // Preview's bar and its playbar, shown and gone together while the pointer rests; its settings open hold them.

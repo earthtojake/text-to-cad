@@ -16,6 +16,5 @@ describe('the host\'s display name', () => {
     const host = hostDisplayName('acme-agent') ?? t('cad.lost.thisApp');
     expect(t('cad.lost.tabs', { host })).toBe('The CAD plugin stopped responding in this thread. Quit and reopen this app to restart it.');
     expect(t('cad.lost.tabs', { host: hostDisplayName('codex-mcp-client') })).toBe('The CAD plugin stopped responding in this thread. Quit and reopen Codex to restart it.');
-    expect(t('cad.lost.inline', { host: hostDisplayName('Claude') })).toBe('The CAD plugin stopped responding. Quit and reopen Claude to restart it, then ask your agent to show the model again.');
   });
 });

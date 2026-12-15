@@ -8,7 +8,7 @@ identity -- except the movement, which is cased by the documented flip about
 X + MOVT_Z_OFFSET lift.
 
 Articulation is build123d's joints, placed where the parts stand and paired by
-label (no `connect_to`, which cannot place a part in a nested assembly), each rigid
+label (no `attach`, which cannot place a part in a nested assembly), each rigid
 half where its moving joint holds it at 0 (`_held`):
 
 - the watch's real degrees of freedom, the old `KINEMATICS` mates: the hands
@@ -23,7 +23,7 @@ and nothing else: the exploded clips move no joint.
 The four old clips keep their names: `running` (the escapement's 8 beats) is a
 motion, a function of time over the escapement and the two trains; `reveal`,
 `showcase` and `grand_tour`, which take the watch apart while the escapement runs,
-are GLB animations (`cad.gltf`): the escapement and the trains posed at every
+are GLB animations (`cad.build123d.animation`): the escapement and the trains posed at every
 key, each part or group the old clips moved translated along its own vector, the
 movement's tiers fanned, carried by its flip, and the movement rising out of the case
 and flipping bridge-side-up about its own centre. A GLB of the watch carries all
@@ -36,9 +36,9 @@ clip: the small seconds 9.6 deg, the minute hand 0.16 deg).
 import math
 
 import build123d as bd
-from cad import model
-from cad.ap242 import configuration_sequence, gear_pair, mechanism_state
-from cad.gltf import animation
+from cad import xbf
+from cad.build123d import configuration_sequence, gear_pair, mechanism_state
+from cad.build123d import animation
 
 import chrono_works
 import keyless_works
@@ -561,7 +561,7 @@ def _movement_ring():
     return ring
 
 
-@model
+@xbf
 def moonwatch():
     case = watch.case()
 

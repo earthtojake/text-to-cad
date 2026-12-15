@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!-- Numbers and names as Python's float(), str.split() and str.strip() read them, not as JavaScript's: digits of
+     another script (Arabic-Indic, fullwidth), a leading NEXT LINE (U+0085), which Python takes for white space and
+     JavaScript does not, and a NO-BREAK SPACE, which both do. -->
+<robot name="&#x85;numbers&#xa0;">
+  <link name="base">
+    <visual><origin xyz="&#x661;.&#x665; &#xff12; 0" rpy="&#x85;0.5 0 0"/><geometry><box size="1&#x85;2 3"/></geometry></visual>
+  </link>
+  <link name="arm"><visual><geometry><sphere radius="&#xa0;0.25&#x85;"/></geometry></visual></link>
+  <joint name="&#x85;hinge" type="revolute"><parent link="base"/><child link="arm"/><axis xyz="0 0 &#x661;"/>
+    <limit lower="-&#x661;" upper="&#x6f2;.&#x6f5;" effort="1" velocity="1"/></joint>
+</robot>

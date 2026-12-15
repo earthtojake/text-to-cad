@@ -857,8 +857,8 @@ def _tub_solids():
     then union the rest for real.  A piece that will not fuse is RETURNED, not
     dropped: a silently missing structure is worse than an extra occurrence.
     """
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
+    from nanocct.BRepGProp import BRepGProp
+    from nanocct.GProp import GProp_GProps
 
     raw = _monocoque()
     pieces = list(raw) if isinstance(raw, (list, tuple)) else [raw]

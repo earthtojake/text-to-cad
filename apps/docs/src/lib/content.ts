@@ -26,36 +26,6 @@ export const installSummary =
 export const manualInstall = { label: "Installing by hand, app by app, updating and removing", path: "docs/install.md" };
 export const manualInstallPage = "/docs/install";
 
-// The agent apps text-to-cad installs in, as docs/install.md lists them and the README names them: Claude
-// Code, Codex and Cursor first. Each logo is a light glyph on a black square in public/agents/ (skills.sh's
-// set, and Grok's glyph from Lobe Icons, MIT); an app with none there shows its initials in the same square.
-export const agents: { name: string; logo?: string }[] = [
-  { name: "Claude Code", logo: "claude-code" },
-  { name: "Codex", logo: "codex" },
-  { name: "Cursor", logo: "cursor" },
-  { name: "Gemini", logo: "gemini" },
-  { name: "Grok", logo: "grok" },
-  { name: "Copilot CLI", logo: "copilot" },
-  { name: "Qwen Code" },
-  { name: "Droid", logo: "droid" },
-  { name: "Devin" },
-  { name: "Antigravity", logo: "antigravity" },
-  { name: "Pi" },
-  { name: "Muse" },
-  { name: "Kimi Code" },
-  { name: "Hermes", logo: "nous-research" },
-  { name: "Cline", logo: "cline" },
-  { name: "Amp", logo: "amp" },
-  { name: "OpenClaw", logo: "openclaw" },
-  { name: "Kilo Code", logo: "kilo" },
-  { name: "Kiro CLI", logo: "kiro-cli" },
-  { name: "Roo Code", logo: "roo" },
-  { name: "Trae", logo: "trae" },
-  { name: "Windsurf", logo: "windsurf" },
-  { name: "Goose", logo: "goose" },
-  { name: "OpenCode", logo: "opencode" },
-];
-
 // A plugin for an agent that has none: a new issue, titled for the person to name it.
 export const pluginRequestUrl = `${siteConfig.repository}/issues/new?title=${encodeURIComponent("Plugin request: ")}`;
 

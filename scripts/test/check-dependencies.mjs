@@ -74,7 +74,7 @@ const files = [];
 function walk(dir) {
   if (!fs.existsSync(dir)) return;
   for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (['node_modules', 'dist', '_runtime', 'out', '__tests__', 'harness'].includes(item.name)) continue;
+    if (['node_modules', 'dist', '_static', 'out', '__tests__', 'harness'].includes(item.name)) continue;
     const file = path.join(dir, item.name);
     if (item.isDirectory()) walk(file);
     else if (/\.[cm]?[jt]sx?$/.test(item.name) && !/\.(test|spec)\./.test(item.name)) files.push(file);
@@ -104,6 +104,9 @@ for (const file of files) {
     if (from.startsWith('packages/') && to?.startsWith('apps/')) errors.push(`${label}: package depends on app source`);
     if (from === 'packages/core' && (/^(react(?:-dom)?(?:\/|$)|electron(?:\/|$)|next(?:\/|$)|@cad\/ui(?:\/|$))/.test(item.name) || to === 'packages/ui')) errors.push(`${label}: core depends on UI/platform framework`);
     if (from === 'packages/ui' && (isBuiltin(item.name) || /^(electron(?:\/|$)|@\/)/.test(item.name))) errors.push(`${label}: UI depends on a host or Node module`);
+    // Core's subsystems are what its client is built on, never the reverse: a reader takes a document, not a transport.
+    if (!item.typesOnly && resolved && /^packages\/core\/src\/(?:lib|common|prompt)\//.test(repoPath(file))
+      && repoPath(resolved).startsWith('packages/core/src/client/')) errors.push(`${label}: a core subsystem depends on the client`);
     if (item.name.startsWith('@cad/') && !resolved && !item.name.endsWith('.css')) errors.push(`${label}: missing package export/source`);
     if (item.name.startsWith('.') && !resolved && !/\.(css|svg|png|webp|ico|glb|wasm|json)$/.test(item.name.split('?')[0])) errors.push(`${label}: unresolved relative module`);
     if (resolved && !item.typesOnly) edges.set(file, [...(edges.get(file) || []), resolved]);

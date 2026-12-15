@@ -1,6 +1,5 @@
 import { english, resolveLocale, translator } from '@cad/ui/i18n';
-import type { Ref } from 'react';
-import { OPEN_IN_VIEWER, unreachableKey } from './host/unreachable.js';
+import { unreachableKey } from './host/unreachable.js';
 import type { Refusal } from './host/server';
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
@@ -34,23 +33,17 @@ export default function Notice({ title, message, details, t = english }: { title
 }
 
 /**
- * What a card that cannot reach CAD's server says (`Connection.tsx`), and nothing else: no home, no
+ * What a view that cannot reach CAD's server says (`Connection.tsx`), and nothing else: no home, no
  * library, nothing the host or the server said. Its chat carries none of its calls (`host/channel.ts`),
- * or the server refused them for their capability (`refused`: none, or one from before CAD restarted,
- * which asks for the model to be shown again). `page` is the viewer's page of what the card was
- * asked to show, from its launch, where the engine gave one; `open` follows it through the host, where
- * the host opens links, and returns false where it does not (the link then opens as an ordinary one,
- * in a new window). Said in `t`'s language, in the look the shell's notice has too (`notice.css`).
+ * or the server refused them for their capability and gave it no other (`refused`: none, or one CAD no longer
+ * recognizes, which asks for the model to be shown again). The way on is the agent's or the person's (`cad viewer`
+ * on their computer): the CAD app opens no other page. Said in `t`'s language, in the look the shell's notice has
+ * too (`notice.css`).
  */
-export function Unreachable({ page, model, refused = null, open, t = english, ref }: {
-  page: string | null; model: boolean; refused?: Refusal | null; open?: (url: string) => boolean; t?: Translate; ref?: Ref<HTMLDivElement>;
-}) {
-  const message = t(unreachableKey(Boolean(page), model, refused));
-  return <div ref={ref} className="cad-notice" role="alert" data-cad-unreachable="">
+export function Unreachable({ model, refused = null, t = english }: { model: boolean; refused?: Refusal | null; t?: Translate }) {
+  return <div className="cad-notice" role="alert" data-cad-unreachable="">
     <div className="cad-notice-body">
-      <p className="cad-notice-line">{message}</p>
-      {page ? <a href={page} target="_blank" rel="noopener noreferrer" className="cad-notice-button"
-        onClick={event => { if (open?.(page)) event.preventDefault(); }}>{t(OPEN_IN_VIEWER)}</a> : null}
+      <p className="cad-notice-line">{t(unreachableKey(model, refused))}</p>
     </div>
   </div>;
 }

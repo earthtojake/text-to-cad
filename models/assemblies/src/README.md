@@ -1,7 +1,7 @@
 # assemblies models
 
 `models/assemblies` on cadgen 0.8: the repo's demo assemblies, one group per
-assembly, each model a `@model` that writes nothing. `src/<group>/` holds the group's
+assembly, each model a `@xbf` that writes nothing. `src/<group>/` holds the group's
 scripts and its own `lib/`. A group imports its siblings and its
 own `lib/`, and nothing across groups. There are 24 models. The old project had
 27 decorated files: `link_robot` and `research_humanoid` were three each, and
@@ -12,7 +12,7 @@ prints each one's id and page:
 
 ```
 cd planetary_gear_assembly && python planetary_gear_assembly.py
-cad model snapshot "$ID" gear.png --pose half_cycle      # ID: the id: line the run printed
+cad snapshot planetary_gear_assembly.xbf gear.png --pose half_cycle   # the .xbf the run saved
 ```
 
 | Script | Model | What it is |
@@ -29,7 +29,7 @@ cad model snapshot "$ID" gear.png --pose half_cycle      # ID: the id: line the 
 | `motorcycle_shock_absorber/motorcycle_shock_absorber.py` | `motorcycle_shock_absorber` | Coilover damper; the rod rides a linear joint, `damper_stroke` |
 | `pelican_riding_bicycle/pelican_riding_bicycle.py` | `pelican_riding_bicycle` | Pelican riding a bicycle |
 | `photo_coffee_cup/photo_coffee_cup.py` | `photo_coffee_cup` | Photo-inspired takeaway coffee cup |
-| `planetary_gear_assembly/planetary_gear_assembly.py` | `planetary_gear_assembly` | The docs site's hero: a gear train driven by one coupling, `drive`, its `meshCycle` motion and its `inspectExplode` animation, which its GLB carries as clips (`cad <type> export` writes it, by hand: `apps/docs/README.md`) |
+| `planetary_gear_assembly/planetary_gear_assembly.py` | `planetary_gear_assembly` | The docs site's hero: a gear train driven by one coupling, `drive`, its `meshCycle` motion and its `inspectExplode` animation, which its GLB carries as clips (`cad export` writes it, by hand: `apps/docs/README.md`) |
 | `planetary_gear_stage/planetary_gear_stage.py` | `planetary_gear_stage` | Simplified planetary gear stage (`lib/gear_teeth.py`) |
 | `research_humanoid/research_humanoid.py` | `research_humanoid` | Adult-scale humanoid: 28 body joints, and 15 per hand from `lib.build_hand(side)` |
 | `robotic_hand_end_effector/robotic_hand_end_effector.py` | `robotic_hand_end_effector` | Cybernetic robotic hand end-effector |
@@ -40,10 +40,10 @@ cad model snapshot "$ID" gear.png --pose half_cycle      # ID: the id: line the 
 
 ## The port
 
-- `@step(out="../../STEP/<group>/<name>.step")` became `@model`. `build123d` is
+- `@step(out="../../STEP/<group>/<name>.step")` became `@xbf`. `build123d` is
   imported directly. Nothing else reads these models' STEP, so no model declares
-  one; `cad model export <id> STEP/<name>.step` writes one on demand. The docs hero's GLB
-  is the planetary gear's, written by hand with `cad <type> export`.
+  one; `cad export <name>.xbf STEP/<name>.step` writes one on demand. The docs hero's GLB
+  is the planetary gear's, written by hand with `cad export`.
 - No model calls another. `link_robot`'s arm and pin and `research_humanoid`'s
   hands are plain functions called in the one body (the hand models' two scripts
   are gone). The engine places a part used twice as one prototype.
@@ -55,7 +55,7 @@ cad model snapshot "$ID" gear.png --pose half_cycle      # ID: the id: line the 
   side. The old model exported no mechanism, so a yoke left standing when its
   limb posed never showed. Each hand's palm carries `<side>_hand_mount`, and the
   wrist carrier carries its twin; the label pairs them, since the palm sits
-  inside the hand's own compound, where `connect_to` cannot place it.
+  inside the hand's own compound, where `attach` cannot place it.
 - `motorcycle_shock_absorber` seats its spring on the lower perch only. A second
   rigid seat on the rod's perch would weld the rod to the body and lock the
   stroke.
@@ -81,7 +81,7 @@ cad model snapshot "$ID" gear.png --pose half_cycle      # ID: the id: line the 
   0..1260 (the old control's range; the old sun mate allowed -1260..1260).
   `quarter_cycle` and `half_cycle` are configurations. `meshCycle` is `drive`
   swept 0 -> 1260 over 6 s, linear, a seamless cycle a player repeats.
-  `inspectExplode` is a GLB animation (`cad.gltf`): over 5 s it drives `drive`
+  `inspectExplode` is a GLB animation (`cad.build123d.animation`): over 5 s it drives `drive`
   through the same sweep (`.pose`) while each planet and its pin move 16 mm out along
   the planet's rest radial and back, the sun lifts 7 mm and the carrier and pins drop
   4 mm, as the old clip did, the translations eased out to 2.5 s and back. A GLB
@@ -108,7 +108,7 @@ cad model snapshot "$ID" gear.png --pose half_cycle      # ID: the id: line the 
   `cutaway_open`. Limits are offsets from the display pose, as before. Its four
   clips keep the old clips' numbers: `driveAround` (18 s), `armCycle` (12 s) and
   `deploySequence` (20 s) are motions, functions of time over the joints, and
-  `explodedAssembly` (12 s) is a GLB animation (`cad.gltf`), none looped, as
+  `explodedAssembly` (12 s) is a GLB animation (`cad.build123d.animation`), none looped, as
   before:
   - `heave`, a prismatic joint: the chassis rides the terrain, which is the ground
     and stays put while the body heaves over it in `driveAround`; every group the

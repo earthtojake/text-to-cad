@@ -1,4 +1,4 @@
-"""A robot description's mesh reference as every reader of one resolves it (``cad.engine.mesh_uri``):
+"""A robot description's mesh reference as every reader of one resolves it (``cad._engine.mesh_uri``):
 a drive letter is not a URI scheme, a ``file:`` URI is the platform's path, and a ``file:`` URI's host is
 a share on Windows and no local file elsewhere. Windows is pinned on every platform by reading the
 references with Windows' ``url2pathname``, as ``packages (Windows)`` reads them natively."""
@@ -10,7 +10,7 @@ import unittest
 import warnings
 from unittest import mock
 
-from cad.engine import mesh_uri
+from cad._engine import mesh_uri
 
 with warnings.catch_warnings():
     warnings.simplefilter("ignore", DeprecationWarning)  # the module is deprecated in 3.14; Windows' urllib uses its own

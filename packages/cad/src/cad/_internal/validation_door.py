@@ -71,14 +71,6 @@ def failed(path: Path, message: str, *, code: str = "invalid_target") -> CheckRe
     )
 
 
-def display_path(path: Path) -> str:
-    """Cwd-relative where that is meaningful, else absolute. Messages only."""
-    try:
-        return path.resolve().relative_to(Path.cwd().resolve()).as_posix()
-    except (OSError, ValueError):
-        return path.resolve().as_posix()
-
-
 def resolved_target(target: Path, *, label: str) -> Path:
     """The absolute path of a validation target, or raise for a non-path."""
     value = str(target or "")

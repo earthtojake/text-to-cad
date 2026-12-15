@@ -1,0 +1,97 @@
+{
+ "about": "cad_delete runs `cad delete SOURCE --json`: what was deleted or un-listed, or its refusal; a path the home lists nothing of is refused with yes or without. (What it answers once it deleted, and that it deletes nothing without yes, is held by the test beside this data: a call that deletes answers another thing the second time.) Given a document's link it deletes the signed-in account's document: here no account is signed in, and what it answers is held where a remote answers it (tests/python/packages/cad/share).",
+ "files": {
+  "notes.txt": "no document\n"
+ },
+ "exchanges": [
+  {
+   "call": {
+    "name": "cad_delete",
+    "arguments": {
+     "source": "{work}/notes.txt"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "not_found"
+   }
+  },
+  {
+   "call": {
+    "name": "cad_delete",
+    "arguments": {
+     "source": "{work}/gone.step"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "not_found"
+   }
+  },
+  {
+   "call": {
+    "name": "cad_delete",
+    "arguments": {
+     "source": "{work}"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "not_found"
+   }
+  },
+  {
+   "call": {
+    "name": "cad_delete",
+    "arguments": {
+     "source": "https://cad.example/p/abcdefghijklmnopqrstuv"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "invalid_argument"
+   }
+  },
+  {
+   "call": {
+    "name": "cad_delete",
+    "arguments": {
+     "source": "http://127.0.0.1:9/p/0a1b2c3d-0000-4000-8000-00000000000a"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "signin_required",
+    "userActionRequired": true,
+    "next": [
+     "cad login"
+    ]
+   }
+  },
+  {
+   "call": {
+    "name": "cad_delete",
+    "arguments": {
+     "source": "{work}/notes.txt",
+     "yes": true
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "not_found"
+   }
+  }
+ ]
+}

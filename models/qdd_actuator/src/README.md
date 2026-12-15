@@ -2,7 +2,7 @@
 
 | Script            | Model                                      | Description                                                   |
 |-------------------|--------------------------------------------|---------------------------------------------------------------|
-| qdd_actuator.py   | `qdd_actuator` (`@model`)                  | Quasi-direct-drive actuator, 4.5:1 planetary, 153 occurrences |
+| qdd_actuator.py   | `qdd_actuator` (`@xbf`)                  | Quasi-direct-drive actuator, 4.5:1 planetary, 153 occurrences |
 
 Build from this folder: `python qdd_actuator.py`.
 
@@ -25,7 +25,7 @@ colours); FR4 (boards); ABS (FETs, MCU, encoder IC); a drawn 5052 can
 C360 (contacts); Titanium Ti-6Al-4V (flexure); and two of the project's own, a
 sintered `Ferrite magnet` (encoder ring) and `Polyimide film` (strain gauges).
 
-Joints (build123d, placed with `connect_to` at their as-built pose, every value
+Joints (build123d, placed with `attach` at their as-built pose, every value
 0 as built):
 
 - Every mount of the original and the old fastened mates the mounts do not
@@ -46,15 +46,15 @@ The `drive` coupling is the gear train: one control in input revolutions,
 so the rotor, cages, carrier and planets turn only through it. Its range is
 the joints' limits over their rates, 0..4.5. The old `quarter_output` and
 `full_output` poses are configurations naming it (`rest` is as built):
-`cad model snapshot "$ID" q.png --pose '{"drive": 2.25}'` (ID: the id: line the run prints).
+`cad snapshot qdd_actuator.xbf q.png --pose '{"drive": 2.25}'`.
 
-The old `ANIMATION_JS` clips by name (`cad model export "$ID" GLB/qdd_actuator.glb` bakes
+The old `ANIMATION_JS` clips by name (`cad export qdd_actuator.xbf GLB/qdd_actuator.glb` bakes
 all three). The old clips looped; neither a motion nor an animation has a loop, and a
 player repeats it:
 
 - `drive` (12 s), a motion: `drive` swept 0 -> 4.5, linear: one closed cycle, 4.5
   input turns, seamless at tooth and pole phase.
-- `inspect` (12 s), a GLB animation (`cad.gltf`): the same cycle (`drive`, posed)
+- `inspect` (12 s), a GLB animation (`cad.build123d.animation`): the same cycle (`drive`, posed)
   while every module moves to its station by `sin(pi * phase)`, the ring, sun and
   planets meshed at 210 mm (`GEAR_CLUSTER`), the connectors fixed and the housing
   rising 82 mm (`FLOOR_LIFT`), as the old `frame()` had them.

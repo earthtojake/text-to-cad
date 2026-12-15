@@ -48,7 +48,7 @@ const DOUBLE_PRESS_MS = 600;
  *   references?: readonly import("@cad/core/prompt").PromptReference[],
  *   referenceChips?: readonly import("../tools/quick-edit/ReferenceChips.jsx").ReferenceChip[] | null,
  *   nameReference?: ((reference: import("@cad/core/prompt").PromptReference) => string | import("../inspector/pickGlyph.jsx").CompactName) | null,
- *   promptNotes?: { take(): { text: string, done(): void, cancel?(): void } | null } | null,
+ *   promptParameters?: { present: boolean, clear(): void, take(): { text: string, done(action: string): void } | null } | null,
  *   copySelection?: (() => unknown) | null,
  *   contextMenuItems?: ((press: { clientX: number, clientY: number, shiftKey: boolean }) => object[] | null) | null,
  *   onContextMenuOpenChange?: ((open: boolean) => void) | null,
@@ -80,8 +80,8 @@ const DOUBLE_PRESS_MS = 600;
  *   on one part, its card, its hover and its removal. Without them Quick Edit counts the references.
  *   `nameReference`: what the renderer calls a reference into its file, for a reference pasted
  *   into Quick Edit's note ("cam"); "" for one it cannot name.
- *   `promptNotes`: what the renderer has to tell the agent with the next Quick Edit, said once
- *   (`{ take() }`, Quick Edit's `notes`).
+ *   `promptParameters`: the values the person chose in the file's Params tab, which Quick Edit carries to the agent
+ *   (its Params chip and its line of the prompt: Quick Edit's `parameters`).
  *   `references`: what is selected, in the prompt grammar — the references a Quick Edit attaches
  *   (`kit/tools/quick-edit/QuickEdit.jsx`), counted in its header; the file itself always goes. A
  *   renderer that hands none has no Quick Edit: only a view whose picks and annotations a note can
@@ -146,7 +146,7 @@ const NO_UPDATE = Object.freeze({ pending: false, error: null });
 export default function RendererShell({ shell, tools, toolPanels = null, subToolbar = null, sidebar = null, fileSections = null, jointsHoldMotion = false, references = null, referenceChips = null, nameReference = null, onClearReferences = null, copySelection = null, contextMenuItems = null,
   onContextMenuOpenChange = null, viewportOverlay = null, previewView = null,
   frameProvider = null, onCanvasPointerDown = null, onSelectPress = null, onSelectHover = null, selectsAnnotations = true, boxSelect = null, inkTouches = null,
-  doubleClickFits = true, zoomToSelection = null, inspect = null, promptNotes = null, displayGroups = null }) {
+  doubleClickFits = true, zoomToSelection = null, inspect = null, promptParameters = null, displayGroups = null }) {
   const { t } = useI18n();
   const frame = shell.frame;
   // What a tool's letter takes up (`useRendererShell`'s `onKey`): the strip as drawn now.
@@ -231,7 +231,8 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
     // Over a mark or a measurement the part under it hears nothing of the pointer.
     if (over) event.stopPropagation();
   };
-  // The person's navigation, the host's (`ViewerHost.navigationGizmo`): the corner's axis balls, or the view cube.
+  // The person's navigation, the host's (`ViewerHost.navigationGizmo`, Settings' Appearance): the corner's axis balls,
+  // or the view cube.
   const navigation = useContext(ViewerHostContext)?.navigationGizmo ?? null;
   const gizmo = normalizeNavigationGizmo(navigation?.value);
   // The picture's appearance comes first (Detail for a field, Style for a mesh), followed by Projection.
@@ -300,7 +301,7 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
   const clearQuickEdit = () => { onClearReferences?.(); if (frame.annotation.hasAnnotation) frame.annotation.forget(); };
   const forgetAnnotation = frame.annotation.forget;
   // Quick Edit's annotation: while Annotate is up or there is ink. The annotation goes with a note whenever
-  // there is one (its views and annotation file, `frame.quickEditPrompt`); its Annotation chip's X wipes it.
+  // there is one (in its snapshot packet, with the views, `frame.quickEditPrompt`); its Annotation chip's X wipes it.
   const annotation = useMemo(() => frame.annotateToolActive || frame.annotation.hasAnnotation
     ? { present: frame.annotation.hasAnnotation, clear: forgetAnnotation } : null,
   [frame.annotateToolActive, frame.annotation.hasAnnotation, forgetAnnotation]);
@@ -339,11 +340,11 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
   // While the file first loads there is no picture to catch up: the loading cover says what is happening,
   // and the settings the model will open with, waiting for it, are no update (only their failure is said).
   const viewUpdateStatus = viewerLoading && !frame.viewUpdate.status.error ? NO_UPDATE : frame.viewUpdate.status;
-  const updateStatus = { preview: Boolean(frame.loading.preview), onRetry: frame.viewUpdate.retry,
+  const updateStatus = { onRetry: frame.viewUpdate.retry,
     update: frame.loading.updating && !frame.viewUpdate.status.error ? modelUpdateStatus(frame.loading.progress) : viewUpdateStatus };
   const quickEdit = references ? <QuickEdit key={frame.modelKey} className="self-stretch" hidden={chromeHidden} docked={mobile}
     resource={frame.resource} references={references} chips={referenceChips} nameReference={nameReference} annotation={annotation} prompt={frame.quickEditPrompt}
-    notes={promptNotes} onCopy={copyAction} onEscape={frame.escape} onClear={clearQuickEdit} disabled={viewerLoading || !scene} /> : null;
+    parameters={promptParameters} onCopy={copyAction} onEscape={frame.escape} onClear={clearQuickEdit} disabled={viewerLoading || !scene} /> : null;
   // **Preview**, a play triangle: the file's navbar's right end, a phone's too. How the picture is drawn is the display
   // column's, at the right midpoint at both scales.
   const viewControls = shell.previewable && !previewing;

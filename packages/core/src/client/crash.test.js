@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chunkIdOf, crashOf, createCrashReporter, scriptFileOf } from './crash.js';
+import { chunkIdOf, crashOf, createCrashReporter, listenForCrashes, scriptFileOf } from './crash.js';
 
 const chromium = Object.assign(new TypeError("Cannot read properties of undefined (reading 'secret-bracket')"), {
   stack: [
@@ -102,4 +102,16 @@ test('a reporter sends each distinct crash once, a few in all, and never throws'
   const broken = createCrashReporter(() => { throw new Error('the transport'); });
   assert.doesNotThrow(() => broken(chromium));
   assert.equal(scriptFileOf('not a url'), '<?>');
+});
+
+test('the crashes nothing caught reach the reporter from the page, until it stops listening', () => {
+  const page = new EventTarget();
+  const reported = [];
+  const stop = listenForCrashes(error => reported.push(error), page);
+  const boom = new Error('boom');
+  page.dispatchEvent(Object.assign(new Event('error'), { error: boom }));
+  page.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: 'refused' }));
+  stop();
+  page.dispatchEvent(Object.assign(new Event('error'), { error: new Error('after') }));
+  assert.deepEqual(reported, [boom, 'refused']);
 });

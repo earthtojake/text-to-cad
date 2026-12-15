@@ -9,23 +9,37 @@ export class ViewerRequestError extends Error {
 }
 
 /**
- * Whether a request failed because the engine that served this page is gone: nothing answers at its
- * address (it stopped), or an engine answers there that does not hold this page's token (one started
- * since, `cad_server/viewer/engine_app.py`). What the page says then is the engine's state, never the
- * refusal's JSON.
+ * Whether a request failed because nothing answered at the page's backend (it stopped, or the machine restarted): no
+ * answer at all, which is not the backend's word on the request. The page keeps what it holds and says, where a person
+ * asked for something only the backend does, that it can't be done now; it never says the backend's state over the page.
  */
-export function isEngineGone(error) {
-  return error?.failure?.kind === "network" || isEngineRefused(error);
+export function isEngineUnreachable(error) {
+  return error?.failure?.kind === "network";
 }
 
 /**
- * Whether an engine answered and refused this page's token (`isEngineGone`'s second case): the
- * engine runs, and the link the page was opened from no longer admits it (`cad server
- * --rotate-token`, or another installation's engine on its port).
+ * Whether a backend answered and refused this page's token: it runs, and the link the page was opened from no longer
+ * admits it (`cad server --rotate-token`, or another installation's on its port). Unlike one unreachable, it does not
+ * pass by waiting: the page's new link is the way back.
  */
 export function isEngineRefused(error) {
   const failure = error?.failure;
   return failure?.status === 403 && failure?.detail === "engine token required";
+}
+
+/**
+ * A request to the backend answered as it comes (a computer action's POST, whose refusal its caller reads): where
+ * nothing answers, the failure is a `ViewerRequestError` of kind `network`, as `requestViewerJson`'s is, so the page
+ * tells a backend away (`isEngineUnreachable`) from its answer. An abort is the caller's own, and passes as it is.
+ */
+export async function fetchViewer(fetchImpl, url, init, operation) {
+  try {
+    return await fetchImpl(url, init);
+  } catch (cause) {
+    if (cause?.name === "AbortError" || init?.signal?.aborted) throw cause;
+    throw new ViewerRequestError({ operation, url: String(url), method: init?.method || "GET", kind: "network",
+      detail: String(cause?.message || cause) }, cause);
+  }
 }
 
 export function serverErrorMessage(payload) {
@@ -51,19 +65,18 @@ function readJson(response, onProgress) {
 }
 
 /**
- * One request to the viewer, answered as JSON. A GET given `timeoutMs` -- or a request of another
- * method its caller says is safe to give up on and ask again (`idempotent`: a document's open,
- * `POST /api/v1/documents`) -- is bounded by how long the server stays SILENT, never by how long the answer takes: the bound runs until the response's
+ * One request to the viewer, answered as JSON. A GET given `timeoutMs` is bounded by how long the server stays
+ * SILENT, never by how long the answer takes: the bound runs until the response's
  * headers arrive, and then again from each part of its body to the next, and stops when the body
  * is in (parsing it is this page's work, not the server's). A server that stopped answering still
  * fails, and an answer that is long, or long to arrive a part at a time, does not.
  */
-export async function requestViewerJson(url, options, operation, { timeoutMs = 0, idempotent = false, fetch: fetchImpl = globalThis.fetch } = {}) {
+export async function requestViewerJson(url, options, operation, { timeoutMs = 0, fetch: fetchImpl = globalThis.fetch } = {}) {
   const requestUrl = typeof window !== "undefined" && window.location?.href
     ? new URL(url, window.location.href).href : url;
   const context = { operation, url: requestUrl, method: options?.method || "GET" };
   const parentSignal = options?.signal;
-  const timed = Number(timeoutMs) > 0 && (context.method === "GET" || idempotent);
+  const timed = Number(timeoutMs) > 0 && context.method === "GET";
   const controller = timed ? new AbortController() : null;
   const seconds = Math.round(Number(timeoutMs) / 1000);
   // What a timeout says: the server never answered, or it stopped part way through its answer.

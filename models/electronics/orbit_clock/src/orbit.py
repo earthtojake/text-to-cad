@@ -1,7 +1,7 @@
 """Orbit's printed parts and its assembly, designed around the board's real geometry.
 
 Every dimension that comes from the board is read from it, never retyped: the outline (its arc's circle and
-its flat), the mounting holes and every LED from orbit.kicad_pcb (kicad_pcb.read), and every part's 3D extent
+its flat), the mounting holes and every LED from orbit.kicad_pcb (KiPy's, in a kicad_pcb.edit that changes nothing), and every part's 3D extent
 from the board's own STEP export, converted once to XBF/orbit.xbf (README: "Rebuild").
 
 - baffle: black PLA, on the board's face: a cell over each of the 60 minute LEDs (a wedge between walls of
@@ -19,12 +19,16 @@ the board's back at z = 0 (the STEP's own z). The assembly stands the clock up i
 from __future__ import annotations
 
 import math
+import sys
 from pathlib import Path
 
 import build123d as bd
 from bd_materials import plastics
-from cad import kicad_pcb, model, xbf
+from cad import kicad_pcb, xbf
 from cad.build123d import animation
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # the samples' shared code (models/electronics/shared)
+from shared import facts  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
@@ -65,7 +69,8 @@ class Board:
     """The saved board in its local frame (outline centre, y up)."""
 
     def __init__(self):
-        b = kicad_pcb.read(str(BOARD_FILE))
+        with kicad_pcb.edit(str(BOARD_FILE)) as _b:  # a read: a block that changes nothing saves nothing
+            b = facts.read(_b, str(BOARD_FILE))
         arc = next(s for s in b.shapes if s.layer == "Edge.Cuts" and s.shape == "arc")
         flat = next(s for s in b.shapes if s.layer == "Edge.Cuts" and s.shape == "line")
         pts = arc.points
@@ -270,13 +275,13 @@ def labelled(shape, label, material, color):
     return shape
 
 
-@model
+@xbf
 def baffle():
     g = Board()
     return labelled(baffle_body(g, board_parts(g)), "baffle", plastics.pla(), "#1b1c1f")
 
 
-@model
+@xbf
 def diffuser():
     g = Board()
     d = labelled(diffuser_body(g), "diffuser", plastics.petg(), "#f2f0ea")
@@ -285,7 +290,7 @@ def diffuser():
     return d
 
 
-@model
+@xbf
 def stand():
     g = Board()
     return labelled(stand_body(g, board_parts(g)), "stand", plastics.pla(), "#26272b")
@@ -299,7 +304,7 @@ def on_plate(shape):
     return bd.Pos(0, 0, -turned.bounding_box().min.Z) * turned
 
 
-@model
+@xbf
 def diffuser_print():
     """The diffuser as it prints: its face on the plate, its pegs up."""
     d = on_plate(diffuser().shape)
@@ -307,7 +312,7 @@ def diffuser_print():
     return d
 
 
-@model
+@xbf
 def front_print():
     """The diffuser and the baffle as ONE two-material print (a printer with two filaments): the natural PETG
     face on the plate, the black baffle printed onto it, the pegs in their holes."""
@@ -319,7 +324,7 @@ def front_print():
     return bd.Compound(children=[d, b], label="front")
 
 
-@model
+@xbf
 def pcb():
     g = Board()
     tree = board_parts(g)
@@ -327,7 +332,7 @@ def pcb():
     return tree
 
 
-@model
+@xbf
 def orbit():
     g = Board()
     T = placement(g)

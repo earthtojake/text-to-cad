@@ -19,8 +19,8 @@ from unittest import mock
 import mujoco
 import numpy as np
 
-from cad.engine import api
-from cad.engine.model import model as declared
+from cad._engine import api
+from cad._engine.model import model as declared
 from cad.mujoco import spec
 
 # A base and an arm on an elbow about +Y through (40, 0, 20) mm, connected at 30 degrees, raised by a
@@ -28,10 +28,10 @@ from cad.mujoco import spec
 HINGE = """
 import build123d as bd
 from cad.build123d import mechanism_state
-from cad.engine import step, xbf
+from cad._engine import step, model
 
 
-@xbf("XBF/hinge.xbf")
+@model("XBF/hinge.xbf")
 @step(out="hinge.step")
 def hinge():
     base = bd.Box(100, 60, 20)
@@ -40,7 +40,7 @@ def hinge():
     arm.label = "arm"
     bd.RevoluteJoint("elbow", base, axis=bd.Axis((40, 0, 20), (0, 1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("mount", arm, bd.Location())
-    base.joints["elbow"].connect_to(arm.joints["mount"], angle=30)
+    base.joints["elbow"].attach(arm.joints["mount"], angle=30)
     root = bd.Compound(children=[base, arm], label="hinge")
     mechanism_state(root, "raised", elbow=90)
     return root
@@ -52,7 +52,7 @@ import json
 from pathlib import Path
 
 import build123d as bd
-from cad.engine import model
+from cad._engine import model
 from cad.mujoco import spec
 
 

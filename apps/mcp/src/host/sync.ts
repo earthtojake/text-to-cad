@@ -1,140 +1,214 @@
-import { encodeBase64 } from '@cad/core/client';
-import { ServerError, type Launch, type Server, type ViewEvent } from './server';
+import { createEventFeed } from '@cad/core/client';
+import type { Bridge } from './bridge';
+import { ServerError, type EngineEvent, type Launch, type Server } from './server';
 
-/** How often a view syncs with nothing happening (the server's `views.POLL_SECONDS`). */
+/** How long a view waits between syncs where the answer does not say (the computer's server says 1000: `views.POLL_SECONDS`). */
 export const SYNC_MS = 1_000;
+/** The least and the most a view waits between syncs, whatever an answer says (`nextSyncMs`). */
+export const SYNC_MIN_MS = 250;
+export const SYNC_MAX_MS = 60_000;
 // Syncs failing in a row before a view says its server is gone (about seven seconds, with the backoff).
 export const LOST_AFTER = 4;
 
-export interface ViewSyncHandlers {
-  /** The agent asked this view to show a model. */
-  show(launch: Launch): void;
-  /** A PNG of exactly what the view shows now. */
-  capture(): Promise<Blob>;
-  /** What the view shows and has selected, for the agent (`cad_view`): sent whenever it changes. */
-  state(): Record<string, unknown>;
-  /**
-   * Whether the server still answers: false once `LOST_AFTER` syncs in a row have failed (its process
-   * has gone, and the host does not start it again on its own), true when one succeeds again. Where
-   * the server did answer, refusing the view (one from before the host restarted it), `refused` is
-   * what it said.
-   */
-  connection?(connected: boolean, refused?: string): void;
+/** How long to wait after an answer that said `nextSyncMs`: what it said, within bounds; else `SYNC_MS`. */
+export function paceOf(nextSyncMs: unknown): number {
+  if (typeof nextSyncMs !== 'number' || !Number.isFinite(nextSyncMs)) return SYNC_MS;
+  return Math.min(SYNC_MAX_MS, Math.max(SYNC_MIN_MS, Math.round(nextSyncMs)));
 }
 
-/** What the mounted model view watches, through its client: its file's catalog entry. */
-export interface ViewSyncWatch {
-  /** The file on screen, by its absolute path; null on the home, which watches nothing. */
-  file(): string | null;
-  /** The server's revision of the catalog the client last applied ('' before one). */
-  revision(): string;
-  /** Read the catalog again: the server says it moved. */
-  refresh(file: string | null): Promise<unknown>;
-}
-
-export interface ViewSync {
-  /** Attach the model view's watch; the returned function detaches it. */
-  watch(watch: ViewSyncWatch): () => void;
-  /** A person touched this view, or it shows something new: it is the one the agent's tools mean. Syncs now. */
-  focus(): void;
-  /** A newer view took this one's place: one last sync says so, and the loop ends. */
-  close(): Promise<void>;
-  /** Sync until `signal` aborts. */
-  run(signal: AbortSignal): void;
+/** Whether a person can see the view now, and its changes. */
+export interface ViewVisibility {
+  seen(): boolean;
+  subscribe(listener: () => void): () => void;
 }
 
 /**
- * A view's ONE call to the server, each second (`cad_sync`). Up go what it shows (its model; its
- * state whenever that changed, which is what the agent reads; that a person just touched it) and
- * what it watches (its file's catalog entry). Back come the agent's requests for it and the
- * catalog's revision — the view reads the catalog again only when it moves. Nothing is held open:
- * a host relays every call through a few slots all its views share, and a held one would keep the
- * others' model loads waiting. A sync that brought events is followed by the next at once.
+ * Whether anyone can see this frame: its page is not hidden (`visibilitychange`: the host's tab or window in the
+ * background) and some of it is on screen (an `IntersectionObserver` on the frame's own document, which a frame of
+ * another origin than the host's may use: a conversation scrolled past the view). Before the observer first answers,
+ * it is taken to be seen. The host's teardown of the view (`ui/resource-teardown`) ends its sync where it is run.
  */
-export function createViewSync(server: Pick<Server, 'sync' | 'reply'>,
-  view: { id: string; surface: string; model(): string | null }, handlers: ViewSyncHandlers): ViewSync {
-  let watched: ViewSyncWatch | null = null;
-  // The catalog revision a refresh was started for, so one change reads the catalog once.
-  let requested = '';
-  let focused = false;
-  let sentState = '';
-  let closed = false;
+export function viewVisibility(page: Document = globalThis.document): ViewVisibility {
+  let onScreen = true;
+  const listeners = new Set<() => void>();
+  let observer: IntersectionObserver | null = null;
+  const changed = () => { for (const listener of [...listeners]) listener(); };
+  return {
+    seen: () => page?.visibilityState !== 'hidden' && onScreen,
+    subscribe(listener) {
+      listeners.add(listener);
+      if (listeners.size === 1) {
+        page?.addEventListener?.('visibilitychange', changed);
+        if (typeof IntersectionObserver === 'function' && page?.documentElement) {
+          observer = new IntersectionObserver(entries => {
+            const now = entries.at(-1)?.isIntersecting ?? onScreen;
+            if (now === onScreen) return;
+            onScreen = now;
+            changed();
+          });
+          observer.observe(page.documentElement);
+        }
+      }
+      return () => {
+        if (!listeners.delete(listener) || listeners.size) return;
+        page?.removeEventListener?.('visibilitychange', changed);
+        observer?.disconnect();
+        observer = null;
+        onScreen = true;
+      };
+    },
+  };
+}
+
+/** What one sync told the loop: whether to ask again at once (it brought the agent's shows), and the pace it set. */
+export interface Synced { again?: boolean; nextSyncMs?: unknown }
+
+/**
+ * A view's ONE sync loop: `call` makes one sync (`seen`,
+ * whether anyone can see the view) and says how it went; the loop asks again at the pace the answer set (`paceOf`),
+ * at once where it brought the agent's shows, and after a failure a little later each time (`LOST_AFTER` in a row say
+ * the server is gone, `connection(false, what it said)`; the next answer that it is back). While no one sees the view
+ * it asks once more, saying so, and then not at all until someone does (`hiddenMs` null: its server keeps it), or only
+ * each `hiddenMs` (a server that cannot be told); seen again, it asks at once. `now()` asks at once too.
+ */
+export function createSyncLoop(call: (signal: AbortSignal, seen: boolean) => Promise<Synced>,
+  { connection = () => {}, visibility = null, hiddenMs = null }: {
+    connection?: (connected: boolean, refused?: string) => void; visibility?: ViewVisibility | null; hiddenMs?: number | null;
+  } = {}) {
   let wake: (() => void) | null = null;
-  const wakeNow = () => { const resolve = wake; wake = null; resolve?.(); };
-  const pause = (ms: number, signal: AbortSignal) => new Promise<void>(resolve => {
-    function done() { clearTimeout(timer); signal.removeEventListener('abort', done); if (wake === done) wake = null; resolve(); }
-    const timer = setTimeout(done, ms);
+  const pause = (ms: number | null, signal: AbortSignal) => new Promise<void>(resolve => {
+    function done() { if (timer !== null) clearTimeout(timer); signal.removeEventListener('abort', done); if (wake === done) wake = null; resolve(); }
+    const timer = ms === null ? null : setTimeout(done, ms);
     signal.addEventListener('abort', done, { once: true });
     wake = done;
   });
-
-  async function answer(event: ViewEvent) {
-    if (event.type === 'show') { handlers.show(event.launch); return; }
-    try {
-      const png = await handlers.capture();
-      await server.reply(event.requestId, { png: encodeBase64(new Uint8Array(await png.arrayBuffer())) });
-    } catch (error) {
-      await server.reply(event.requestId, { error: error instanceof Error ? error.message : String(error) }).catch(() => {});
-    }
-  }
-
-  function changedState(): Record<string, unknown> | undefined {
-    try {
-      const state = handlers.state();
-      return JSON.stringify(state) === sentState ? undefined : state;
-    } catch { return undefined; }
-  }
-
+  const now = () => { const resolve = wake; wake = null; resolve?.(); };
   return {
-    watch(next) {
-      watched = next;
-      requested = '';
-      wakeNow();
-      return () => { if (watched === next) watched = null; };
-    },
-    focus() { focused = true; wakeNow(); },
-    async close() {
-      closed = true;
-      wakeNow();
-      await server.sync({ view: view.id, surface: view.surface, model: view.model(), closed: true }).catch(() => {});
-    },
-    run(signal) {
-      void (async () => {
+    now,
+    /** Sync until `signal` aborts (the view's end: the host's teardown of it). */
+    run(signal: AbortSignal): Promise<void> {
+      const stop = visibility?.subscribe(now) ?? (() => {});
+      signal.addEventListener('abort', stop, { once: true });
+      return (async () => {
         let failures = 0;
-        while (!signal.aborted && !closed) {
-          // Every view watches, seen or not: a tab in the background is current when it is shown.
-          const watch = watched;
-          const watchedFile = watch?.file() ?? null;
-          const state = changedState();
-          const touched = focused;
-          focused = false;
+        // Whether the last answer was to a sync that said no one sees the view.
+        let toldUnseen = false;
+        while (!signal.aborted) {
+          const seen = visibility?.seen() ?? true;
+          if (!seen && toldUnseen) {
+            await pause(hiddenMs, signal);
+            if (!(visibility?.seen() ?? true) && hiddenMs === null) continue;
+            toldUnseen = false;
+            continue;
+          }
           try {
-            const reply = await server.sync({
-              view: view.id, surface: view.surface, model: view.model(),
-              ...(touched ? { focused: true } : {}),
-              ...(state ? { state } : {}),
-              ...(watchedFile ? { watch: { file: watchedFile } } : {}),
-            }, { signal });
-            if (failures >= LOST_AFTER) handlers.connection?.(true);
+            const synced = await call(signal, seen);
+            if (signal.aborted) return;
+            if (failures >= LOST_AFTER) connection(true);
             failures = 0;
-            if (state) sentState = JSON.stringify(state);
-            for (const event of reply.events) void answer(event);
-            const revision = reply.catalog?.revision;
-            if (watch && watched === watch && revision && revision !== watch.revision() && revision !== requested) {
-              requested = revision;
-              void watch.refresh(watch.file()).catch(() => { if (requested === revision) requested = ''; });
-            }
-            // Events may have more behind them: ask again at once. Else a second.
-            if (!reply.events.length) await pause(SYNC_MS, signal);
+            toldUnseen = !seen;
+            if (synced.again && seen) continue;
+            if (seen) await pause(paceOf(synced.nextSyncMs), signal);
           } catch (error) {
-            if (touched) focused = true;
             if (signal.aborted) return;
             failures += 1;
-            if (failures === LOST_AFTER) handlers.connection?.(false, error instanceof ServerError ? error.message : undefined);
+            if (failures === LOST_AFTER) connection(false, error instanceof ServerError ? error.message : undefined);
             await pause(Math.min(30_000, 500 * 2 ** Math.min(failures, 6)), signal);
           }
         }
       })();
     },
+  };
+}
+
+export interface ViewSyncHandlers {
+  /** The agent asked this view to show a model. */
+  show(launch: Launch): void;
+  /**
+   * Whether the server still answers: false once `LOST_AFTER` syncs in a row have failed (its process
+   * has gone, and the host does not start it again on its own), true when one succeeds again. Where
+   * the server did answer, refusing the view (a capability it does not take), `refused` is
+   * what it said.
+   */
+  connection?(connected: boolean, refused?: string): void;
+}
+
+/** What a subscriber watches: documents by id, and places of the home (`recents`, `projects`, `project/<id>[/<path>]`). */
+export interface Watched {
+  documents?: readonly string[];
+  places?: readonly string[];
+}
+
+/**
+ * What a subscriber hears: one of the engine's events (`engine`, `document`, `build`, `home`, `settings`), or
+ * `refused` -- `{kind: 'document' | 'place', name, error}`, once -- where the engine refused a name it watches
+ * (an id that is no document's, a place that is none), which the sync then no longer sends;
+ * `{kind: 'watch', error}` where it refused what the view watches as a whole.
+ */
+export type SyncEvent = EngineEvent | { event: 'refused'; data: { kind: string; name?: string; error: string } };
+
+export interface ViewSync {
+  /**
+   * Hear the engine's events of what `watched` names, as a page's event socket carries them: `document` and `build`
+   * of each document it names, `home` of each place, and `engine` and `settings` whatever it
+   * names; and `refused` of a name the engine refused (`SyncEvent`). First what each is now (what an earlier
+   * subscriber already heard, at once; the rest with the next sync), then each change, once, as it is then. The
+   * returned function stops it. Every subscriber shares the view's one call a second: what they name together is
+   * what it watches.
+   */
+  subscribe(watched: Watched, onEvent: (event: SyncEvent) => void): () => void;
+  /** A person touched this view, or it shows something new: it is the one the agent's tools mean. Syncs now. */
+  focus(): void;
+  /** Sync until `signal` aborts. */
+  run(signal: AbortSignal): void;
+}
+
+/**
+ * A view's ONE call to the computer's server, each second while it is seen (`cad_sync`, the pace each answer sets).
+ * Up go what it shows (its model; that a person just touched it, which makes it the view the agent's shows go to;
+ * that no one sees it, on its last call until someone does) and what its subscribers watch with the cursor the last
+ * answer gave. Back come the agent's shows for it and the engine's events since that cursor, which the page's one
+ * applier of the engine's events (`createEventFeed`, the web page's socket's too) hands to the subscribers that watch
+ * what each is of. Nothing is held open: a host relays every call through a few slots all its views share, and a held
+ * one would keep the others' model loads waiting. A sync that brought the agent's shows is followed by the next at once.
+ */
+export function createViewSync(server: Pick<Server, 'sync'>,
+  view: { id: string; surface: string; model(): string | null }, handlers: ViewSyncHandlers,
+  { visibility = null }: { visibility?: ViewVisibility | null } = {}): ViewSync {
+  let focused = false;
+  // Told in a microtask when a subscriber comes or goes: the next sync is now.
+  const feed = createEventFeed({ changed: () => loop.now() });
+  const loop = createSyncLoop(async (signal, seen) => {
+    const { watch, cursor, key } = feed.request();
+    const touched = focused;
+    focused = false;
+    try {
+      const reply = await server.sync({
+        view: view.id, surface: view.surface, model: view.model(),
+        ...(touched ? { focused: true } : {}),
+        ...(seen ? {} : { seen: false as const }),
+        ...(watch ? { watch, ...(cursor ? { cursor } : {}) } : {}),
+      }, { signal });
+      for (const request of reply.requests) if (request.type === 'show') handlers.show(request.launch);
+      if (watch) feed.apply({ events: reply.events ?? [], cursor: reply.cursor, refused: reply.watchError ?? [] }, key);
+      // The agent's requests may have more behind them: ask again at once.
+      return { again: reply.requests.length > 0, nextSyncMs: reply.nextSyncMs };
+    } catch (error) {
+      if (touched) focused = true;
+      throw error;
+    }
+  }, {
+    visibility,
+    // The server gone, or back: the view is told, and so is every subscriber (`connection`, as every host's events port
+    // says it), which reads again what failed while it was away; the sync then says the state of what is watched again.
+    connection: (connected, refused) => {
+      handlers.connection?.(connected, refused);
+      feed.say({ event: 'connection', data: { connected } });
+    },
+  });
+  return {
+    subscribe: (watched, onEvent) => feed.subscribe(watched, onEvent as (event: unknown) => void),
+    focus() { focused = true; loop.now(); },
+    run(signal) { void loop.run(signal); },
   };
 }

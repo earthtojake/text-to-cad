@@ -1,0 +1,1 @@
+<robot name="r"><link name="base"><visual><geometry><mesh filename="meshes/a.stl" scale="0.001 0.001 0.001"/></geometry></visual></link></robot>

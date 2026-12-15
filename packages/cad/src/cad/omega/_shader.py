@@ -1,5 +1,5 @@
-"""A GSL model's field as the page draws it: the shader library omega's ``gsl`` writes of it, as the CAD Viewer's
-``field`` route answers (``cad_server.viewer.fields``).
+"""A GSL model's field as the page draws it: the shader library omega's ``gsl`` writes of it, kept as its
+document's ``field`` piece (``cad._documents.field``).
 
 A field is shown by marching it, with no mesh. ``gsl eval``'s ``shader`` writes what a
 page needs for that, in GLSL ES 3.00 for WebGL2: a library with no entry point that defines ``gsl_field(p)`` and

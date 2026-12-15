@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<robot name="refuse_limit"><link name="a"/><link name="b"/>
+  <joint name="hinge" type="revolute"><parent link="a"/><child link="b"/><axis xyz="0 0 1"/></joint></robot>

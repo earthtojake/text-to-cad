@@ -25,26 +25,30 @@ COPY = repo_path("apps", "docs", "src", "lib", "docs", "library-reference.genera
 class TheCopyIsTheLibrary(unittest.TestCase):
     def test_the_docs_site_reads_the_librarys_declarations(self) -> None:
         self.assertEqual(reference.as_docs_json(), COPY.read_text(encoding="utf-8"),
-                         "regenerate: python -m cad._internal.reference --docs "
-                         "> apps/docs/src/lib/docs/library-reference.generated.json")
+                         "regenerate: scripts/generated/regenerate.py")
 
     def test_every_declared_name_is_in_it(self) -> None:
         import cad
         from cad.registry import DOCUMENT_TYPES, INTEGRATIONS
 
         docs = reference.as_docs()
-        self.assertEqual([entry["name"] for entry in docs["documentTypes"]], list(DOCUMENT_TYPES))
-        # A deprecated integration is left out, as `cad --help` leaves it out.
-        self.assertEqual([entry["name"] for entry in docs["integrations"]],
-                         [name for name, entry in INTEGRATIONS.items() if not entry.deprecated])
-        self.assertEqual({entry["name"] for entry in docs["names"]} | set(DOCUMENT_TYPES), set(cad.__all__))
+        # Each type by its id; an alias (``model``, of ``xbf``) is listed nowhere.
+        spelled = list(DOCUMENT_TYPES)
+        self.assertEqual([entry["name"] for entry in docs["documentTypes"]], spelled)
+        xbf = next(entry for entry in docs["documentTypes"] if entry["name"] == "xbf")
+        self.assertIn("read", [member["name"] for member in xbf["members"]])
+        self.assertEqual([entry["name"] for entry in docs["integrations"]], list(INTEGRATIONS))
+        self.assertEqual({entry["name"] for entry in docs["names"]} | set(spelled), set(cad.__all__))
+        # A type is its decorator, its reader and its edit; what is done to its files is the cad command's, and
+        # the root's two verbs are of what a program holds.
+        self.assertEqual({"export", "save"}, {entry["name"] for entry in docs["names"] if entry["kind"] == "function"})
         for entry in docs["documentTypes"]:
             with self.subTest(type=entry["name"]):
                 registry = DOCUMENT_TYPES[entry["name"]]
-                names = {member["name"] for member in entry["members"] if member["kind"] != "decorator"}
-                self.assertLessEqual(set(registry.operation_names), names)
-                self.assertEqual(any(member["kind"] == "decorator" for member in entry["members"]),
-                                 registry.decorator)
+                members = entry.get("members", [])
+                names = {member["name"] for member in members if member["kind"] != "decorator"}
+                self.assertEqual(set(), set(registry.operation_names) & names)
+                self.assertEqual(any(member["kind"] == "decorator" for member in members), registry.decorator)
         for entry in docs["integrations"]:
             with self.subTest(integration=entry["name"]):
                 module = __import__(entry["module"], fromlist=["__all__"])
@@ -65,7 +69,7 @@ class Signatures(unittest.TestCase):
         def f(*args, **kwargs): ...
 
         # Values, not this module's strings (``from __future__ import annotations``), as a signature made at run
-        # time has them (``cad.<type>.dfm``'s), beside a string annotation quoted twice.
+        # time has them (a check's, generated from its options), beside a string annotation quoted twice.
         keyword = inspect.Parameter.KEYWORD_ONLY
         f.__signature__ = inspect.Signature([  # type: ignore[attr-defined]
             inspect.Parameter("source", inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=Path),

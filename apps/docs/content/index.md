@@ -20,7 +20,7 @@ It works with any agent that supports plugins or skills. See [supported agents](
 
 ## How it works
 
-Your agent follows the plugin's skills and writes a Python script that describes the model. The `cad` command builds that script on your computer, through a server that stays warm between runs so a change rebuilds only what it touched. The viewer shows the result in your browser, or in a tab in the Codex app, and updates as the model is rebuilt.
+Your agent follows the plugin's skills and writes a Python script that describes the model. The `cad` command builds that script on your computer, through a worker that stays warm between runs so a change rebuilds only what it touched. The viewer shows the result in your browser, or in a tab in the Codex app, and updates as the model is rebuilt.
 
 Files such as STEP or STL are made when you ask for them, not on every run.
 

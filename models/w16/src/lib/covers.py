@@ -906,7 +906,7 @@ def build(sectioned: bool = True):
 if __name__ == "__main__":
     import sys
 
-    from OCP.BRep import BRep_Tool
+    from nanocct.BRep import BRep_Tool
 
     def _closed_positive(shape) -> bool:
         """geo.sound() minus the BOP half.

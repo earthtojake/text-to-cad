@@ -25,7 +25,7 @@ The assembled model carries the mechanism: every mount a rigid fastening, every
 turning member a revolute joint geared by the `drive` coupling, its two
 configurations, and the old `drive` clip as a motion. The old `inspect` and
 `teardown` clips, which run the drive while the stack opens to its stations, are
-GLB animations (`cad.gltf`).
+GLB animations (`cad.build123d.animation`).
 """
 
 from __future__ import annotations
@@ -35,9 +35,9 @@ from bd_materials.core import RangeMaterial
 from threejs_materials import PbrProperties
 
 
-from cad import model
-from cad.ap242 import configuration_sequence, gear_pair, mechanism_state
-from cad.gltf import animation
+from cad import xbf
+from cad.build123d import configuration_sequence, gear_pair, mechanism_state
+from cad.build123d import animation
 
 import math
 
@@ -927,7 +927,7 @@ def _explode_animation(actuator: bd.Compound, name: str, duration: float, keep_m
 # ---------------------------------------------------------------------------
 # The port's stand-ins for cadgen's (deprecated) AssemblyHelper: a label and a
 # colour on the shape, a module as a labelled Compound, and every mount as a pair
-# of build123d joints with `connect_to` placing the moving side. Every datum is
+# of build123d joints with `attach` placing the moving side. Every datum is
 # world-coincident, so each connection places a part where it was authored.
 
 
@@ -951,10 +951,10 @@ def _module(name: str, children: list, *details: object) -> bd.Compound:
 def _fasten(fixed, fixed_frame: str, moving, moving_frame: str, location: bd.Location) -> None:
     """A mount (the old ``rigid_frame`` pair + ``face_to_face``, and the old
     ``cadgen.fastened`` mate): a RigidJoint on each side at one world datum; the moving side
-    placed by ``connect_to``."""
+    placed by ``attach``."""
     bd.RigidJoint(fixed_frame, fixed, location)
     bd.RigidJoint(moving_frame, moving, location)
-    fixed.joints[fixed_frame].connect_to(moving.joints[moving_frame])
+    fixed.joints[fixed_frame].attach(moving.joints[moving_frame])
 
 
 def _spin(name: str, parent, child, origin, limits: tuple[float, float]) -> None:
@@ -963,7 +963,7 @@ def _spin(name: str, parent, child, origin, limits: tuple[float, float]) -> None
     joint's own frame, the child placed at angle 0 -- its as-built pose."""
     bd.RevoluteJoint(name, parent, axis=bd.Axis(origin, _Z), angular_range=limits)
     bd.RigidJoint(name, child, bd.Plane(origin=origin, z_dir=_Z).location)
-    parent.joints[name].connect_to(child.joints[name], angle=0.0)
+    parent.joints[name].attach(child.joints[name], angle=0.0)
 
 
 def build_actuator(explode: float = 0.0) -> bd.Compound:
@@ -1124,7 +1124,7 @@ def _connect(housing, retainer, cover, retainer_screws, connectors, driver_pcb, 
              stator, rotor, sun, ring, enc_magnet, carrier, torque_sensor, flange, xroller,
              tube, races, bearings, balls_by_side, rollers, inner_ring, planets) -> None:
     """Every joint of the assembled actuator. All identity by construction: each
-    ``connect_to`` re-derives a placement from named datums."""
+    ``attach`` re-derives a placement from named datums."""
     # --- mounts (the original source mate frames) ------------------------------
     _fasten(housing, "stator_seat", stator, "stack_rear", bd.Location((0, 0, STATOR_STACK_Z[0])))
     _fasten(housing, "ring_gear_seat", ring, "rim_rear", bd.Location((0, 0, GEAR_Z[0])))
@@ -1208,7 +1208,7 @@ def _clips(actuator: bd.Compound) -> None:
     _explode_animation(actuator, "teardown", 10, keep_mesh=False, drive=False)
 
 
-@model
+@xbf
 def qdd_actuator():
     return build_actuator(explode=0.0)
 

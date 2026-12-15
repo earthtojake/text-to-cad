@@ -56,7 +56,7 @@ export default async function DocsPage({ params }: { params: Promise<Params> }) 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs).replace(/</g, "\\u003c") }} />
       <main className="min-w-0 flex-1 py-8 lg:px-10">
         <article className="mx-auto w-full max-w-[760px]">
-          {section ? <p className="mb-2 text-sm font-medium text-brand">{section.title}</p> : null}
+          {section ? <p className="mb-2 text-sm font-medium text-brand-text">{section.title}</p> : null}
           <h1 className="text-3xl font-semibold tracking-tight text-foreground">{doc.title}</h1>
           {docModels[slug] ? <ModelEmbed {...docModels[slug]} /> : null}
           <Markdown doc={doc} />

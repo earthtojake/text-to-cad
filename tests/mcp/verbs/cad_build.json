@@ -1,0 +1,52 @@
+{
+ "about": "cad_build runs `cad build SOURCE --json`: the build's report, the addresses of a script's models where it declares several and names none, or its refusal.",
+ "files": {
+  "two.py": "from cad import xbf\n\n\n@xbf\ndef plate():\n    raise ValueError('not built here')\n\n\n@xbf\ndef post():\n    raise ValueError('not built here')\n",
+  "notes.txt": "not a script\n"
+ },
+ "exchanges": [
+  {
+   "call": {
+    "name": "cad_build",
+    "arguments": {
+     "source": "{work}/two.py"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "usage",
+    "models": "<array>"
+   }
+  },
+  {
+   "call": {
+    "name": "cad_build",
+    "arguments": {
+     "source": "{work}/gone.py::part"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "no such file: {work}/gone.py",
+    "reason": "not_found"
+   }
+  },
+  {
+   "call": {
+    "name": "cad_build",
+    "arguments": {
+     "source": "{work}/notes.txt"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "{work}/notes.txt is no Python script: cad build builds a model of a .py file (FILE.py::MODEL)",
+    "reason": "wrong_type"
+   }
+  }
+ ]
+}

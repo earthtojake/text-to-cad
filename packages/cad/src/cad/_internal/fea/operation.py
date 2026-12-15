@@ -1,10 +1,9 @@
-"""The stress study every B-rep document type shares: ``cad.<type>.solve(source, study=..., out=...)``.
+"""The stress study every B-rep document type shares: ``cad fea FILE [--study STUDY --out DIR]``.
 
-``model``, ``xbf`` and ``step`` each answer ``solve`` with the same function, made for the type here (``solve_for``):
-its signature takes a source of the type and plain values alone, so it is the type's (the signature rule), and what
+``xbf`` and ``step`` each answer ``solve`` with the same function, made for the type here (``solve_for``):
+its signature takes a file of the type and plain values alone, so it is the type's (the signature rule), and what
 it runs is the integrations' -- the kernel reads the part, netgen meshes it (``cad.netgen``), CalculiX solves it
-(``cad.calculix``) -- imported when it runs. A model, which the engine holds with no file, is written to an ``.xbf`` in
-a temporary folder first, and the study reads that. One operation, one result (``cad.results.FeaResult``, a check's),
+(``cad.calculix``) -- imported when it runs. One operation, one result (``cad.results.FeaResult``, a check's),
 two uses:
 
 - with no ``study``, the study's setup, which writes nothing: the parts, the pairs that touch and one part's
@@ -22,7 +21,6 @@ environment that holds the integrations.
 
 from __future__ import annotations
 
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +31,7 @@ __all__ = ["INTEGRATION", "options", "solve_for"]
 
 #: The integration a study runs with: CalculiX solves, and its registry entry names the kernel, which reads the B-rep,
 #: and netgen, which meshes it, ``alongside`` it, so the ``cad`` command runs a study in the environment of
-#: ``cad[build123d,netgen,calculix]`` when its own does not hold all three (``cad_server.cli.document_types``).
+#: ``cad[build123d,netgen,calculix]`` when its own does not hold all three (``cad._cli.document_types``).
 INTEGRATION = "calculix"
 
 def options(*, study: Any, out: Any, occurrence: str | None, deck: bool = False) -> None:
@@ -58,7 +56,8 @@ def options(*, study: Any, out: Any, occurrence: str | None, deck: bool = False)
 
 
 def solve_for(document_type: str) -> Any:
-    """``cad.<document_type>.solve``: the stress study, for a source of that type."""
+    """The stress study of a file of ``document_type``: what ``cad fea FILE`` runs
+    (``cad._internal.verbs.operation``)."""
 
     def solve(
         source: Path,
@@ -81,9 +80,8 @@ def solve_for(document_type: str) -> Any:
         or misses a check fails it, its results written all the same; a study whose answer would be wrong (a part
         nothing holds, a load no face takes) is refused. --json carries every number.
 
-        source: the part or the assembly: a .step or .xbf, or a model's document id the engine holds (cad model
-          solve), or the handle its call returns.
-        study: the study: a JSON file path, inline JSON, or (a library caller) a dict: the fixed faces, the
+        source: the part or the assembly: a .xbf, .step or .stp.
+        study: the study: a JSON file path or inline JSON: the fixed faces, the
           loads (forces, pressures, gravity, acceleration), a material where the model has none, an
           assembly's parts and connections and the checks to judge. Without it, the setup.
         out: the folder a solve writes its results into, made when missing; a study's alone.
@@ -93,54 +91,27 @@ def solve_for(document_type: str) -> Any:
           it has got about every 10 s.
         """
         options(study=study, out=out, occurrence=occurrence, deck=deck)
-        from cad._internal.document_type import refuse_other
-
-        refuse_other(document_type, source)
         try:
             from cad._internal.fea import run
             from cad._internal.fea.mesh import require_fea_stack
         except ModuleNotFoundError as error:
             _missing(error)
             raise
-        with _readable(document_type, source) as (target, label):
-            if study is None:
-                return run.setup(target, occurrence=occurrence, verbose=verbose, label=label)
-            try:
-                require_fea_stack()
-            except ModuleNotFoundError as error:
-                _missing(error)
-                raise
-            assert out is not None
-            return run.solve_study(target, Path(out).expanduser(), study=study, deck=deck, verbose=verbose,
-                                   label=label)
+        target = Path(source).expanduser().resolve()
+        if study is None:
+            return run.setup(target, occurrence=occurrence, verbose=verbose)
+        try:
+            require_fea_stack()
+        except ModuleNotFoundError as error:
+            _missing(error)
+            raise
+        assert out is not None
+        # Resolved here, as its source is: the folder it says and returns is absolute, wherever the call is.
+        return run.solve_study(target, Path(out).expanduser().resolve(), study=study, deck=deck, verbose=verbose)
 
     solve.__module__ = f"cad.{document_type}"
     solve.__qualname__ = solve.__name__ = "solve"
     return solve
-
-
-class _readable:
-    """The file a study reads for ``source`` and what its result names it as: a file of its own type as it is; a
-    model, written to an ``.xbf`` in a temporary folder that is removed once the study is done, named by its id."""
-
-    def __init__(self, document_type: str, source: Any) -> None:
-        self.document_type, self.source = document_type, source
-        self.folder: tempfile.TemporaryDirectory | None = None
-
-    def __enter__(self) -> tuple[Path, Path | None]:
-        if self.document_type != "model":
-            return Path(self.source), None
-        from cad.engine.api import export
-
-        ident = getattr(self.source, "id", None) or getattr(self.source, "name", None) or str(self.source)
-        self.folder = tempfile.TemporaryDirectory(prefix="cad-solve-")
-        target = Path(self.folder.name) / "model.xbf"
-        export(self.source, target, progress=False)
-        return target, Path(str(ident))
-
-    def __exit__(self, *_exc: object) -> None:
-        if self.folder is not None:
-            self.folder.cleanup()
 
 
 def _missing(error: ModuleNotFoundError) -> None:

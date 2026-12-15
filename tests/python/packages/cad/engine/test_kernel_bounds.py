@@ -1,8 +1,8 @@
-"""A free-form shape's bounds reach its extrema (kernel/bounds.py, ``optimal_box``). OCP 8.0.1's
+"""A free-form shape's bounds reach its extrema (kernel/bounds.py, ``optimal_box``). OCCT 8.0.1 and 8.0.2's
 ``BRepBndLib.AddOptimal`` can stop short of a B-spline surface's extremum (OCCT #1604): a sphere
 scaled to semi-axes 20, 10 and 5 measures xmin -19.83 there, not -20. ``optimal_box`` measures
 free-form faces by their distance to support planes instead, and this holds that workaround to
-the shapes of issue #702 until a released OCP fixes the native call."""
+the shapes of issue #702 until a released OCCT fixes the native call."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
-from cad.engine.kernel.bounds import box_limits, optimal_box  # noqa: E402
+from cad._engine.kernel.bounds import box_limits, optimal_box  # noqa: E402
 
 AXES = (20.0, 10.0, 5.0)
 
@@ -21,9 +21,9 @@ AXES = (20.0, 10.0, 5.0)
 def ellipsoid(turn_degrees: float = 0.0, shift: tuple[float, float, float] = (0.0, 0.0, 0.0)):
     """A unit sphere scaled to ``AXES`` (a non-uniform scale makes its face a B-spline), turned
     about Z and moved."""
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_GTransform, BRepBuilderAPI_Transform
-    from OCP.BRepPrimAPI import BRepPrimAPI_MakeSphere
-    from OCP.gp import gp_Ax1, gp_Dir, gp_GTrsf, gp_Mat, gp_Pnt, gp_Trsf, gp_Vec
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_GTransform, BRepBuilderAPI_Transform
+    from nanocct.BRepPrimAPI import BRepPrimAPI_MakeSphere
+    from nanocct.gp import gp_Ax1, gp_Dir, gp_GTrsf, gp_Mat, gp_Pnt, gp_Trsf, gp_Vec
 
     scale = gp_GTrsf()
     scale.SetVectorialPart(gp_Mat(AXES[0], 0, 0, 0, AXES[1], 0, 0, 0, AXES[2]))

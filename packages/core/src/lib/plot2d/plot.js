@@ -1,5 +1,5 @@
 /**
- * A `GET /api/v1/documents/kicad_pcb/<id>/plot` payload, laid out in one page space and drawn.
+ * A plot payload (the page's KiCad reader's, `lib/kicad`), laid out in one page space and drawn.
  *
  * A plot is a KiCad board drawn from its file (`docs/plot-payload.md`, schema 4): one sheet in
  * millimetres, y DOWN, on KiCad's board background, its LAYERS bottom to top as KiCad's PCB editor
@@ -11,9 +11,8 @@
  * strokes of a permissive font, and labels (a pad's number and net, a via's net) laid out here in
  * that font (`strokeFont.js`). This module draws them on a 2D canvas in the viewer's theme — KiCad's
  * default colours on the dark canvas, the same hues darkened to read on the light one — and KiCad's
- * display (`theme.js`: pours at KiCad's zone opacity, plated holes seen through), so the viewer's
- * pane and the headless snapshot draw the same picture from the same payload, and a switch of theme
- * draws it again from the payload already held.
+ * display (`theme.js`: pours at KiCad's zone opacity, plated holes seen through), and a switch of
+ * theme draws it again from the payload already held.
  *
  * **Page space** is the payload's own: millimetres, x right, y down, the sheet's top-left corner
  * at the origin. The board's index (`payload.board`, sheet millimetres) is the layout's `board`.
@@ -40,7 +39,7 @@
  * pans in a few milliseconds. The pane keeps rasters of a view made with this same function and
  * paints them with `drawPlotImages`.
  *
- * **A schematic** (`kind: "schematic"`, `GET /api/v1/documents/kicad_sch/<id>/plot?sheet=<path>`) is the
+ * **A schematic** (`kind: "schematic"`, a sheet's page as the reader plots it) is the
  * same payload with a sheet's page for its sheet: KiCad's frame, the page's top-left corner at the origin,
  * `width` x `height` the paper. It is drawn on its paper alone (nothing round it: what surrounds the paper
  * is the pane's), in the `theme` (`theme.js`'s `schematicColors`: KiCad's light paper and dark
@@ -56,7 +55,7 @@ import { BOARD_PALETTES, DIM_OPACITY, ZONE_OPACITY, boardPalette, schematicColor
 import { isTrack, trackNameDetail, trackNames } from "./trackNames.js";
 
 /**
- * The payload shape this module understands. Must match `cad.engine.formats.kicad.PLOT_SCHEMA_VERSION`.
+ * The payload shape this module understands, which the page's KiCad reader makes (`lib/kicad`, `docs/plot-payload.md`).
  */
 export const PLOT_SCHEMA_VERSION = 4;
 
@@ -313,7 +312,7 @@ export const BOARD_FIT_MARGIN_SHARE = 0.06;
 /**
  * The room a board's fit leaves round it, in pane pixels: 6% of the pane's smaller side, never less
  * than drawing2d's 16px — the breathing room a STEP's default view has, more than a drawing's
- * fixed gutter. `cad kicad_pcb snapshot` frames with the same (`render/board.py`).
+ * fixed gutter.
  *
  * @param {number} width
  * @param {number} height
@@ -976,7 +975,7 @@ function drawMadeSide(ctx, sheet, { finish, view, transform, pixelRatio, mirrorX
  *   (`transform.scale` when omitted: a raster drawn at device scale passes its view's own), and
  *   `viewport` the millimetres it shows across and down, for where the tracks' names fall (what the
  *   canvas shows when omitted: a raster larger than its view passes the view's own).
- *   `backdrop`: `"canvas"`, the canvas the sheet's background everywhere (the view, a snapshot), or
+ *   `backdrop`: `"canvas"`, the canvas the sheet's background everywhere (the view), or
  *   `"board"`, the board's own area alone, the rest left clear (a library card's picture).
  *   `theme`: `"light"` or `"dark"`, the viewer's colour scheme — the board's palette and canvas
  *   (`theme.js`'s `boardPalette`); without one, KiCad's dark colours on the sheet's own background.

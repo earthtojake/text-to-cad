@@ -12,6 +12,8 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # the samples' shared code (models/electronics/shared)
+from shared import facts  # noqa: E402
 from boardlib import BOARD, H, W, X0, Y0  # noqa: E402
 
 from cad import kicad_pcb  # noqa: E402
@@ -23,7 +25,7 @@ from kicode.util.units import from_mm  # noqa: E402
 STITCH = 4.0
 INSET = 0.3
 # The stitching via (0.8/0.4) and the board's rules (twin_orbit.kicad_pro): 0.2 mm from other nets' copper, 0.5 mm
-# hole to hole, 0.3 mm copper to edge; SLACK covers the board index's pad chords (within 0.008 mm of KiCad's).
+# hole to hole, 0.3 mm copper to edge; SLACK covers the pads' chords (shared.facts: within 0.008 mm of KiCad's).
 VIA_R, DRILL_R, CLEARANCE, HOLE_TO_HOLE, EDGE, SLACK = 0.4, 0.2, 0.2, 0.5, 0.3, 0.02
 
 
@@ -91,7 +93,8 @@ def settings(z):
     z.island_mode = IslandRemovalMode.IRM_ALWAYS
 
 
-pts = stitch_points(kicad_pcb.read(BOARD))
+with kicad_pcb.edit(BOARD) as _b:  # a read: a block that changes nothing saves nothing
+    pts = stitch_points(facts.read(_b, BOARD))
 with kicad_pcb.edit(BOARD) as b:
     gnd = next(n for n in b.get_nets() if n.name == "GND")
     have = {z.name for z in b.get_zones()}

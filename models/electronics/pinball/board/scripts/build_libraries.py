@@ -20,8 +20,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))  # the samples' shared code (models/electronics/shared)
 
-from cad.engine.formats.kicad import sexpr as S  # noqa: E402
+from shared import sexpr as S  # noqa: E402
 from shapely.ops import unary_union  # noqa: E402
 
 import geometry as G  # noqa: E402

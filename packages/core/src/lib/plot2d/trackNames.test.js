@@ -3,8 +3,7 @@ import test from "node:test";
 
 import { KICAD_PX_PER_MM, isTrack, shortNetName, trackNameDetail, trackNames } from "./trackNames.js";
 
-// KiCad's rule for the names along a track (`renderNetNameForSegment`); the engine's `track_labels`
-// is held to the same numbers by the Python suite.
+// KiCad's rule for the names along a track (`renderNetNameForSegment`).
 const round = (value) => Math.round(value * 1000) / 1000;
 const laid = (item, viewport = [30, 20]) => trackNames(item, viewport).map(({ text, at, size, angle, w }) => [text, at.map(round), size.map(round), round(angle), round(w)]);
 

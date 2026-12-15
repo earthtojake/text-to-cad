@@ -3,16 +3,16 @@
 ``mujoco-studio``, MuJoCo Studio's web viewer; no window system).
 
 An MJCF is MuJoCo's own file and no document type: cad writes one and asks MuJoCo about one, and never
-reads or shows one itself. ``check`` compiles a model with MuJoCo's own compiler and answers a check's result
--- what MuJoCo refused or warned of, in its words, the model-health checks, what the model collides as and
-its contact excludes (``_check``; ``cad mujoco check FILE`` is its command, the integration's one operation
-in ``cad.registry``). The compile alone is MuJoCo's own (``mujoco.MjModel.from_xml_path``), and no name here
-repeats it. ``cad run mujoco-studio --model FILE`` shows the person a model in Studio's web viewer
+reads or shows one itself. ``cad mujoco check FILE`` compiles a model with MuJoCo's own compiler and answers a
+check's result -- what MuJoCo refused or warned of, in its words, the model-health checks, what the model
+collides as and its contact excludes (``_check``, the integration's one operation in ``cad.registry``, which the
+``cad`` command runs: the library has no function for it, ``REMOVED``). The compile alone is MuJoCo's own
+(``mujoco.MjModel.from_xml_path``), and no name here repeats it. ``cad run mujoco-studio --model FILE`` shows the person a model in Studio's web viewer
 (``_command``: the environment's own ``mujoco-studio``).
 
 What it does for every document: ``spec`` makes one a ``mujoco.MjSpec`` (``_spec``): a model call's
 handle, a build123d shape, a STEP or an xbf described as a robot and written as the engine's MJCF
-export writes it (``cad.engine.export.mjcf``), for a scene to attach; an MJCF path read as it is.
+export writes it (``cad._engine.export.mjcf``), for a scene to attach; an MJCF path read as it is.
 
 What it does for a MuJoCo function -- a plain function that makes a robot's spec with ``spec``, makes the
 simulator's choices on it in MuJoCo's own API and returns it: ``parts`` lists the spec's parts by label path,
@@ -26,29 +26,19 @@ extra is missing says so by name (``cad[mujoco]``), as every integration's does.
 
 from __future__ import annotations
 
-from pathlib import Path
+__all__ = ["collisions", "decompose", "fit", "parts", "save", "spec"]
 
-from cad.results import CheckResult
+#: The function this integration had for a file and has no more (0.12), answered by the line that names its command.
+REMOVED = {"check": "cad.mujoco.check is no longer part of cad (removed in 0.12): what is done to a file is the cad "
+                    "command's, `cad mujoco check FILE` (--json answers its result as data)"}
 
-__all__ = ["check", "collisions", "decompose", "fit", "parts", "save", "spec"]
 
-
-def check(path: Path, *, strict: bool = False, verbose: bool = False) -> CheckResult:
-    """Compile one MuJoCo model with MuJoCo and check it.
-
-    MuJoCo's own compiler reads the model, so what it refuses or warns of is said in its words. Then
-    the model-health checks of MuJoCo's modelling guide run on the compiled model, and two facts are
-    said of it: what collides as what, body by body, and each contact exclude with how its two bodies
-    stand at rest (every geom and exclude a row of the result's measurements). Errors always block;
-    under ``strict`` warnings do too.
-
-    path: the .xml or .mjcf file to check.
-    strict: treat warnings as blocking.
-    verbose: narrate the target on stderr.
-    """
-    from cad.mujoco._check import check as _check
-
-    return _check(path, strict=strict, verbose=verbose)
+def __getattr__(name: str):
+    """A name the integration had and has no more says so in one line: an ``ImportError``, which ``from cad.mujoco
+    import check`` passes on as it is (an ``AttributeError`` there would become Python's own line)."""
+    if name in REMOVED:
+        raise ImportError(REMOVED[name], name=f"{__name__}.{name}")
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def spec(thing, *, assets=None, tolerance=None, zero=None):
@@ -74,7 +64,7 @@ def parts(spec):
 
 def collisions(spec, part):
     """The collision geoms (``mujoco.MjsGeom``) of the part ``part`` names in ``spec`` (a spec ``spec`` made): its
-    label path, as ``cad model inspect`` prints it, a last segment enough where only one part ends in it; a list,
+    label path, as ``cad inspect`` prints it, a last segment enough where only one part ends in it; a list,
     empty for a part that collides as nothing. A label that names no part, or two, is refused by name
     (``cad.mujoco._parts``)."""
     from cad.mujoco._parts import collisions as _collisions
@@ -84,7 +74,7 @@ def collisions(spec, part):
 
 def fit(spec, part, kind):
     """Replace the collision of the part ``part`` names in ``spec`` with the primitive ``kind`` (``box``, ``sphere``,
-    ``cylinder``, ``capsule``) the kernel fits to its exact solid (``cad.engine.describe.fit``); refused on a spec
+    ``cylinder``, ``capsule``) the kernel fits to its exact solid (``cad._engine.describe.fit``); refused on a spec
     read from an MJCF (no solids) and for a part read from a mesh. Its collision geoms."""
     from cad.mujoco._parts import fit as _fit
 
@@ -109,9 +99,3 @@ def save(spec, path):
     from cad.mujoco._save import save as _save
 
     return _save(spec, path)
-
-
-def __getattr__(name: str):
-    from cad._internal.aliases import lookup
-
-    return lookup(__name__, name)

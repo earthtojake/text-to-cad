@@ -120,8 +120,8 @@ class _Fast:
     counted against the face (``Screen.failed``), as ``Intersector`` counts it."""
 
     def __init__(self, face: Any, tolerance: float, screen: Any, index: int) -> None:
-        from OCP.IntCurvesFace import IntCurvesFace_Intersector
-        from OCP.Standard import Standard_Failure
+        from nanocct.IntCurvesFace import IntCurvesFace_Intersector
+        from nanocct.Standard import Standard_Failure
 
         self._kernel = IntCurvesFace_Intersector(face, tolerance)
         self._kernel.SetUseBoundToler(False)
@@ -181,9 +181,9 @@ def _samples(face: Any, count: int) -> list[tuple[np.ndarray, np.ndarray, float]
     area it stands for: the face's triangulation, each triangle cut into n x n by its LONGEST edge against the
     spacing ``count`` asks for (so a long thin triangle down a bore is sampled along its length, not once at
     its middle), each sub-triangle's centre mapped back to the surface through the triangle's UV."""
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.BRep import BRep_Tool
+    from nanocct.BRepMesh import BRepMesh_IncrementalMesh
+    from nanocct.TopLoc import TopLoc_Location
 
     deflection = _dfm_brep.deflection_for(face)  # the face's own size: the same however the part is turned
     BRepMesh_IncrementalMesh(face.wrapped, deflection, False, 0.5, True)
@@ -234,7 +234,7 @@ def _samples(face: Any, count: int) -> list[tuple[np.ndarray, np.ndarray, float]
         picks = [picks[k] for k in np.unique(np.linspace(0, len(picks) - 1, max(count, 1)).astype(int))]
         scale = total_share / sum(pick[3] for pick in picks)
         picks = [(index, wa, wb, share * scale) for index, wa, wb, share in picks]
-    from OCP.BRepGProp import BRepGProp_Face
+    from nanocct.BRepGProp import BRepGProp_Face
 
     props = BRepGProp_Face(face.wrapped)
     found: list[tuple[np.ndarray, np.ndarray, float]] = []
@@ -361,11 +361,11 @@ class _Geometry:
             self._boundary = {}
         found = self._boundary.get(ordinal)
         if found is None:
-            from OCP.BRepAdaptor import BRepAdaptor_Curve2d
-            from OCP.BRepGProp import BRepGProp_Face
-            from OCP.TopAbs import TopAbs_EDGE
-            from OCP.TopExp import TopExp_Explorer
-            from OCP.TopoDS import TopoDS
+            from nanocct.BRepAdaptor import BRepAdaptor_Curve2d
+            from nanocct.BRepGProp import BRepGProp_Face
+            from nanocct.TopAbs import TopAbs_EDGE
+            from nanocct.TopExp import TopExp_Explorer
+            import nanocct.TopoDS as TopoDS
 
             face = self.faces[ordinal - 1]
             props = BRepGProp_Face(face.wrapped)
@@ -475,7 +475,7 @@ class _Geometry:
         direction meet only the boxes over their cell of that direction's grid (``_grid``); others are pruned
         by every face's box at once; then each meets its candidate faces exactly, nearest box first, until no
         nearer crossing can follow."""
-        from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
+        from nanocct.gp import gp_Dir, gp_Lin, gp_Pnt
 
         o_all = np.asarray(origins, dtype=float).reshape(-1, 3)
         d_all = np.asarray(directions, dtype=float).reshape(-1, 3)
@@ -862,11 +862,14 @@ def _contacts(geo: _Geometry) -> tuple[np.ndarray, list[dict[str, Any]]]:
     solids = geo.part.solids()
     if len(solids) < 2 or len(solids) > _CONTACT_SOLIDS or not len(geo.points):
         return mask, []
-    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
-    from OCP.TopAbs import TopAbs_IN, TopAbs_ON
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher as TopTools_IndexedMapOfShape
-    from OCP.gp import gp_Pnt
+    from nanocct.BRepClass3d import BRepClass3d_SolidClassifier
+    from nanocct.TopAbs import TopAbs_IN, TopAbs_ON
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
+    TopTools_IndexedMapOfShape = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]
+    from nanocct.gp import gp_Pnt
 
     maps = []
     for solid in solids:
@@ -1586,12 +1589,12 @@ def _refine_thick(geo: _Geometry, per_face: dict[int, dict[str, Any]], nominal: 
     exact below the limit, and the search stops once a ball reaches it (the face is thick, whatever more). Four
     alike blind holes' floors, sampled where each placement put the points, read 2.6 to 3.1 mm against a true
     4.0; refined, they read thick alike in every placement."""
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepClass import BRepClass_FaceClassifier
-    from OCP.BRepTools import BRepTools
-    from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
-    from OCP.TopAbs import TopAbs_IN
-    from OCP.gp import gp_Pnt, gp_Pnt2d
+    from nanocct.BRep import BRep_Tool
+    from nanocct.BRepClass import BRepClass_FaceClassifier
+    from nanocct.BRepTools import BRepTools
+    from nanocct.GeomAPI import GeomAPI_ProjectPointOnSurf
+    from nanocct.TopAbs import TopAbs_IN
+    from nanocct.gp import gp_Pnt, gp_Pnt2d
 
     limit = _thick_limit() * nominal
     gain = _THICK_GAIN * nominal
@@ -1938,9 +1941,9 @@ def _fillet_radius(geo: _Geometry, ordinal: int) -> float | None:
 
 def _curvature_radius(face: Any) -> float | None:
     """1 / the larger principal curvature at the middle of a face's parameters (None where it is flat)."""
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.BRepLProp import BRepLProp_SLProps
-    from OCP.BRepTools import BRepTools
+    from nanocct.BRepAdaptor import BRepAdaptor_Surface
+    from nanocct.BRepLProp import BRepLProp_SLProps
+    from nanocct.BRepTools import BRepTools
 
     try:
         umin, umax, vmin, vmax = BRepTools.UVBounds_s(face.wrapped)
@@ -2328,9 +2331,9 @@ def _silhouette(face: Any, pull: np.ndarray) -> list[float]:
     normals lean opposite ways along the pull, the surface point between them where the normal is square to it
     (found in the face's (u, v) along the edge, by false position). Empty where the face has no triangulation
     with (u, v)."""
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepGProp import BRepGProp_Face
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.BRep import BRep_Tool
+    from nanocct.BRepGProp import BRepGProp_Face
+    from nanocct.TopLoc import TopLoc_Location
 
     triangulation = BRep_Tool.Triangulation_s(face.wrapped, TopLoc_Location())
     if triangulation is None or not triangulation.HasUVNodes():
@@ -2666,8 +2669,8 @@ _OWN_PULL_DEG = 1.0
 
 
 def _principal_axes(geo: _Geometry) -> list[np.ndarray]:
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
+    from nanocct.BRepGProp import BRepGProp
+    from nanocct.GProp import GProp_GProps
 
     props = GProp_GProps()
     BRepGProp.VolumeProperties_s(geo.part.shape.wrapped, props)
@@ -2714,8 +2717,8 @@ def _own_pulls(geo: _Geometry, but: tuple[np.ndarray, ...] = ()) -> list[tuple[s
     part's surface lies from its mass (an open box: toward its mouth), so the same part names the same pull
     however it is turned, and is named by the world's axis where it runs along one (``x``), else by what gives
     it (``face0``: the direction of most area; ``principal0``)."""
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
+    from nanocct.BRepGProp import BRepGProp
+    from nanocct.GProp import GProp_GProps
 
     named: list[tuple[str, np.ndarray]] = []
     try:

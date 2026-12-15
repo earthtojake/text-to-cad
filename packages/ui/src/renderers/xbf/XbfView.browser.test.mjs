@@ -43,8 +43,8 @@ test('an engine document reopens with its tree as it was left, and its selection
   await pane.getByRole('button', { name: 'Collapse peg (2)', exact: true }).waitFor();
   assert.deepEqual(await rows(), left);
 
-  // What is selected is what an agent reads of the view (`cad_view`), and what a capture sent to the
-  // chat names: the part's reference, as Copy Prompt copies it.
+  // What is selected is what a capture sent to the chat names: the part's reference, as Copy Prompt
+  // copies it.
   const published = await page.evaluate(() => window.cadHarness.exportViews.length);
   await pane.getByRole('button', { name: 'Select peg', exact: true }).first().click();
   await page.waitForFunction(() => window.cadHarness.a.controller.readState().selection.length === 1);
@@ -54,16 +54,16 @@ test('an engine document reopens with its tree as it was left, and its selection
   await page.waitForFunction(() => window.cadHarness.captures.length === 1);
   assert.deepEqual(await page.evaluate(() => window.cadHarness.captures[0].references), selection);
 
-  // The view hands Export the displayed document and revision, the menu's whole source: nothing of
-  // the selection or the pose, so picking a part publishes nothing new (`ExportControls`).
+  // The view hands Export the displayed document and revision, and the document's own exports (its formats, made at
+  // that version), the menu's whole source: nothing of the selection or the pose, so picking a part publishes nothing
+  // new (`ExportControls`).
   const views = await page.evaluate(() => window.cadHarness.exportViews);
   assert.equal(views.length, published, 'a selection is not an export source');
   const shown = views.at(-1);
   assert.ok(shown, 'the view handed Export no document');
-  assert.deepEqual(Object.keys(shown).sort(), ['doc', 'file', 'name', 'planar', 'revision']);
-  assert.ok(shown.doc && shown.revision, JSON.stringify(shown));
-  // A bracket is a solid: the scene it draws is not flat, so its menu has no DXF.
-  assert.deepEqual([shown.file, shown.name, shown.planar], ['/models/bracket.xbf', 'bracket.xbf', false]);
+  assert.deepEqual(Object.keys(shown).sort(), ['doc', 'exports', 'file', 'name', 'revision']);
+  assert.ok(shown.doc && shown.revision && shown.exports.formats.includes('original'), JSON.stringify(shown));
+  assert.deepEqual([shown.file, shown.name], ['/models/bracket.xbf', 'bracket.xbf']);
   assert.deepEqual(errors, []);
 });
 
@@ -90,6 +90,51 @@ test('an engine document (a STEP\'s renderer) has its Model tab from the first f
     assert.equal(await toggle.getAttribute('aria-expanded'), first, 'the panel as it was at the first frame');
     assert.deepEqual(errors, []);
   }
+});
+
+// A pick puts the keyboard in Quick Edit's note, for the person to write about it; until they do, `[` and `]` still
+// step to the folder's previous and next document, as they do anywhere in the view. Once they have written in the note,
+// or pressed in it themselves, a bracket is what they type.
+test('after a pick, [ and ] still step through the folder until the person writes in the note or presses in it', async (t) => {
+  const harness = await serveXbfHarness(t);
+  const { page, pane, errors } = await harness.open({ project: true });
+  const controller = 'window.cadHarness.a.controller';
+  await page.waitForFunction(`${controller}?.readState().loading === false`);
+  // Straight down, the camera set from outside: the plate's top (z = 2) at (5, 6), where a press picks it.
+  await page.evaluate(`${controller}.setCamera(${JSON.stringify({ position: [0, 0, 100], target: [0, 0, 0], up: [0, 1, 0], orthographicHalfHeight: 20, projection: 'orthographic' })})`);
+  const box = await pane.locator('canvas').first().boundingBox();
+  const plate = { x: box.x + box.width / 2 + 5 * box.height / 40, y: box.y + box.height / 2 - 6 * box.height / 40 };
+  const note = pane.locator('[data-quick-edit-note]');
+  const noteFocused = () => page.waitForFunction(() => document.activeElement?.matches('[data-quick-edit-note]'));
+  const opened = () => page.evaluate(() => window.cadHarness.opened.slice());
+  // A press on the plate, nothing selected before it.
+  const pick = async () => {
+    await page.mouse.move(plate.x, plate.y);
+    await page.mouse.click(plate.x, plate.y);
+    await page.waitForFunction(`${controller}.readState().selection.length === 1`);
+    await noteFocused();
+  };
+
+  // The pick takes the keyboard into the note; ] and [ are still the folder's, and nothing is written.
+  await pick();
+  await page.keyboard.press(']');
+  await page.keyboard.press('[');
+  assert.deepEqual([await opened(), await note.textContent()], [['/models/after.step', '/models/before.step'], '']);
+  // Once the person writes, a bracket is theirs.
+  await page.keyboard.type('Round [it]');
+  assert.deepEqual([await opened(), await note.textContent()], [['/models/after.step', '/models/before.step'], 'Round [it]']);
+
+  // A press in the note is the person's too, empty or not: after a pick, a press in it and a bracket is typed.
+  await page.keyboard.press('ControlOrMeta+KeyA');
+  await page.keyboard.press('Backspace');
+  // Escape in the emptied note is the view's too: the selection goes, and the next press picks afresh.
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(`${controller}.readState().selection.length === 0`);
+  await pick();
+  await note.click();
+  await page.keyboard.type('[');
+  assert.deepEqual([await opened(), await note.textContent()], [['/models/after.step', '/models/before.step'], '[']);
+  assert.deepEqual(errors, []);
 });
 
 // A part picked in an assembly gets a bar just above it (`SelectionActionBar.jsx`): Isolate and Hide. Isolate keeps the

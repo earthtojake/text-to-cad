@@ -10,8 +10,6 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
     "interference",
     "solve",
     "ranges",
-    "drc",
-    "erc",
     "validate"
   ],
   "views": [
@@ -23,24 +21,6 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
     "field"
   ],
   "documentTypes": [
-    {
-      "id": "model",
-      "title": "model",
-      "wire": "model",
-      "extensions": [],
-      "mime": "",
-      "view": "document",
-      "operations": [
-        "export",
-        "snapshot",
-        "inspect",
-        "dfm",
-        "interference",
-        "solve",
-        "ranges"
-      ],
-      "decorator": true
-    },
     {
       "id": "xbf",
       "title": "XBF",
@@ -59,7 +39,8 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
         "solve",
         "ranges"
       ],
-      "decorator": true
+      "decorator": true,
+      "held": true
     },
     {
       "id": "step",
@@ -69,7 +50,7 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
         ".step",
         ".stp"
       ],
-      "mime": "application/step",
+      "mime": "model/step",
       "view": "document",
       "operations": [
         "export",
@@ -80,7 +61,8 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
         "solve",
         "ranges"
       ],
-      "decorator": true
+      "decorator": true,
+      "held": false
     },
     {
       "id": "stl",
@@ -96,7 +78,8 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
         "snapshot",
         "dfm"
       ],
-      "decorator": true
+      "decorator": true,
+      "held": false
     },
     {
       "id": "glb",
@@ -113,7 +96,8 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
         "inspect",
         "dfm"
       ],
-      "decorator": true
+      "decorator": true,
+      "held": false
     },
     {
       "id": "threemf",
@@ -129,7 +113,8 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
         "snapshot",
         "dfm"
       ],
-      "decorator": true
+      "decorator": true,
+      "held": false
     },
     {
       "id": "dxf",
@@ -138,13 +123,15 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
       "extensions": [
         ".dxf"
       ],
-      "mime": "application/dxf",
+      "mime": "image/vnd.dxf",
       "view": "drawing",
       "operations": [
         "snapshot",
-        "dfm"
+        "dfm",
+        "validate"
       ],
-      "decorator": true
+      "decorator": true,
+      "held": false
     },
     {
       "id": "urdf",
@@ -159,7 +146,8 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
         "snapshot",
         "validate"
       ],
-      "decorator": false
+      "decorator": false,
+      "held": false
     },
     {
       "id": "srdf",
@@ -174,7 +162,8 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
         "snapshot",
         "validate"
       ],
-      "decorator": false
+      "decorator": false,
+      "held": false
     },
     {
       "id": "kicad_pcb",
@@ -186,12 +175,10 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
       "mime": "text/plain; charset=utf-8",
       "view": "plot",
       "operations": [
-        "export",
-        "snapshot",
-        "inspect",
-        "drc"
+        "export"
       ],
-      "decorator": false
+      "decorator": false,
+      "held": false
     },
     {
       "id": "kicad_sch",
@@ -203,12 +190,10 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
       "mime": "text/plain; charset=utf-8",
       "view": "plot",
       "operations": [
-        "export",
-        "snapshot",
-        "inspect",
-        "erc"
+        "export"
       ],
-      "decorator": false
+      "decorator": false,
+      "held": false
     },
     {
       "id": "gsl",
@@ -224,7 +209,34 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
         "snapshot",
         "validate"
       ],
-      "decorator": false
+      "decorator": false,
+      "held": false
     }
-  ]
+  ],
+  "aliases": {
+    "model": "xbf"
+  },
+  "kept": {
+    "local": [
+      "xbf",
+      "step",
+      "stl",
+      "glb",
+      "threemf",
+      "dxf",
+      "urdf",
+      "srdf",
+      "kicad_pcb",
+      "kicad_sch",
+      "gsl"
+    ],
+    "hosted": [
+      "xbf",
+      "step",
+      "stl",
+      "threemf",
+      "glb",
+      "dxf"
+    ]
+  }
 });

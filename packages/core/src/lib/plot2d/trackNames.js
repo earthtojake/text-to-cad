@@ -3,9 +3,10 @@
  * `renderNetNameForSegment` and its arc branch, `PCB_TRACK::ViewGetLOD`; shown by default, as names
  * on pads and tracks). They are not in the plot: how many a segment carries, and so where they fall,
  * depends on the size of the view, so a renderer lays them out from the track's own path, width and
- * net as it draws it. The engine's snapshot painter follows the same rule (`labels.py`'s
- * `track_labels`), number for number.
+ * net as it draws it.
  */
+
+import { atan2 } from "../kicad/geometry.js";
 
 /** KiCad's canvas at zoom 1: 91 dots per inch, in CSS pixels per millimetre. */
 export const KICAD_PX_PER_MM = 91 / 25.4;
@@ -36,7 +37,7 @@ function normalize90(degrees) {
 }
 
 /** A direction's angle as KiCad's text takes it: degrees counter-clockwise on the board (y down), read between -90 and 90. */
-const along = (dx, dy) => normalize90((-Math.atan2(dy, dx) * 180) / Math.PI);
+const along = (dx, dy) => normalize90(-atan2(dy, dx) * (180 / Math.PI)); // the engine's atan2 and math.degrees
 
 /**
  * A track's names in a view `viewport` millimetres across (`[width, height]`), as KiCad writes them:

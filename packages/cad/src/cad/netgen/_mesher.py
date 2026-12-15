@@ -1,10 +1,10 @@
 """netgen, always in a process of its own: a BREP file in, the mesh's arrays out.
 
-The ``netgen-mesher`` wheel brings its own OpenCascade (``netgen_occt``, 7.8) and cad runs on OCP's
-OpenCascade 8. Loaded into one process, the two builds share symbols: a Boolean in OCP can crash after
+The ``netgen-mesher`` wheel brings its own OpenCascade (``netgen_occt``, 7.8) and cad runs on nanocct's
+OpenCascade 8. Loaded into one process, the two builds share symbols: a Boolean in nanocct can crash after
 netgen is imported, and the interpreter aborts on exit even when nothing crashed. So netgen is never
 imported in cad's process. Each mesh is a child interpreter (``python -m cad.netgen._mesher
-JOB RESULT``) that imports netgen and none of OCP: it reads the BREP the parent wrote, matches netgen's
+JOB RESULT``) that imports netgen and none of nanocct: it reads the BREP the parent wrote, matches netgen's
 faces to the parent's fingerprints (:func:`match_faces`), meshes (:func:`generate_mesh`) and pickles copies of the arrays back.
 
 One job: a solid's volume mesh (:func:`volume`, the part and assembly meshers'). A mesher error (a face

@@ -13,6 +13,7 @@ once, its bodies at qpos 0 where the mechanism puts its links there."""
 from __future__ import annotations
 
 import math
+import re
 import shutil
 import tempfile
 import textwrap
@@ -22,15 +23,24 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from cad.engine import api, document, mechanism
-from cad.engine.description import (Closure, Collision, Description, Geometry, Inertial, Joint, Link, Mesh, Pose,
-                                    Visual)
-from cad.engine.export import ExportRefused, ExportWarning, kind_of, refused
-from cad.engine.describe import describe
-from cad.engine.export import Source
-from cad.engine.export.mjcf import rendered, write_description
+from cad._engine import api, document, mechanism
+from cad._engine.description import (
+    Closure,
+    Collision,
+    Description,
+    Geometry,
+    Inertial,
+    Joint,
+    Link,
+    Mesh,
+    Pose,
+    Visual,
+)
+from cad._engine.export import ExportRefused, ExportWarning, kind_of, refused
+from cad._engine.describe import describe
+from cad._engine.export import Source
+from cad._engine.export.mjcf import rendered, write_description
 from cad.mujoco import spec
-from tests.python.support import opengl
 
 
 def _frame(x: float = 0, y: float = 0, z: float = 0, about: str | None = None, angle: float = 0.0) -> np.ndarray:
@@ -130,10 +140,10 @@ TWO = """
 import build123d as bd
 from bd_materials import metals
 from cad.build123d import free, mechanism_state
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/two.xbf")
+@model("XBF/two.xbf")
 def two():
     plate = bd.Box(100, 60, 20)
     plate.label = "plate"
@@ -145,10 +155,10 @@ def two():
         part.material = metals.aluminum()
     bd.RevoluteJoint("shoulder", plate, axis=bd.Axis((40, 0, 20), (0, 1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("shoulder", upper, bd.Location())
-    plate.joints["shoulder"].connect_to(upper.joints["shoulder"], angle=0)
+    plate.joints["shoulder"].attach(upper.joints["shoulder"], angle=0)
     bd.RevoluteJoint("elbow", upper, axis=bd.Axis((120, 0, 10), (0, 1, 0)), angular_range=(-90, 90))
     bd.RigidJoint("elbow", fore, bd.Location())
-    upper.joints["elbow"].connect_to(fore.joints["elbow"], angle=0)
+    upper.joints["elbow"].attach(fore.joints["elbow"], angle=0)
     root = free(bd.Compound(children=[plate, upper, fore], label="two"))
     mechanism_state(root, "home", shoulder=30, elbow=45)
     return mechanism_state(root, "up", shoulder=90)
@@ -207,7 +217,7 @@ class HandBuiltTest(_Folder):
     def test_an_export_again_removes_the_meshes_it_wrote_before_and_names_no_more_and_nothing_else(self) -> None:
         from dataclasses import replace
 
-        from cad.engine.export import ExportWarning
+        from cad._engine.export import ExportWarning
 
         path = self.folder / "arm.xml"
         write_description(arm(), path)
@@ -221,8 +231,8 @@ class HandBuiltTest(_Folder):
         write_description(renamed, self.folder / "other.xml")
         self.assertTrue((assets / "arm_link.stl").exists())
         # Once neither names it, it goes, and only it.
-        with self.assertWarnsRegex(ExportWarning, r"^removed 1 mesh from assets/ that the last export of arm.xml "
-                                                  r"wrote and this one no longer names"):
+        with self.assertWarnsRegex(ExportWarning, rf"^removed 1 mesh from {re.escape(str(assets))} that the last export "
+                                                  rf"of {re.escape(str(path))} wrote and this one no longer names"):
             write_description(renamed, path)
         self.assertEqual(sorted(child.name for child in assets.iterdir()),
                          [".arm.xml.meshes", ".other.xml.meshes", "arm_renamed.stl", "mine.stl"])
@@ -239,7 +249,7 @@ class HandBuiltTest(_Folder):
     def test_xml_and_mjcf_are_the_kind_and_a_mesh_file_is_no_source_of_one(self) -> None:
         self.assertEqual((kind_of("robot.xml"), kind_of("robot.MJCF")), ("mjcf", "mjcf"))
         self.assertEqual(refused("part.stl", "robot.xml"),
-                         "part.stl is a mesh: it has no B-rep, and no MJCF export is made from one")
+                         f"{Path('part.stl').resolve()} is a mesh: it has no B-rep, and no MJCF export is made from one")
         (self.folder / "part.glb").write_bytes(b"glTF")  # refused by its suffix, before it is read
         with self.assertRaisesRegex(ExportRefused, "no MJCF export is made from one"):
             api.export(self.folder / "part.glb", self.folder / "robot.xml", daemon=False, progress=False)
@@ -291,9 +301,9 @@ class ContactTest(_Folder):
         self.assertGreater(data.ncon, 0)
 
     def test_the_summary_counts_the_contact_excludes_the_file_holds_and_says_each_part_collides_as_its_mesh(self) -> None:
-        from cad.engine.description import COLLIDES
-        from cad.engine.export.contact import touching
-        from cad.engine.said import robot
+        from cad._engine.description import COLLIDES
+        from cad._engine.export.contact import touching
+        from cad._engine.said import robot
 
         rig = jointed()
         summary = rig.summary("mjcf", touching=touching(rig))
@@ -306,7 +316,7 @@ class ContactTest(_Folder):
         self.assertEqual(robot(rig.summary("urdf"))[-1], "    each part collides as its mesh")
 
     def test_the_contact_rule_measures_convex_shapes_exactly(self) -> None:
-        from cad.engine.export.contact import TOUCH, _distance, _shape
+        from cad._engine.export.contact import TOUCH, _distance, _shape
 
         def placed(kind: str, x: float, size: tuple[float, ...], turned: float = 0.0) -> object:
             return _shape(Description("d", [], []), Geometry(kind, np.eye(4), size=size),
@@ -331,10 +341,10 @@ def _rotation_z(angle: float) -> np.ndarray:
 HINGE = """
 import build123d as bd
 from cad.build123d import mechanism_state
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/hinge.xbf")
+@model("XBF/hinge.xbf")
 def hinge():
     base = bd.Box(100, 60, 20)
     base.label = "base"
@@ -342,7 +352,7 @@ def hinge():
     arm.label = "arm"
     bd.RevoluteJoint("elbow", base, axis=bd.Axis((40, 0, 20), (0, 1, 0)), angular_range=(-10, 120))
     bd.RigidJoint("mount", arm, bd.Location())
-    base.joints["elbow"].connect_to(arm.joints["mount"], angle=30)
+    base.joints["elbow"].attach(arm.joints["mount"], angle=30)
     root = bd.Compound(children=[base, arm], label="hinge")
     mechanism_state(root, "raised", elbow=90)
     mechanism_state(root, "flat", elbow=0)
@@ -357,7 +367,7 @@ import math
 
 import build123d as bd
 from bd_materials import metals
-from cad.engine import xbf
+from cad._engine import model
 
 A, B, C, D = (0, 0), (15, 26), (55, 50), (80, 0)  # mm, in the XZ plane
 
@@ -376,10 +386,10 @@ def hinge(name, holder, child, at, connect=True):
     joint = bd.RevoluteJoint(name, holder, axis=bd.Axis((at[0], 0, at[1]), (0, 1, 0)), angular_range=(-360, 360))
     bd.RigidJoint(name, child, joint.location)
     if connect:
-        joint.connect_to(child.joints[name], angle=0)
+        joint.attach(child.joints[name], angle=0)
 
 
-@xbf("XBF/four_bar.xbf")
+@model("XBF/four_bar.xbf")
 def four_bar():
     base = bd.Pos(40, -20, -10) * bd.Box(100, 10, 10)
     base.label = "base"
@@ -397,10 +407,10 @@ GRIPPER = """
 import build123d as bd
 from bd_materials import metals
 from cad.build123d import mechanism_state, rack_and_pinion_pair
-from cad.engine import xbf
+from cad._engine import model
 
 
-@xbf("XBF/gripper.xbf")
+@model("XBF/gripper.xbf")
 def gripper():
     palm = bd.Box(80, 20, 20)
     palm.label = "palm"
@@ -411,7 +421,7 @@ def gripper():
         finger.material = metals.aluminum()
         slide = bd.LinearJoint(side, palm, axis=bd.Axis((x, 0, 10), (out, 0, 0)), linear_range=(0, 30))
         bd.RigidJoint(side, finger, bd.Location((x, 0, 10)))
-        slide.connect_to(finger.joints[side], position=0)
+        slide.attach(finger.joints[side], position=0)
         fingers.append(finger)
     bd.RevoluteJoint("pinion", palm, axis=bd.Axis((0, 0, 10), (0, 1, 0)), angular_range=(-360, 360))
     gripper = bd.Compound(children=[palm, *fingers], label="gripper")
@@ -425,7 +435,7 @@ def gripper():
 # build123d's setter gives its colour too.
 VENDOR = """
 import build123d as bd
-from cad.engine import paint, step
+from cad._engine import paint, step
 
 
 @step("vendor.step")
@@ -442,14 +452,13 @@ from pathlib import Path
 
 import build123d as bd
 from bd_materials import plastics
-from cad import xbf as xbf_file
-from cad.build123d import leaves
-from cad.engine import xbf
+from cad import xbf
 
 
 @xbf("XBF/painted.xbf")
 def painted():
-    parts = leaves(xbf_file.read(Path(__file__).parent / "vendor.xbf"))
+    tree = xbf.read(Path(__file__).parent / "vendor.xbf")
+    parts = [leaf.located(leaf.global_location) for leaf in tree.leaves]
     for part in parts:
         part.material = plastics.pe()
     return bd.Compound(children=parts, label="painted")
@@ -460,10 +469,10 @@ def painted():
 # tessellation folds by 16 to 45 degrees from triangle to triangle all along it.
 WIRE = """
 import build123d as bd
-from cad.engine import paint, xbf
+from cad._engine import paint, model
 
 
-@xbf("XBF/wire.xbf")
+@model("XBF/wire.xbf")
 def wire():
     block = bd.Box(40, 40, 40)
     block.label = "block"
@@ -471,7 +480,7 @@ def wire():
     path = bd.Spline((-40, 0, 21), (0, 15, 24), (40, 0, 21))
     cable = bd.sweep(bd.Plane(origin=path @ 0, z_dir=path % 0) * bd.Circle(0.6), path)
     cable.color = "#ffffff"
-    cable = paint(cable, cable.faces().sort_by(bd.SortBy.AREA)[-1], "#cc1100")
+    cable = paint(cable, cable.faces().sort_by(bd.Face.area)[-1], "#cc1100")
     cable.label = "wire"
     return bd.Compound(children=[block, cable], label="wire")
 """
@@ -479,7 +488,7 @@ def wire():
 
 class MaterialNameTest(unittest.TestCase):
     def test_a_material_in_a_second_colour_is_named_for_the_colour_not_numbered(self) -> None:
-        from cad.engine.export.mjcf import _Names, material_name
+        from cad._engine.export.mjcf import _Names, material_name
 
         names = _Names()
         white, grey = (0.965, 0.965, 0.953, 1.0), (0.627, 0.627, 0.627, 1.0)
@@ -538,7 +547,7 @@ class EngineTest(_Folder):
     def test_a_part_whose_faces_are_painted_is_drawn_a_geom_per_look_as_the_viewer_draws_it(self) -> None:
         import xml.etree.ElementTree as ET
 
-        from cad.engine.export.mesh import groups, meshes
+        from cad._engine.export.mesh import groups, meshes
 
         (self.folder / "vendor.py").write_text(textwrap.dedent(VENDOR), encoding="utf-8")
         api.build_script(self.folder / "vendor.py", daemon=False)
@@ -578,8 +587,7 @@ class EngineTest(_Folder):
     def test_a_painted_wire_is_its_paint_in_mujoco_and_in_the_still(self) -> None:
         from PIL import Image
 
-        from cad.engine.render import context
-        from cad.engine.snapshot import snapshot
+        from cad._engine.snapshot import snapshot
 
         xbf = self.built("wire", WIRE)
         out = self.folder / "robot" / "wire.xml"
@@ -593,11 +601,8 @@ class EngineTest(_Folder):
         # A still of the same robot draws the wire red, as the viewer draws a robot's link meshes: faces alone.
         # Its triangles' folds, lines a pixel apart along a 1.2 mm wire, hid half the red under them. The still
         # is the URDF's (cad draws no MJCF: MuJoCo Studio shows one), the same description written for ROS.
-        # Only where an OpenGL context can be made: the MJCF's paint above is checked everywhere.
         urdf = self.folder / "description" / "wire.urdf"
         api.export(xbf, urdf, daemon=False, progress=False)
-        if not opengl.draws(context.available(), "the MJCF's paint is checked; the still needs an OpenGL context"):
-            return
 
         def red(display: dict[str, str]) -> int:
             png = self.folder / f"{display['mode']}.png"
@@ -668,7 +673,7 @@ class EngineTest(_Folder):
         [written] = api.export(xbf, out, zero="home", daemon=False, progress=False, log=told.append)
         self.assertEqual((written.robot["base"], written.robot["zero"], written.robot["links"]),
                          ("free", "home", ["plate", "upper", "fore"]))
-        self.assertIn("two.xml: wrote scene.xml beside it: a floor and a light around the robot, yours to edit (an "
+        self.assertIn(f"{out}: wrote {out.parent / 'scene.xml'}: a floor and a light around the robot, yours to edit (an "
                       "export never writes over it)", told)
         # The scene includes the robot and compiles: a free base (seven values) and the two hinges, ranged
         # around home, every key holding the base where it stands.
@@ -711,8 +716,8 @@ class EngineTest(_Folder):
         other = out.parent / "other.xml"
         api.export(xbf, other, zero="home", daemon=False, progress=False, log=told.append)
         self.assertEqual([line for line in told if "scene.xml" in line],
-                         ["other.xml: the existing scene.xml beside it includes no other.xml, so it shows another "
-                          "robot: it is yours to edit, and an export never writes over it"])
+                         [f"{other}: the existing {scene} includes no other.xml, so it shows another robot: it is "
+                          "yours to edit, and an export never writes over it"])
         self.assertTrue(scene.read_text(encoding="utf-8").endswith("<!-- mine -->\n"))
         with self.assertRaisesRegex(ExportRefused, "two.stl: a zero state poses a robot description"):
             api.export(xbf, self.folder / "two.stl", zero="home", daemon=False, progress=False)

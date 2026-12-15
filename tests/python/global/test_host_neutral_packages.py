@@ -2,15 +2,18 @@
 
 packages/core and packages/ui serve every app -- the web viewer and the Codex
 plugin -- through injected host capabilities (packages/ui/docs/viewer-host.md).
-The Python packages are shared the same way: the server's host adapter lives in cad_server/mcp/,
+The Python packages are shared the same way: the server's host adapter lives in cad/_mcp/,
 which may depend on the rest of the server; nothing else in the library or the server may name a
 host or import the adapter. The shim (cad-mcp) is the stdio transport an
 agent app starts, an adapter whole: it reads which host launched it.
 
-One more place names the agent apps, for another reason: cad_server/plugin/, the table of apps
+One more place names the agent apps, for another reason: cad/_plugin/, the table of apps
 that `cad plugin install` and `cad plugin update` put the plugin in. It knows where each app keeps
 its plugins, never which app hosts cad, and no code of cad's but that command reaches it
 (test_cad_names_no_skill_or_plugin.py holds both).
+
+One module outside the adapter imports it and names no host: cad/hosted.py, what the hosted service
+imports of cad, which carries the adapter's catalogue of verbs to that service's own MCP server.
 
 A host name, a host-protocol call, a host-identity flag or host sniffing in shared
 code means an abstraction is missing. Fix the interface -- a capability, a
@@ -41,9 +44,11 @@ SHARED_PACKAGE_MANIFESTS = (
 CAD_SOURCES = (repo_path("packages/cad/src"),)
 CAD_PACKAGES = ("cad", "cad_server")
 # The adapter: the only code of theirs allowed to know the host.
-CAD_ADAPTER = ("cad_server/mcp/", "cad_server/_internal/engine_host.py")
+CAD_ADAPTER = ("cad/_mcp/", "cad/_viewer/host.py")
 # The table of the agent apps the plugin is installed in: it names every app, and hosts none of cad.
-CAD_APP_TABLE = "cad_server/plugin/"
+CAD_APP_TABLE = "cad/_plugin/"
+# What may import the adapter and still name no host: the hosted service's surface (its catalogue of verbs).
+CAD_ADAPTER_READERS = ("cad/hosted.py",)
 
 # Each entry: (compiled pattern, what the match means).
 HOST_NAMES = (re.compile(r"\b(?:codex|chatgpt|openai|skybridge)\b", re.IGNORECASE), "names a host")
@@ -62,8 +67,8 @@ SHARED_JS_RULES = (
     ),
 )
 CAD_ADAPTER_IMPORT = re.compile(
-    r"^\s*(?:from\s+(?:cad_server\.mcp|\.+mcp)\b|import\s+cad_server\.mcp\b"
-    r"|from\s+(?:cad_server|\.+)\s+import\s+(?:[^#\n]*,\s*)?mcp\b)",
+    r"^\s*(?:from\s+(?:cad\._mcp|\.+_mcp)\b|import\s+cad\._mcp\b"
+    r"|from\s+(?:cad|\.+)\s+import\s+(?:[^#\n]*,\s*)?_mcp\b)",
     re.MULTILINE,
 )
 
@@ -123,12 +128,12 @@ class ThePackagesKeepTheirHostAdapterApart(unittest.TestCase):
         offenders = []
         self.assertTrue(any(relative.startswith(CAD_APP_TABLE) for _path, relative in sources), "the app table moved")
         for path, relative in sources:
-            if "/_runtime/" in relative or _is_adapter(relative):
+            if "/_static/" in relative or _is_adapter(relative):
                 continue
             if not relative.startswith(CAD_APP_TABLE):
                 offenders.extend(_offenses(path, (HOST_NAMES,)))
             text = path.read_text(encoding="utf-8", errors="replace")
-            for match in CAD_ADAPTER_IMPORT.finditer(text):
+            for match in CAD_ADAPTER_IMPORT.finditer("" if relative in CAD_ADAPTER_READERS else text):
                 line = text.count("\n", 0, match.start()) + 1
                 offenders.append(f"{path.relative_to(repo_path('.'))}:{line}: imports the host adapter")
         self.assertEqual(offenders, [], "code outside the host adapter (and, for an app's name, the app table) must "

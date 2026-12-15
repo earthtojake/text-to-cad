@@ -1,13 +1,13 @@
 """A STEP or ``.xbf`` document as the solvers read it: its parts placed where they stand, and each face by
 the engine's own refs.
 
-The document is the engine's (``cad.engine.document.load``: read once and held while its file is
+The document is the engine's (``cad._engine.document.load``: read once and held while its file is
 unchanged), and a study's refs are resolved in its structure as ``cad inspect`` and the viewer resolve
-them (``cad.engine.refs``): ``bracket/face 17``, ``hand/finger.2/face 7``, an element's name
+them (``cad._engine.refs``): ``bracket/face 17``, ``hand/finger.2/face 7``, an element's name
 (``bracket/f:plate.relief.3``), or any of those after the document's path and ``#``. So a face a person
 picks in the viewer and copies is the face a study names, and a face is numbered as the engine numbers it
 (``TopExp.MapShapes``, its ``face N``). Every ref this module hands out is the canonical one (``refs.Hit.ref``):
-what a study's setup (``cad <type> solve`` with no study) prints and the result names.
+what a study's setup (``cad fea`` with no study) prints and the result names.
 
 An occurrence here is a part where it stands in the document: its prototype's geometry moved by its instance's
 placement. A part placed twice is two occurrences with the same faces, each named under its own path.
@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterator
 
 if TYPE_CHECKING:
-    from cad.engine.refs import Node
+    from cad._engine.refs import Node
 
 __all__ = ["SUFFIXES", "Document", "Occurrence", "Selection", "face_map", "read_document"]
 
@@ -30,19 +30,21 @@ SUFFIXES = (".step", ".stp", ".xbf")
 
 def face_map(shape):
     """A shape's faces by the engine's ordinals (``TopExp.MapShapes``: ``face N`` is ``FindKey(N)``)."""
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.TopAbs import TopAbs_FACE
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
 
-    faces = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    faces = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
     return faces
 
 
 def _owned(shape: Any) -> Any:
-    """A copy of an OCP shape, as a build123d shape: changing it changes nothing the engine holds."""
+    """A copy of a nanocct shape, as a build123d shape: changing it changes nothing the engine holds."""
     from build123d import Compound
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_Copy
 
     copier = BRepBuilderAPI_Copy(shape, True, False)
     if not copier.IsDone() or copier.Shape().IsNull():
@@ -108,8 +110,8 @@ class Occurrence(Selection):
 
     def placed(self, shape: Any) -> Any:
         """``shape`` (of this part's prototype) moved to where this occurrence stands."""
-        from OCP.gp import gp_Trsf
-        from OCP.TopLoc import TopLoc_Location
+        from nanocct.gp import gp_Trsf
+        from nanocct.TopLoc import TopLoc_Location
 
         m = self.document.loaded.instances[self.node.payload["instance"]].matrix  # 4x4, column-major
         if [round(value, 12) for value in m] == [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]:
@@ -147,8 +149,8 @@ class Document:
     """A document read by the engine (``document.load``) with its tree of occurrences (``refs.structure_tree``)."""
 
     def __init__(self, path: Path) -> None:
-        from cad.engine import document, refs
-        from cad.engine.refs import path_text
+        from cad._engine import document, refs
+        from cad._engine.refs import path_text
 
         self.path = path
         self.loaded = document.load(path)
@@ -162,7 +164,7 @@ class Document:
         self._faces: dict[int, Any] = {}
 
     def _owner(self, node: "Node") -> str:
-        from cad.engine.refs import owner_text
+        from cad._engine.refs import owner_text
 
         return owner_text(self.root, node)
 
@@ -191,7 +193,7 @@ class Document:
         return [self._occurrences[self._path(node)] for node in self._parts]
 
     def _path(self, node: "Node") -> str:
-        from cad.engine.refs import path_text
+        from cad._engine.refs import path_text
 
         return path_text(self.root, node)
 
@@ -201,8 +203,8 @@ class Document:
         A ref that names an edge or a vertex, an assembly of several parts, or a face number past the part's last
         face raises ``ValueError`` saying so.
         """
-        from cad.engine import refs
-        from cad.engine.refs import path_text
+        from cad._engine import refs
+        from cad._engine.refs import path_text
 
         try:
             hits = refs.resolve_structure(self.structure, ref, self.path)

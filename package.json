@@ -9,7 +9,8 @@
     "apps/web",
     "apps/mcp",
     "apps/docs",
-    "apps/api"
+    "apps/api",
+    "apps/hosted"
   ],
   "scripts": {
     "build:packages": "npm run build -w @cad/core && npm run build -w @cad/ui",
@@ -30,6 +31,9 @@
     "esbuild@0.27.7": true
   },
   "devDependencies": {
-    "gltf-validator": "2.0.0-dev.3.10"
+    "@babel/parser": "^8.1.3",
+    "@babel/traverse": "^8.1.4",
+    "gltf-validator": "2.0.0-dev.3.10",
+    "three-mesh-bvh": "0.10.0"
   }
 }

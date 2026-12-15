@@ -21,4 +21,4 @@ DRAWINGS = (angled_tab, cabinet_panel_drawing, clamp_plate, gasket_plate, l_brac
 
 if __name__ == "__main__":
     for drawing in DRAWINGS:
-        export(drawing, ROOT / "DXF" / f"{drawing.__name__}.dxf")
+        export(drawing(), ROOT / "DXF" / f"{drawing.__name__}.dxf")

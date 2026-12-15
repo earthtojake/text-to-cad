@@ -46,7 +46,7 @@ and at 6 the field is the finished model.
 - **A heavy field.** omega's CPU renderer takes about 1.5 to 6 minutes for a 1200 px view. On an RTX
   4090 the viewer's path tracer takes about 2 s a sample at 1920 × 1080 (a clean frame is about 64
   samples). The live view on a modest GPU will be slow.
-- **Never meshed.** `cad gsl validate` and `cad gsl export` mesh the field, and at this much detail
+- **Never meshed.** `cad inspect` and `cad export` mesh the field, and at this much detail
   that has not finished: a GLB of an earlier version ran 42 minutes at octree depth 8 without
   ending. This is a model to look at, not a print part.
 - **A distance bound, not an exact distance.** The value shrinks toward the surface the way a distance

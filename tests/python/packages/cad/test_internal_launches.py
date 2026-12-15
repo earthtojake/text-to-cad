@@ -1,7 +1,7 @@
 """The packages start their own processes as ``python -P -m cad…``.
 
 ``python -m`` puts the folder a process runs in first on its import path. Their
-processes (the engine's build workers, its document readers and render processes, the
+processes (the build workers, the document readers, the processes a check measures in, the
 telemetry sender) run in a project or in the system temp folder: whatever other
 programs, or on a shared ``/tmp`` other users, leave there must never stand in for
 their own modules. ``-P`` keeps that folder off the path; PYTHONPATH and
@@ -15,7 +15,7 @@ import re
 import unittest
 from tests.python.support.paths import SOURCES
 
-LAUNCH = re.compile(r'"-m",\s*f?"(?:cad|cad_server|cad_mcp|cadgen)\b')
+LAUNCH = re.compile(r'"-m",\s*f?"(?:cad|cad_server|cadgen)\b')
 
 
 class InternalLaunches(unittest.TestCase):
@@ -23,7 +23,7 @@ class InternalLaunches(unittest.TestCase):
         launches, unflagged = 0, []
         for source in SOURCES:
             for path in sorted(source.rglob("*.py")):
-                if "_runtime" in path.parts:
+                if "_static" in path.parts:
                     continue
                 text = path.read_text(encoding="utf-8")
                 for match in LAUNCH.finditer(text):

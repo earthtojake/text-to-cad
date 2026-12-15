@@ -74,12 +74,12 @@ __all__ = ["held", "measure"]
 _PLACES = 7
 # How long one pair may take before its process is stopped and it is reported unmeasured, and how long a
 # whole check may before the pairs not reached are; under the engine's own limit on any check
-# (``CAD_ENGINE_CHECK_SECONDS``), so that a long check answers with what it measured and goes on from there
+# (``CAD_CHECK_SECONDS``), so that a long check answers with what it measured and goes on from there
 # when asked again. No option of the check: a pair the kernel takes longer over is measured on its own
 # (``overlap_volume``).
 PAIR_SECONDS = 300.0
 SECONDS = 1200.0
-# Why a pair is unmeasured, by the words the engine's checks use (``cad.engine.api``): past its time, or the
+# Why a pair is unmeasured, by the words the engine's checks use (``cad._engine.api``): past its time, or the
 # check's; its process gone under it; the kernel's refusal of the two.
 OVER_TIME, PROCESS_LOST, ERROR = "over_time", "process_lost", "error"
 # The slowest measurements a report names.
@@ -93,7 +93,7 @@ SLACK = 1.5
 MARGIN = 0.05
 # What is kept (``_Kept``): the folder of the engine's cache, and how often it is written while a check runs.
 KEPT = "interference"
-_KEY = re.compile(r"[0-9a-f]{16,64}")  # a geometry key (``document.geometry_key``): what a kept file is named by
+_KEY = re.compile(r"[0-9a-f]{16,64}")  # a geometry key (``document.part_key``): what a kept file is named by
 RECIPE = "1"  # of a measurement and of the first pass: another makes every kept one unknown
 SAVED_EVERY = 10.0
 
@@ -103,7 +103,7 @@ class Refused(ValueError):
 
 
 def held(source: Any, check: dict[str, Any], read: Any = None) -> dict[str, Any]:
-    """The check one of the engine's checks processes runs of a document it holds (``source``, an
+    """The check a measuring process runs of a document it read (``source``, an
     ``export.Source``: a STEP's or an xbf's file, a held document's bytes), as ``check`` asks it
     (``{"type", "process": "interference", "resolved"}``, its options resolved by the caller,
     ``cad._internal.interference.options``). Plain data: ``{"measured": {"process", "resolved", "report"}}``,
@@ -115,7 +115,7 @@ def held(source: Any, check: dict[str, Any], read: Any = None) -> dict[str, Any]
                                "message": f"{read or getattr(source, 'name', 'the document')} holds no B-rep to measure"}}
     resolved = dict(check.get("resolved") or {})
     try:
-        from cad.engine import places
+        from cad._state import places
 
         report = measure(loaded.structure(), [prototype.shape for prototype in loaded.prototypes], resolved,
                          kept=places.cache_dir() / KEPT)
@@ -136,7 +136,7 @@ def _poses(structure: dict[str, Any], options: dict[str, Any]) -> list[tuple[str
     ``poses`` as the mechanism poses it (``mechanism.resolve``: a mechanism state's name, a
     configuration sequence at a time of it, ``walk@0.6``, or ``{joint or coupling: value}``), named as
     it was given."""
-    from cad.engine import mechanism
+    from cad._engine import mechanism
 
     found = [("as built", [_matrix(instance["matrix"]) for instance in structure["instances"]])]
     poses = list(options.get("poses") or [])
@@ -160,10 +160,10 @@ def _poses(structure: dict[str, Any], options: dict[str, Any]) -> list[tuple[str
 def _own_box(shape: Any) -> tuple[np.ndarray, np.ndarray] | None:
     """A part's tight box in its own frame, as its centre and half extents; None for one with no solid
     (a surface, a wire: nothing a volume is shared with)."""
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
-    from OCP.TopAbs import TopAbs_SOLID
-    from OCP.TopExp import TopExp_Explorer
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRepBndLib import BRepBndLib
+    from nanocct.TopAbs import TopAbs_SOLID
+    from nanocct.TopExp import TopExp_Explorer
 
     if not TopExp_Explorer(shape, TopAbs_SOLID).More():
         return None
@@ -178,7 +178,7 @@ def _own_box(shape: Any) -> tuple[np.ndarray, np.ndarray] | None:
 
 def _paths(structure: dict[str, Any]) -> dict[int, str]:
     """Each instance's occurrence path (``hand/finger.2``), as a ref names it."""
-    from cad.engine import refs
+    from cad._engine import refs
 
     return {int(node.payload["instance"]): "/".join(step.segment for step in node.path())
             for node in refs.structure_tree(structure).parts() if "instance" in node.payload}
@@ -228,7 +228,7 @@ def _boxes_meet(ca: np.ndarray, ra: np.ndarray, ha: np.ndarray, cb: np.ndarray, 
 def _named(structure: dict[str, Any], name: str) -> set[int]:
     """The instances a fit's name holds: a ref's part, or every part of its assembly, or of each
     occurrence a glob matches (``refs.matching``)."""
-    from cad.engine import refs
+    from cad._engine import refs
 
     try:
         if refs.GLOB & set(name) and '"' not in name:
@@ -257,15 +257,15 @@ class _Surface:
     (``whole``), and how many faces it has (``count``: what a measurement of it costs, roughly)."""
 
     def __init__(self, shape: Any) -> None:
-        from OCP.BRep import BRep_Tool
-        from OCP.TopAbs import TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX
-        from OCP.TopExp import TopExp_Explorer
-        from OCP.TopLoc import TopLoc_Location
-        from OCP.TopoDS import TopoDS
+        from nanocct.BRep import BRep_Tool
+        from nanocct.TopAbs import TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX
+        from nanocct.TopExp import TopExp_Explorer
+        from nanocct.TopLoc import TopLoc_Location
+        import nanocct.TopoDS as TopoDS
 
-        from cad.engine import mesh
+        from cad._engine import mesh
 
-        self.shape = local = mesh.read_shape(mesh.shape_bytes(shape, read=True))
+        self.shape = local = mesh.read_shape(mesh.shape_bytes(shape))
         self.linear = min(mesh.deflection(local), TOLERANCE)
         _mesh(local, self.linear)
         self.whole, self.count = True, 0
@@ -296,9 +296,9 @@ class _Surface:
 
     def inside(self, points: np.ndarray) -> bool:
         """Whether any of ``points``, in this part's frame, lies in or on one of its solids."""
-        from OCP.BRepClass3d import BRepClass3d_SolidClassifier
-        from OCP.gp import gp_Pnt
-        from OCP.TopAbs import TopAbs_IN, TopAbs_ON
+        from nanocct.BRepClass3d import BRepClass3d_SolidClassifier
+        from nanocct.gp import gp_Pnt
+        from nanocct.TopAbs import TopAbs_IN, TopAbs_ON
 
         for solid in self.solids:
             for point in points[np.all((points >= solid[1]) & (points <= solid[2]), axis=1)]:
@@ -312,10 +312,10 @@ class _Surface:
 
 def _mesh(shape: Any, linear: float) -> None:
     """Mesh ``shape`` in place as the engine meshes a part (``mesh.mesh_shape``), to ``linear``."""
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
-    from OCP.IMeshTools import IMeshTools_Parameters
+    from nanocct.BRepMesh import BRepMesh_IncrementalMesh
+    from nanocct.IMeshTools import IMeshTools_Parameters
 
-    from cad.engine import mesh
+    from cad._engine import mesh
 
     parameters = IMeshTools_Parameters()
     parameters.Deflection, parameters.Angle, parameters.Relative, parameters.InParallel = linear, mesh.ANGULAR, False, True
@@ -325,8 +325,8 @@ def _mesh(shape: Any, linear: float) -> None:
 
 
 def _box(shape: Any) -> tuple[np.ndarray, np.ndarray]:
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
     BRepBndLib.Add_s(shape, box, False)
@@ -341,10 +341,10 @@ def _apart(a: _Surface, b: _Surface, placed: np.ndarray) -> bool:
     triangle of one mesh within ``reach`` of a triangle of the other (the kernel's own proximity test, a
     tree of each mesh's triangles: ``BRepExtrema_ShapeProximity``), so the true surfaces meet nowhere, and
     no shell of either inside a solid of the other. False is no verdict: the pair is the kernel's."""
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
-    from OCP.BRepExtrema import BRepExtrema_ShapeProximity
-    from OCP.gp import gp_Trsf
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from nanocct.BRepExtrema import BRepExtrema_ShapeProximity
+    from nanocct.gp import gp_Trsf
+    from nanocct.TopLoc import TopLoc_Location
 
     if not (a.whole and b.whole):
         return False
@@ -446,7 +446,7 @@ class _Kept:
 
     def save(self) -> None:
         """Write every measurement and every box not yet written."""
-        from cad.engine.atomic_replace import put
+        from cad._engine.atomic_replace import put
 
         with self.lock:
             new, self.new, self.saved = self.new, {}, time.monotonic()
@@ -481,7 +481,7 @@ def measure(structure: dict[str, Any], shapes: list[Any], options: dict[str, Any
     ``kept``: the folder measurements are kept in and read from (``_Kept``); none keeps nothing."""
     import tempfile
 
-    from cad.engine import mesh
+    from cad._engine import mesh
 
     started = time.monotonic()
     seconds = float(options.get("seconds") or SECONDS)
@@ -563,7 +563,7 @@ def measure(structure: dict[str, Any], shapes: list[Any], options: dict[str, Any
 
             with tempfile.TemporaryDirectory(prefix="cad-interference-") as folder:
                 for index in sorted({order[side] for order in asked for side in ("a", "b")}):
-                    (Path(folder) / f"{index}.brep").write_bytes(mesh.shape_bytes(shapes[index], read=True))
+                    (Path(folder) / f"{index}.brep").write_bytes(mesh.shape_bytes(shapes[index]))
                 crew = _Crew(Path(folder), int(options.get("jobs") or _jobs()),
                              float(options.get("pair_seconds") or PAIR_SECONDS), deadline, done)
                 answers.update(crew.run(asked))
@@ -620,7 +620,9 @@ def _jobs() -> int:
 
 
 # The guard's whole program: the standard library alone, its input read on its one thread. Each line is a
-# process to end when the input ends without ``done``: the caller is gone, and what it started is no one's.
+# process to end when the input ends without ``done``: the caller is gone, and what it started is no one's. A
+# line ``-<id>`` is one the caller ended and collected itself: its id is no longer that process's, and the system
+# gives it to another, so it is forgotten (while the caller holds an uncollected process, its id is that one's).
 _GUARD = """
 import os, signal, sys
 held = []
@@ -630,6 +632,8 @@ for line in sys.stdin:
         sys.exit(0)
     if line.isdigit():
         held.append(int(line))
+    elif line[:1] == "-" and line[1:].isdigit() and int(line[1:]) in held:
+        held.remove(int(line[1:]))
 for pid in held:
     try:
         os.kill(pid, signal.SIGTERM if os.name == "nt" else signal.SIGKILL)
@@ -640,7 +644,8 @@ for pid in held:
 
 class _Guard:
     """What ends the crew's processes when the process that started them is gone: a small process of its
-    own, told each one's id as it starts (``watch``), which ends them all when its input closes under it and
+    own, told each one's id as it starts (``watch``) and as the crew has ended and collected it (``forget``: the
+    id is another process's from then on), which ends those it holds when its input closes under it and
     ends itself, ending none, when told it is done (``close``). A process in a Boolean cannot do this for
     itself: a kernel call holds its interpreter until it returns, so no thread of it runs, and one left
     running holds a core for minutes after the check that asked it was stopped. Where no guard starts, the
@@ -649,7 +654,7 @@ class _Guard:
     def __init__(self) -> None:
         import subprocess
 
-        from cad.engine.places import windowless
+        from cad._state.places import windowless
 
         self.lock = threading.Lock()
         try:
@@ -670,6 +675,9 @@ class _Guard:
 
     def watch(self, pid: int) -> None:
         self._say(str(int(pid)))
+
+    def forget(self, pid: int) -> None:
+        self._say(f"-{int(pid)}")
 
     def close(self) -> None:
         self._say("done")
@@ -717,7 +725,7 @@ class _Crew:
         import site
         import subprocess
 
-        from cad.engine.places import windowless
+        from cad._state.places import windowless
 
         # This library first on the child's path where its interpreter would not find it by itself (a
         # checkout, a test's path): as a check a caller measures itself starts its process.
@@ -743,8 +751,7 @@ class _Crew:
             self.guard.watch(process.pid)
         return process, lines
 
-    @staticmethod
-    def _end(process: Any) -> None:
+    def _end(self, process: Any) -> None:
         try:
             process.kill()
         except OSError:
@@ -757,7 +764,9 @@ class _Crew:
         try:
             process.wait(timeout=10)
         except Exception:  # noqa: BLE001 - a process that will not be waited for is left to the system
-            pass
+            return
+        if self.guard is not None:
+            self.guard.forget(process.pid)  # collected: its id is no process of the crew's any more
 
     def _work(self, waiting: queue.SimpleQueue, answers: dict[int, dict[str, Any]]) -> None:
         held: tuple[Any, queue.SimpleQueue] | None = None
@@ -815,10 +824,10 @@ def _serve() -> None:
     ``{"n", "error"}``); the kernel's own prints go to its standard error. It ends at the end of its
     input, once what it is measuring is done; its caller ends it sooner (``_Crew._end``), and where the
     caller itself is gone, the crew's guard does (``_Guard``)."""
-    from OCP.gp import gp_Trsf
+    from nanocct.gp import gp_Trsf
 
     from cad.build123d._geometry import _overlap_volume
-    from cad.engine import mesh
+    from cad._engine import mesh
 
     folder = Path(sys.argv[1])
     out = os.fdopen(os.dup(1), "w", encoding="utf-8")
@@ -832,8 +841,8 @@ def _serve() -> None:
 
     def placed(shape: Any, rows: list[float]) -> Any:
         import build123d as bd
-        from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
-        from OCP.TopLoc import TopLoc_Location
+        from nanocct.BRepBuilderAPI import BRepBuilderAPI_Transform
+        from nanocct.TopLoc import TopLoc_Location
 
         trsf = gp_Trsf()
         trsf.SetValues(*(float(value) for value in rows))

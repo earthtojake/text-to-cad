@@ -12,6 +12,7 @@ import { attachLiveBinding } from "./liveBinding.js";
 import { createViewPromptContext, promptDeliveryError } from "./promptContext.js";
 import { useViewerHistory } from "./useViewerHistory.js";
 import { useViewerShortcuts } from "./useViewerShortcuts.js";
+import { useProjectKey } from "../../../file-viewer/projectKeys.js";
 import { useWhenSettled } from "./useWhenSettled.js";
 
 /**
@@ -23,8 +24,8 @@ import { useWhenSettled } from "./useWhenSettled.js";
  * Measurements are the person's alone: Measure's row lists them, and they never go to Quick Edit.
  *
  * `useFlatHandover` is what goes out of the view: Quick Edit's props (its references and chips, the
- * annotation, and the prompt's views and files: the views with ink, the one on screen and the
- * annotation file, as `host.promptFiles` writes them), the keys (Escape lets go of picked ink and what is under
+ * annotation, and what the prompt's snapshot packet is made of: the views with ink, the one on screen and the
+ * annotation), the keys (Escape lets go of picked ink and what is under
  * way, then puts the tool in hand down, then lets go of what is picked; Delete deletes what Select picked, ⌘Z walks
  * the history, a tool's letter takes it up and F fits, ⌘\ shows or hides the
  * view's panel and / opens it on its search (`panelControl`, which the frame fills in), the copy key copies
@@ -65,7 +66,8 @@ export function useFlatTools({ toolModes, file, revision, ready }) {
  * @param {object} options
  * @param {object} options.view  The renderer's props (`onReady`, `onNavigationActionsChange`).
  * @param {object} options.data  The prepared document (`services.live`).
- * @param {object} options.workspace  `useWorkspaceDocument`'s.
+ * @param {object} options.workspace  `useViewServices`'s.
+ * @param {import("@cad/core/prompt").ResourceRef} options.resource  What a prompt names the file on screen by (`useDocumentResource`).
  * @param {string} options.file
  * @param {boolean} options.shown  A picture is on screen.
  * @param {boolean} options.ready  This revision's picture is painted: a capture waits out an update.
@@ -86,15 +88,14 @@ export function useFlatTools({ toolModes, file, revision, ready }) {
  * @param {((event: KeyboardEvent) => boolean) | null} [options.onChord]  ⌘ or Ctrl with a letter the view takes (a
  *   board's Ctrl+H), while the view has the keyboard (`useViewerShortcuts`); true when it took it.
  * @param {((references: readonly object[], file: string) => string[]) | null} [options.packetReferences]  What the
- *   snapshot packet carries of the prompt's references into `file` (its `references`, which `cad <type> snapshot --job`
+ *   snapshot packet carries of the prompt's references into `file` (its `references`, which `cad snapshot --job`
  *   lights as the view did), where the view's packets carry them; null for none.
- * @param {((event: KeyboardEvent) => boolean) | null} [options.onViewKey]  A single key of the view's own (a
- *   view drawn flat or in 3D switching between them, or one seen from two sides turning over: Display's Mode
- *   and Side keys, 3 and ⇧F), tried before the tools' letters; true when it took it.
+ * @param {((event: KeyboardEvent) => boolean) | null} [options.onViewKey]  A single key of the view's own (one
+ *   seen from two sides turning over: Display's Side key, ⇧F), tried before the tools' letters; true when it took it.
  * @param {boolean} [options.previewing]  The view is in Preview: its tools are put away, and so are their keys.
  * @param {(() => void) | null} [options.leavePreview]  Escape's, while it is.
  */
-export function useFlatHandover({ view, data, workspace, file, shown, ready, alert, tools, selection, references, chips, nameReference,
+export function useFlatHandover({ view, data, workspace, resource, file, shown, ready, alert, tools, selection, references, chips, nameReference,
   capture, currentView, annotationDocument, runtime, live, copySelection = null, fit, captureFailed, packetReferences = null, onChord = null, onViewKey = null, previewing = false, leavePreview = null }) {
   const host = useViewerHost();
   const destination = usePromptDestination();
@@ -118,8 +119,8 @@ export function useFlatHandover({ view, data, workspace, file, shown, ready, ale
   useEffect(() => { onReady?.(true); }, [onReady]);
 
   // ---- snapshot to the prompt ------------------------------------------------
-  const resourceRef = useRef(workspace.resource);
-  resourceRef.current = workspace.resource;
+  const resourceRef = useRef(resource);
+  resourceRef.current = resource;
   const promptAvailable = destination.available;
   const snapshot = useCallback(() => {
     setActionError(null);
@@ -147,23 +148,22 @@ export function useFlatHandover({ view, data, workspace, file, shown, ready, ale
   }, [captureKey, ready, promptAvailable, workspace.acknowledgeCommand]);
 
   // ---- Quick Edit ------------------------------------------------------------
-  // A note carries the views with annotation ink as JSON files — the window on screen as a plan-view
-  // camera, which a snapshot job frames again, and the annotation.
+  // A note carries a snapshot packet of the views with annotation ink and the one on screen — the window on screen as
+  // a plan-view camera, which a snapshot job frames again — and the annotation, made in the page at the press (of a file
+  // cad draws no still of, none: `quickEditPrompt.js`).
   const promptFile = useCallback(() => (resourceRef.current?.kind === "workspace-file" ? resourceRef.current.path : null), []);
   const annotationNow = useCallback(() => documentRef.current(annotationRef.current.items), []);
   const viewNow = useCallback(() => currentViewRef.current(), []);
   const quickEditPrompt = useMemo(() => ({
-    views: () => (host.promptFiles && promptFile() ? promptViews(viewNow(), annotationRef.current.views, annotationRef.current.items) : []),
-    files: (views, picked = []) => {
+    snapshot: (picked = []) => {
       const input = promptFile();
-      if (!host.promptFiles || !input || !views.length) return null;
+      const views = input ? promptViews(viewNow(), annotationRef.current.views, annotationRef.current.items) : [];
+      if (!views.length) return null;
       // What the prompt names in this file, in the order the box holds it, as the renderer says it.
       const named = packetReferences ? packetReferences(picked, input) : [];
-      return host.promptFiles.create({ name: input.split("/").pop(), input, views, annotation: annotationNow(),
-        ...(named.length ? { references: named } : {}) });
+      return { views, annotation: annotationNow(), ...(named.length ? { references: named } : {}) };
     },
-    read: path => host.promptFiles.read(path),
-  }), [host.promptFiles, promptFile, viewNow, annotationNow, packetReferences]);
+  }), [promptFile, viewNow, annotationNow, packetReferences]);
   const forgetAnnotation = annotation.forget;
   const quickEditAnnotation = useMemo(() => (annotating || annotation.hasAnnotation
     ? { present: annotation.hasAnnotation, clear: forgetAnnotation } : null), [annotating, annotation.hasAnnotation, forgetAnnotation]);
@@ -200,6 +200,7 @@ export function useFlatHandover({ view, data, workspace, file, shown, ready, ale
   // The view's panel, as the frame drew it (`ViewFrame.jsx` fills it in): ⌘\ (Ctrl+\) shows or hides it; / opens it
   // on its search.
   const panelControl = useRef(null);
+  const projectKey = useProjectKey();
   // The view's zoom as the strip has it (the renderer writes it, Zoom to selection and all): what the zoom's keys reach.
   const zoomKeys = useRef(null);
   useViewerShortcuts({
@@ -223,9 +224,10 @@ export function useFlatHandover({ view, data, workspace, file, shown, ready, ale
     // ⌘Z and ⇧⌘Z walk the view's history; never in Preview.
     onUndo: () => !previewing && history.undo(),
     onRedo: () => !previewing && history.redo(),
-    // A tool's letter takes it up, F fits the picture (`toolShortcuts.js`), over the strip as drawn; never in Preview.
+    // A tool's letter takes it up, F fits the picture (`toolShortcuts.js`), over the strip as drawn; [ and ] move
+    // through the project (`projectKeys.js`); never in Preview.
     onKey: event => (previewing ? false : event.key === "/" && !event.shiftKey && panelControl.current ? panelControl.current.search()
-      : shown && (viewKeyRef.current?.(event) === true
+      : projectKey(event) || shown && (viewKeyRef.current?.(event) === true
       || pressToolKey(event, { tools: toolKeys.current, selectDrawing: tool => annotationRef.current.selectTool(tool), fit }))),
     zoom: () => (shown && !previewing ? zoomKeys.current : null),
     escapeActive: Boolean(previewing || selection.active || measure.drafting || measure.selected.length || annotation.selected.length || !selecting),
@@ -268,7 +270,7 @@ export function useFlatHandover({ view, data, workspace, file, shown, ready, ale
   }, [onPreferenceChange]);
 
   const quickEdit = {
-    resource: workspace.resource, references, chips, nameReference, annotation: quickEditAnnotation,
+    resource, references, chips, nameReference, annotation: quickEditAnnotation,
     prompt: quickEditPrompt, onCopy: copyAction, onEscape: escapeView, onClear: clearQuickEdit, disabled: !shown
   };
   return { quickEdit, cardAlert, alertDismissal, toolStack, changeToolStack, panelControl, zoomKeys, reportActionError: setActionError };

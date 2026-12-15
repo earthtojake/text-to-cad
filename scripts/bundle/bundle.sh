@@ -13,14 +13,14 @@ Usage:
   scripts/bundle/bundle.sh [--check] [--clean]
 
 The one bundle entry point: stamps derived version metadata from VERSION, then builds
-the server's packaged runtime (packages/cad/src/cad_server/_runtime) with
-scripts/bundle/cadgen-runtime.sh. The runtime is gitignored and ships only inside the
+the server's packaged runtime (packages/cad/src/cad/_static) with
+scripts/bundle/pages.sh. The runtime is gitignored and ships only inside the
 server's wheel, so this is what produces it -- in a checkout, in CI, and before `python -m build`.
 
 Options:
   --check     Build the runtime and assert every required output exists, and check
               that the derived version metadata matches VERSION rather than writing it.
-  --clean     Remove the _runtime tree first, so the build starts from nothing.
+  --clean     Remove the _static tree first, so the build starts from nothing.
   -h, --help  Show this help.
 EOF
 }
@@ -61,7 +61,7 @@ else
   echo "Building the packaged runtime..."
 fi
 
-"$SCRIPT_DIR/cadgen-runtime.sh" "${RUNTIME_ARGS[@]+"${RUNTIME_ARGS[@]}"}"
+"$SCRIPT_DIR/pages.sh" "${RUNTIME_ARGS[@]+"${RUNTIME_ARGS[@]}"}"
 
 if [ "$MODE" = "check" ]; then
   echo "Derived metadata is up to date and the packaged runtime builds."

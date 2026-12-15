@@ -1,7 +1,7 @@
 """The manual benchmarks' pure helpers (``scripts/bench``): AGENTS.md runs only those in a test
 runner, never a batch. ``dfm_bench.py``'s choice of files and its table.
 Nothing here builds, serves or draws: the fixtures are files in a temporary folder and rows
-written by hand."""
+written by hand. ``stills_bench.py``'s stage table and its targets met or not."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ def _load(name: str):
 
 
 dfm_bench = _load("dfm_bench")
+stills_bench = _load("stills_bench")
 
 
 class DfmTableTest(unittest.TestCase):
@@ -45,6 +46,31 @@ class DfmTableTest(unittest.TestCase):
                 (root / name).write_bytes(b"x" * size)
             self.assertEqual([path.name for path in dfm_bench.files([root], 2, 1.0)], ["a.stp", "c.STEP"])
             self.assertEqual([path.name for path in dfm_bench.files([root], 2, 1.0, spread=True)], ["a.stp", "b.step"])
+
+
+class StillsTableTest(unittest.TestCase):
+    """``stills_bench.py``'s table: per model and case, the runs, the wall time and each stage's median; and each
+    target against the models it holds for."""
+
+    ROWS = [{"model": "arm.xbf", "case": "unchanged", "wall": 0.5, "timings": {"startMs": 120, "totalMs": 380}},
+            {"model": "arm.xbf", "case": "unchanged", "wall": 0.7, "timings": {"startMs": 140, "totalMs": 560}},
+            {"model": "arm.xbf", "case": "unchanged", "wall": 0.4, "timings": {"startMs": 100, "totalMs": 300}},
+            {"model": "arm.xbf", "case": "changed", "wall": 1.5, "timings": {"meshMs": 400, "totalMs": 1300}},
+            {"model": "arm.step", "case": "changed", "wall": 3.0, "timings": {}}]
+
+    def test_the_table_takes_each_stage_s_median(self):
+        table = stills_bench.table(self.ROWS).splitlines()
+        self.assertEqual(len(table), 5)
+        stages = len(stills_bench.STAGES)
+        self.assertEqual(table[0].count("|"), 6 + stages)
+        unchanged = ["120", *["-"] * (stages - 2), "380"]
+        self.assertIn("| arm.xbf | unchanged | 3 | 0.500 | 0.400 | " + " | ".join(unchanged) + " |", table)
+        self.assertIn("| arm.step | changed | 1 | 3.000 | 3.000 | " + " | ".join(["-"] * stages) + " |", table)
+
+    def test_each_target_is_held_to_the_models_it_names(self):
+        self.assertEqual(stills_bench.verdicts(self.ROWS), [
+            "arm.xbf unchanged: 0.500 s, target 0.55 s: met",
+            "arm.xbf changed: 1.500 s, target 1.2 s: NOT met"])
 
 
 if __name__ == "__main__":

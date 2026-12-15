@@ -18,5 +18,5 @@ test("a page's text keeps no path of this machine: a home directory is ~/, and a
 test("the file a text is about is its name however it is written, spaces and all", () => {
   const { name, scrub } = withoutPaths("/Users/ada/My Parts/part.step");
   assert.equal(name, "part.step");
-  assert.equal(scrub("cannot read /Users/ada/My Parts/part.step, under /Users/ada/other"), "cannot read part.step, under ~/other");
+  assert.equal(scrub("cannot read /Users/ada/My Parts/part.step, under /Users/ada/other"), "cannot read part.step, under other");
 });

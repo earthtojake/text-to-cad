@@ -9,7 +9,7 @@ property on the object it makes of a node, and on the bone and the pose bone it 
 and names every animation by its index, so each action is found by a name no other holds. The copy is a
 ``.gltf`` beside the GLB's binary chunk, copied from the file to a temporary folder removed once the import
 is done, and never held in memory: of the GLB only its JSON is read (``_glb``, as the library's own reader,
-``cad.engine.formats.gltf``, reads it); the tags are then taken off everything that carries one, and each
+``cad._engine.formats.gltf``, reads it); the tags are then taken off everything that carries one, and each
 action is given its clip's name. An import that fails partway takes with it everything it made.
 
 **A skin's joints** are bones of the armature object Blender makes for the skin -- the skinned mesh's parent,
@@ -43,8 +43,8 @@ from typing import Any
 import bpy
 from mathutils import Matrix, Quaternion, Vector
 
-from cad.engine.export.glb import BIN_CHUNK, JSON_CHUNK, MAGIC
-from cad.engine.formats.gltf import GltfError
+from cad._engine.export.glb import BIN_CHUNK, JSON_CHUNK, MAGIC
+from cad._engine.formats.gltf import GltfError
 
 __all__ = ["Clip", "Model", "load"]
 
@@ -247,7 +247,7 @@ def _import(path: Path, gltf: dict[str, Any], binary: tuple[int, int], token: st
 
 def _glb(path: Path) -> tuple[dict[str, Any], tuple[int, int]]:
     """The GLB's JSON, and where its binary chunk stands in the file (its offset and length; (0, 0) for
-    none), read as the library's reader reads a GLB (``cad.engine.formats.gltf._chunks``, its words for a file
+    none), read as the library's reader reads a GLB (``cad._engine.formats.gltf._chunks``, its words for a file
     that does not read) but its chunks' headers alone and the JSON: the binary chunk is copied from the file
     as it is (``_copy``), never held in memory."""
     with path.open("rb") as file:

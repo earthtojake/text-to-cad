@@ -224,8 +224,8 @@ def framed(part: brep.Part, rotation: np.ndarray) -> brep.Part:
     import dataclasses
 
     import build123d as bd
-    from OCP.gp import gp_Trsf
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.gp import gp_Trsf
+    from nanocct.TopLoc import TopLoc_Location
 
     r = rotation
     trsf = gp_Trsf()
@@ -251,7 +251,7 @@ def _gp() -> tuple[Any, Any, Any]:
     """``gp_Dir``, ``gp_Lin`` and ``gp_Pnt``, imported once: an import a ray cost a tenth of its cast."""
     global _GP
     if _GP is None:
-        from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
+        from nanocct.gp import gp_Dir, gp_Lin, gp_Pnt
 
         _GP = (gp_Dir, gp_Lin, gp_Pnt)
     return _GP
@@ -439,9 +439,9 @@ class Model:
         """Each face's triangulation, the part meshed once: its nodes, their (u, v) on the surface, its
         triangles and their areas."""
         if self._meshes is None:
-            from OCP.BRep import BRep_Tool
-            from OCP.BRepMesh import BRepMesh_IncrementalMesh
-            from OCP.TopLoc import TopLoc_Location
+            from nanocct.BRep import BRep_Tool
+            from nanocct.BRepMesh import BRepMesh_IncrementalMesh
+            from nanocct.TopLoc import TopLoc_Location
 
             BRepMesh_IncrementalMesh(self.part.shape.wrapped, max(1e-4, MESH_SHARE * self.size), False, 0.35, True)
             meshes = []
@@ -522,7 +522,7 @@ class Model:
 
     def edge_points(self, ordinal: int, per_edge: int = 17) -> np.ndarray:
         """Points along the face's edges, ``per_edge`` each, ends included."""
-        from OCP.BRepAdaptor import BRepAdaptor_Curve
+        from nanocct.BRepAdaptor import BRepAdaptor_Curve
 
         points = []
         for edge in self.face(ordinal).edges():
@@ -625,7 +625,7 @@ class Model:
         """A surface of linear extrusion's direction (a unit vector)."""
         found = self._sweeps.get(ordinal)
         if found is None:
-            from OCP.BRepAdaptor import BRepAdaptor_Surface
+            from nanocct.BRepAdaptor import BRepAdaptor_Surface
 
             direction = BRepAdaptor_Surface(self.face(ordinal).wrapped).Direction()
             found = unit((direction.X(), direction.Y(), direction.Z()))
@@ -680,8 +680,8 @@ class Model:
 
     def _boxes(self) -> np.ndarray:
         if self._face_boxes is None:
-            from OCP.Bnd import Bnd_Box
-            from OCP.BRepBndLib import BRepBndLib
+            from nanocct.Bnd import Bnd_Box
+            from nanocct.BRepBndLib import BRepBndLib
 
             boxes = np.zeros((self.n, 6))
             for index, face in enumerate(self.faces):
@@ -950,11 +950,11 @@ class Model:
         doubtful += grazing
         if doubtful:
             if self._classifier is None:
-                from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+                from nanocct.BRepClass3d import BRepClass3d_SolidClassifier
 
                 self._classifier = BRepClass3d_SolidClassifier(self.part.shape.wrapped)
-            from OCP.gp import gp_Pnt
-            from OCP.TopAbs import TopAbs_IN
+            from nanocct.gp import gp_Pnt
+            from nanocct.TopAbs import TopAbs_IN
 
             for k in doubtful:
                 self._classifier.Perform(gp_Pnt(*(float(v) for v in points[k])), ON_BOUNDARY)
@@ -991,9 +991,9 @@ def stations_at(model: Model, edge: brep.Edge, fractions: np.ndarray) -> Station
     """Stations at ``fractions`` (0 to 1) of ``edge``'s length, the ends inset from its vertices by a twentieth
     of a millimetre (a tenth of the edge where it is shorter), where a ray from the end itself would graze the
     face the edge's end meets."""
-    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d
-    from OCP.GCPnts import GCPnts_AbscissaPoint
-    from OCP.gp import gp_Pnt, gp_Vec
+    from nanocct.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d
+    from nanocct.GCPnts import GCPnts_AbscissaPoint
+    from nanocct.gp import gp_Pnt, gp_Vec
 
     shape = model.part.edges()[edge.ordinal - 1]
     curve = BRepAdaptor_Curve(shape.wrapped)
@@ -1024,7 +1024,7 @@ def stations_at(model: Model, edge: brep.Edge, fractions: np.ndarray) -> Station
 
 def edge_normals(model: Model, edge: brep.Edge) -> tuple[np.ndarray, np.ndarray]:
     """The outward normals of an edge's two faces at its midpoint."""
-    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d
+    from nanocct.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d
 
     shape = model.part.edges()[edge.ordinal - 1]
     curve = BRepAdaptor_Curve(shape.wrapped)

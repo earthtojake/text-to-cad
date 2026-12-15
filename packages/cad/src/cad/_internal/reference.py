@@ -5,16 +5,17 @@ its kind, its signature and its docstring.
 the site's copy to it, so the reference cannot drift from the code. What is public is what the package
 declares, never a guess:
 
-* the root's ``__all__`` (``__version__``, ``CadDeprecationWarning``) and its document types, one object each
-  (``cad.registry.DOCUMENT_TYPES``);
-* of each document type, what its registry entry gives it -- its decorator, its reader, its operations and its
-  edit -- and whatever else its package's own ``__all__`` names (``cad._internal.document_type``);
-* each integration's namespace (``cad.registry.INTEGRATIONS``, in its order, a deprecated one left out as
-  ``cad --help`` leaves it out) and the names its ``__all__`` declares, a public submodule's
-  (``cad.build123d.materials``) with its own ``__all__``.
+* the root's ``__all__`` (``__version__``, ``CadDeprecationWarning``, the two verbs on what a program holds:
+  ``export``, ``save``) and its document types, one object each (``cad.registry.DOCUMENT_TYPES``; an earlier spelling, an alias, is left
+  out as the root's ``__all__`` leaves it out);
+* of each document type, what its registry entry gives it -- its decorator, its reader and its edit --, what a
+  script declares with it (``xbf.param``) and whatever else its package's own ``__all__`` names
+  (``cad._internal.document_type``); what is done to its files is the ``cad`` command's, and no name of the
+  library's;
+* each integration's namespace (``cad.registry.INTEGRATIONS``, in its order) and the names its ``__all__``
+  declares, a public submodule's (``cad.build123d.materials``) with its own ``__all__``.
 
-The document types are read at run time: ``import cad`` loads no CAD kernel, and their operations are
-objects the registry makes. An integration's names are read from its source with ``ast`` instead, never
+The document types are read at run time: ``import cad`` loads no CAD kernel. An integration's names are read from its source with ``ast`` instead, never
 imported: each is defined by a module that needs its extra (build123d, trimesh, MuJoCo, Blender, KiCad's
 kicode), and the reference must come out the same where none is installed. Only the package itself is
 imported, for its ``__all__``, which loads nothing of its tool's.
@@ -343,35 +344,29 @@ def _static_member(module: str, name: str) -> dict[str, Any]:
 # --- the document types, read at run time ------------------------------------------------------------------
 
 def _type_members(entry: Any) -> list[dict[str, Any]]:
-    """A document type's names: its decorator, its reader, its operations, its edit, then whatever else its
-    package's ``__all__`` declares."""
+    """A document type's names: its decorator, its reader, its edit, what a script declares with it (``xbf.param``),
+    then whatever else its package's ``__all__`` declares."""
     import cad
-    from cad.engine import model as engine_model
+    from cad._engine import model as engine_model
 
     owner = getattr(cad, entry.id)
     members: list[dict[str, Any]] = []
     if entry.decorator:
-        # ``cad.model`` is its own ``__call__``; a file's type hands its call to the engine's decorator of
+        # ``cad.xbf`` is its own ``__call__``; a file's type hands its call to the engine's decorator of
         # that type, whose signature and words are the type's own (a mesh's alone takes a tolerance).
-        if entry.id == "model":
+        if entry.id == "xbf":
             call = type(owner).__call__
             signature, doc = _runtime_signature(call, drop_first=True), _doc(call.__doc__)
         else:
             maker = getattr(engine_model, entry.id)
             signature, doc = _runtime_signature(maker), _doc(maker.__doc__)
         members.append({"name": entry.id, "kind": "decorator", "signature": signature, "doc": doc})
-    names = [*(["read"] if entry.reader else []), *entry.operation_names, *(["edit"] if entry.edit else [])]
+    names = owner._names()
     names += sorted(set(getattr(owner, "__all__", ())) - set(names))
     for name in names:
         value = getattr(owner, name)
-        operation = entry.operation(name)
-        summary = operation.summary if operation is not None else None
-        doc = _doc(getattr(value, "__doc__", None))
-        head = f"cad.{entry.id}.{name}: {summary}."
-        if doc is not None and summary is not None and doc.startswith(head):
-            doc = _doc(doc[len(head):])  # the summary, said by its own field; the rest is the verb's, shared
-        members.append({"name": name, "kind": "function", "operation": operation is not None, "summary": summary,
-                        "signature": _runtime_signature(value), "doc": doc})
+        members.append({"name": name, "kind": "function", "signature": _runtime_signature(value),
+                        "doc": _doc(getattr(value, "__doc__", None))})
     return members
 
 
@@ -390,6 +385,10 @@ def as_docs() -> dict[str, Any]:
                           "doc": "The release of the library this is, as its distribution's metadata says it."})
             continue
         value = getattr(cad, name)
+        if inspect.isfunction(value):  # a verb on what a program holds: ``export``, ``save``
+            names.append({"name": name, "kind": "function", "signature": _runtime_signature(value),
+                          "doc": _doc(value.__doc__)})
+            continue
         names.append({"name": name, "kind": "class" if isinstance(value, type) else "object",
                       "bases": [base.__qualname__ for base in value.__bases__] if isinstance(value, type) else None,
                       "doc": _doc(value.__doc__)})
@@ -397,9 +396,7 @@ def as_docs() -> dict[str, Any]:
                        "doc": _doc(getattr(cad, entry.id).__doc__), "members": _type_members(entry)}
                       for entry in DOCUMENT_TYPES.values()]
     integrations = []
-    for name, entry in INTEGRATIONS.items():
-        if entry.deprecated:  # as `cad --help` leaves it out
-            continue
+    for name in INTEGRATIONS:
         module = f"cad.{name}"
         package = importlib.import_module(module)  # its __all__ alone: the package loads nothing of its tool's
         declared = list(getattr(package, "__all__", ()))

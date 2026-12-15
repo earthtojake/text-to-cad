@@ -1,7 +1,7 @@
 """The Python test runner (``scripts/test/unittest_files.py``): each file in an interpreter of its
-own, with an engine directory of its own and a server started there before it runs (``cad server start``'s
-own start: a command starts none), and a daemon the file left there stopped after it; a test that writes
-where the developer's own cadgen keeps its state fails the run, by name."""
+own, with an engine directory of its own, a viewer started there before it runs only where the file uses the
+viewer fixture (``cad viewer``'s own start: a command starts none), and a viewer the file left there stopped
+after it; a test that writes where the developer's own cad keeps its state fails the run, by name."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ add_repo_path("packages/cad/src")
 spec = importlib.util.spec_from_file_location("isolated_unittest_runner", REPO_ROOT / "scripts/test/unittest_files.py")
 runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
+uses_viewer = runner.uses_viewer  # the runner's own, which the tests below stand in for
 
 
 def _stand_in(calls: list, *, child_error: Exception | None = None, leaves_a_daemon: bool = False):
@@ -34,13 +35,57 @@ def _stand_in(calls: list, *, child_error: Exception | None = None, leaves_a_dae
         runners = argv[1:3] == ["-P", "-c"]  # the runner's own: a start or a stop
         if not runners:
             if leaves_a_daemon:
-                Path(env["CAD_ENGINE_DIR"]).mkdir(parents=True, exist_ok=True)
-                Path(env["CAD_ENGINE_DIR"], "0123456789ab.door").write_text("", encoding="utf-8")
+                Path(env["CAD_RUNTIME_DIR"]).mkdir(parents=True, exist_ok=True)
+                Path(env["CAD_RUNTIME_DIR"], "0123456789ab.door").write_text("", encoding="utf-8")
             if child_error is not None:
                 raise child_error
         return subprocess.CompletedProcess(argv, 0, "", "")
 
     return run
+
+
+def _popen(run):
+    """subprocess.Popen for the runner, which starts a file's interpreter with it (and waits on it under its guard):
+    the file run as ``run`` runs it."""
+    class Popen:
+        pid = 0
+
+        def __init__(self, argv, *, env, **kwargs) -> None:
+            run(argv, env=env, **kwargs)
+
+        def __enter__(self) -> "Popen":
+            return self
+
+        def __exit__(self, *_exc) -> None:
+            return None
+
+        def wait(self, timeout=None) -> int:
+            return 0
+
+        def kill(self) -> None:
+            pass
+
+    return Popen
+
+
+def _running(calls: list, **given):
+    """The runner's subprocess.run and subprocess.Popen stood in for (``_stand_in``, ``_popen``), recording ``calls``."""
+    return _Running(_stand_in(calls, **given))
+
+
+class _Running:
+    def __init__(self, run) -> None:
+        self.patches = [mock.patch.object(runner.subprocess, "run", side_effect=run),
+                        mock.patch.object(runner.subprocess, "Popen", _popen(run))]
+
+    def __enter__(self):
+        for patch in self.patches:
+            patch.start()
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        for patch in reversed(self.patches):
+            patch.stop()
 
 
 class PythonTestRunnerIsolation(unittest.TestCase):
@@ -51,24 +96,42 @@ class PythonTestRunnerIsolation(unittest.TestCase):
             patched = mock.patch.object(runner, name, return_value=value)
             patched.start()
             self.addCleanup(patched.stop)
+        # The stand-in files below: all but ``second.py`` use the viewer fixture (``uses_viewer``, read below).
+        patched = mock.patch.object(runner, "uses_viewer", side_effect=lambda path: Path(path).name != "second.py")
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def test_a_viewer_is_started_only_for_a_file_that_uses_the_viewer_fixture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            texts = {"named.py": "from tests.python.support import viewer_service\n",
+                     "among.py": "from tests.python.support import paths, viewer_service\n",
+                     "dotted.py": "import tests.python.support.viewer_service as service\n",
+                     "plain.py": "from tests.python.support.paths import add_sources\n# a viewer_service mentioned\n"}
+            for name, text in texts.items():
+                Path(folder, name).write_text(text, encoding="utf-8")
+            uses = {name: uses_viewer(str(Path(folder, name))) for name in texts}
+        self.assertEqual(uses, {"named.py": True, "among.py": True, "dotted.py": True, "plain.py": False})
+        self.assertFalse(uses_viewer(str(Path(folder, "gone.py"))), "a file not there uses nothing")
 
     def test_each_file_has_an_engine_directory_of_its_own_never_the_developers(self):
         calls = []
-        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": "developer-engine"}), \
-                mock.patch.object(runner.subprocess, "run", side_effect=_stand_in(calls)), \
+        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": "developer-engine"}), \
+                _running(calls), \
                 mock.patch.object(runner.sys, "stderr", io.StringIO()):
             runner.run_files(["first.py", "second.py"], str(REPO_ROOT), 2, False)
-            self.assertEqual(os.environ["CAD_ENGINE_DIR"], "developer-engine")
-        self.assertEqual(len(calls), 4, "a server started for each file before it ran; none left, so none stopped")
-        started = sorted(env["CAD_ENGINE_DIR"] for argv, env in calls if argv[-1].endswith("client.start()"))
+            self.assertEqual(os.environ["CAD_RUNTIME_DIR"], "developer-engine")
+        self.assertEqual(len(calls), 3, "a viewer started for the file that uses one, before it ran; none left, so "
+                                        "none stopped")
+        started = [env["CAD_RUNTIME_DIR"] for argv, env in calls if argv[-1].endswith("client.start()")]
         calls = [(argv, env) for argv, env in calls if argv[1:3] != ["-P", "-c"]]
-        engines = [env["CAD_ENGINE_DIR"] for _argv, env in calls]
-        self.assertEqual(started, sorted(engines), "each file's server in its own engine directory")
+        engines = [env["CAD_RUNTIME_DIR"] for _argv, env in calls]
+        first = next(env["CAD_RUNTIME_DIR"] for argv, env in calls if "first.py" in argv)
+        self.assertEqual(started, [first], "the viewer in its file's own engine directory")
         self.assertNotIn("developer-engine", engines)
         self.assertNotEqual(engines[0], engines[1])
         self.assertEqual(Path(engines[0]).parent, Path(engines[1]).parent)
         self.assertFalse(Path(engines[0]).parent.exists(), "the run's folder goes with it")
-        # Never the developer's 0.7 store, registry of documents, installations or ``cadgen`` command.
+        # Never the developer's 0.7 store, library, installations or ``cad`` command.
         for name in ("CAD_CACHE_DIR", "CAD_STATE_DIR", "CAD_LAUNCHER_DIR"):
             folders = [env[name] for _argv, env in calls]
             self.assertEqual([Path(folder).parent for folder in folders], [Path(engine).parent for engine in engines])
@@ -76,26 +139,25 @@ class PythonTestRunnerIsolation(unittest.TestCase):
 
     def test_a_daemon_a_file_left_running_is_stopped_after_it(self):
         calls = []
-        with mock.patch.object(runner.subprocess, "run", side_effect=_stand_in(calls, leaves_a_daemon=True)), \
+        with _running(calls, leaves_a_daemon=True), \
                 mock.patch.object(runner.sys, "stderr", io.StringIO()):
             runner.run_files(["leaves.py"], str(REPO_ROOT), 1, False)
         (start_argv, start_env), (_file_argv, file_env), (stop_argv, stop_env) = calls
-        self.assertEqual(start_argv[1:], ["-P", "-c", "from cad.engine import client; client.start()"])
-        self.assertEqual(start_env["CAD_ENGINE_DIR"], file_env["CAD_ENGINE_DIR"])
-        self.assertEqual(stop_argv[1:], ["-P", "-c", "from cad.engine import api; api.stop()"])
-        self.assertEqual(stop_env["CAD_ENGINE_DIR"], file_env["CAD_ENGINE_DIR"])
+        self.assertEqual(start_argv[1:], ["-P", "-c", "from cad._engine import client; client.start()"])
+        self.assertEqual(start_env["CAD_RUNTIME_DIR"], file_env["CAD_RUNTIME_DIR"])
+        self.assertEqual(stop_argv[1:], ["-P", "-c", "from cad._engine import api; api.stop()"])
+        self.assertEqual(stop_env["CAD_RUNTIME_DIR"], file_env["CAD_RUNTIME_DIR"])
 
     def test_a_failed_child_still_stops_its_daemon(self):
         calls = []
-        stand_in = _stand_in(calls, child_error=OSError("test child could not run"), leaves_a_daemon=True)
-        with mock.patch.object(runner.subprocess, "run", side_effect=stand_in), \
+        with _running(calls, child_error=OSError("test child could not run"), leaves_a_daemon=True), \
                 mock.patch.object(runner.sys, "stderr", io.StringIO()):
             with self.assertRaisesRegex(OSError, "test child could not run"):
                 runner.run_files(["failed.py"], str(REPO_ROOT), 1, False)
         _start, (_file_argv, file_env), (stop_argv, stop_env) = calls
         self.assertIn("api.stop()", stop_argv[-1])
-        self.assertEqual(stop_env["CAD_ENGINE_DIR"], file_env["CAD_ENGINE_DIR"])
-        self.assertFalse(Path(file_env["CAD_ENGINE_DIR"]).exists())
+        self.assertEqual(stop_env["CAD_RUNTIME_DIR"], file_env["CAD_RUNTIME_DIR"])
+        self.assertFalse(Path(file_env["CAD_RUNTIME_DIR"]).exists())
 
     def test_even_one_file_at_one_job_runs_in_an_interpreter_of_its_own(self):
         ran = ("only.py", 0, "Ran 0 tests in 0.000s\n\nOK\n", 0.0, None)
@@ -104,7 +166,7 @@ class PythonTestRunnerIsolation(unittest.TestCase):
             self.assertEqual(runner.main(["--top", str(REPO_ROOT), "only.py"]), 0)
         (path, top, verbose, env), _kwargs = one.call_args
         self.assertEqual((path, top, verbose), ("only.py", os.path.realpath(REPO_ROOT), False))
-        self.assertIn("CAD_ENGINE_DIR", env)
+        self.assertIn("CAD_RUNTIME_DIR", env)
 
 
 class DefaultEngineGuard(unittest.TestCase):
@@ -129,7 +191,7 @@ class DefaultEngineGuard(unittest.TestCase):
         code, said, stopped = self.run_with([False, True])  # none before the run, one after the file
         self.assertEqual(code, 1)
         self.assertIn("/default/cad-engine/engine.door, after leaves.py", said)
-        self.assertEqual(stopped, [("from cad.engine import api; api.stop()", {"CAD_ENGINE_DIR": "/default/cad-engine"})])
+        self.assertEqual(stopped, [("from cad._engine import api; api.stop()", {"CAD_RUNTIME_DIR": "/default/cad-engine"})])
 
     def test_the_developer_s_own_engine_running_there_before_the_run_is_left_alone(self):
         code, said, stopped = self.run_with([True])
@@ -137,21 +199,31 @@ class DefaultEngineGuard(unittest.TestCase):
 
 
 class PersonStateGuard(unittest.TestCase):
-    """A test never writes where the developer's own cadgen keeps its state: what appears there
+    """A test never writes where the developer's own cad keeps its state: what appears there
     during the run fails it, named with the test running then, else with the file that just ended."""
 
-    def test_a_document_a_test_registers_in_the_developer_s_state_fails_the_run_by_the_test_s_name(self):
+    def test_a_file_a_test_adds_to_the_developer_s_library_fails_the_run_by_the_test_s_name(self):
         with tempfile.TemporaryDirectory() as scratch:
             top = os.path.realpath(scratch)
             person = Path(top, "person-state")
+            person.mkdir()
+            # The developer's own library, from before the run: its entry is no test's.
+            before = {"schema": 1, "projects": {}, "files": {"0000before": {"path": "/elsewhere/kept.step"}}}
+            Path(person, "library.json").write_text(json.dumps(before), encoding="utf-8")
             leaks = Path(top, "test_leaks_fixture.py")
             leaks.write_text(
-                "import os, pathlib, unittest\n\n\n"
+                "import json, os, pathlib, unittest\n\n\n"
+                "def add(state, ident):\n"
+                "    library = pathlib.Path(state, 'library.json')\n"
+                "    said = json.loads(library.read_text()) if library.exists() else {'projects': {}, 'files': {}}\n"
+                "    said['files'][ident] = {'path': str(pathlib.Path(state, 'part.step'))}\n"
+                "    library.parent.mkdir(parents=True, exist_ok=True)\n"
+                "    library.write_text(json.dumps(said))\n\n\n"
                 "class Leaks(unittest.TestCase):\n"
                 "    def test_keeps_to_its_own_state(self):\n"
-                "        pathlib.Path(os.environ['CAD_STATE_DIR'], 'documents', 'mine').mkdir(parents=True)\n\n"
-                "    def test_registers_a_document_in_the_developer_s(self):\n"
-                f"        pathlib.Path({str(person)!r}, 'documents', '0123abcd').mkdir(parents=True)\n",
+                "        add(os.environ['CAD_STATE_DIR'], 'mine')\n\n"
+                "    def test_adds_a_file_to_the_developer_s_library(self):\n"
+                f"        add({str(person)!r}, '0123abcd')\n",
                 encoding="utf-8",
             )
             report = io.StringIO()
@@ -161,14 +233,17 @@ class PersonStateGuard(unittest.TestCase):
                 code = runner.run_files([str(leaks)], top, 1, False)
         self.assertEqual(code, 1)
         said = report.getvalue()
-        self.assertIn(f"  {person / 'documents' / '0123abcd'}, while "
-                      f"test_leaks_fixture.Leaks.test_registers_a_document_in_the_developer_s ({leaks}) ran\n", said)
+        self.assertIn(f"  {person / 'library.json'}#files/0123abcd, while "
+                      f"test_leaks_fixture.Leaks.test_adds_a_file_to_the_developer_s_library ({leaks}) ran\n", said)
         self.assertNotIn("mine", said, "a test's own state folder is its own")
+        self.assertNotIn("0000before", said, "what the library held before the run is the developer's")
 
     def test_an_installation_or_the_command_written_after_a_file_fails_the_run_naming_the_file(self):
         with tempfile.TemporaryDirectory() as scratch:
             person, command = Path(scratch, "state"), Path(scratch, "bin", "cadgen")
-            Path(person, "documents", "before").mkdir(parents=True)  # the developer's own, from before the run
+            person.mkdir()  # the developer's own library, from before the run
+            Path(person, "library.json").write_text(json.dumps({"files": {"before": {"path": "/elsewhere/a.step"}}}),
+                                                    encoding="utf-8")
             command.parent.mkdir()
             command.write_text("#!/bin/sh\n", encoding="utf-8")
             writes: list = []
@@ -199,10 +274,14 @@ class PersonStateGuard(unittest.TestCase):
 
     def test_what_another_cadgen_wrote_meanwhile_is_said_and_only_this_run_s_fails_it(self):
         # A development install the developer made during the run registered itself, and its engine
-        # its port: their records name another environment. One this run's engine wrote is the run's.
+        # its port, and a file they opened in it joined their library: these name another environment or
+        # folder. One this run's engine wrote, and a file of the run's temporary folder, are the run's.
         elsewhere = os.path.abspath("/opt/another-cadgen")
+        ours = os.path.join(tempfile.gettempdir(), "cgt-leak", "part.step")
         records = {"installations/0.9.0-dev.1.json": {"prefix": elsewhere, "python": f"{elsewhere}/bin/python"},
-                   "engines/fedcba987654.json": {"port": 3249}, "documents/00ab/document.json": {"root": elsewhere},
+                   "engines/fedcba987654.json": {"port": 3249},
+                   "library.json": {"projects": {"00ab": {"root": elsewhere}},
+                                    "files": {"00cd": {"path": f"{elsewhere}/arm.xbf"}, "00ef": {"path": ours}}},
                    "engines/0123456789ab.json": {"port": 3249}}
         with tempfile.TemporaryDirectory() as scratch:
             person = Path(scratch, "state")
@@ -223,9 +302,11 @@ class PersonStateGuard(unittest.TestCase):
         tests_wrote, _, meanwhile = said.getvalue().partition("another cadgen wrote")
         self.assertEqual(code, 1)
         self.assertIn(str(person / "engines" / "0123456789ab.json"), tests_wrote)
-        for inside in ("installations/0.9.0-dev.1.json", "engines/fedcba987654.json", "documents/00ab"):
-            self.assertIn(f"  {person.joinpath(*inside.split('/'))}\n", meanwhile)
-            self.assertNotIn(str(person.joinpath(*inside.split("/"))), tests_wrote)
+        self.assertIn(f"{person / 'library.json'}#files/00ef", tests_wrote)
+        for theirs in (str(person / "installations" / "0.9.0-dev.1.json"), str(person / "engines" / "fedcba987654.json"),
+                       f"{person / 'library.json'}#projects/00ab", f"{person / 'library.json'}#files/00cd"):
+            self.assertIn(f"  {theirs}\n", meanwhile)
+            self.assertNotIn(theirs, tests_wrote)
 
 
 class WindowsProcessExit(unittest.TestCase):
@@ -233,17 +314,17 @@ class WindowsProcessExit(unittest.TestCase):
 
     def native(self):
         from types import SimpleNamespace
-        from tests.python.support import engine_daemon
+        from tests.python.support import viewer_service
 
         api = mock.Mock(WAIT_OBJECT_0=0, WAIT_TIMEOUT=258)
         api.OpenProcess.return_value = 0x100000001  # a HANDLE must not be narrowed to ctypes' default int
         module = mock.patch.dict("sys.modules", {"_winapi": api})
-        platform = mock.patch.object(engine_daemon, "os", SimpleNamespace(name="nt"))
+        platform = mock.patch.object(viewer_service, "os", SimpleNamespace(name="nt"))
         module.start()
         platform.start()
         self.addCleanup(module.stop)
         self.addCleanup(platform.stop)
-        return engine_daemon, api
+        return viewer_service, api
 
     def test_cleanup_waits_for_the_native_signal_and_a_timeout_is_not_exit(self):
         helper, api = self.native()
@@ -283,7 +364,7 @@ class WindowsProcessExit(unittest.TestCase):
 
 class HangGuard(unittest.TestCase):
     def test_a_live_caller_can_prepare_its_input_before_starting_a_daemon(self):
-        from tests.python.support import engine_daemon
+        from tests.python.support import viewer_service
 
         process = mock.Mock(stdout=io.BytesIO(b"built\n"), stderr=io.BytesIO(), returncode=0)
         process.poll.side_effect = [None, 0]
@@ -298,20 +379,20 @@ class HangGuard(unittest.TestCase):
 
         # Simulate a cold import taking longer than the retired 30-second startup
         # heuristic, without delaying the test. The command has not asked for a server.
-        with mock.patch.object(engine_daemon.threading, "Thread", side_effect=reader), \
-                mock.patch.object(engine_daemon.time, "monotonic", side_effect=[0, 35, 60]), \
-                mock.patch.object(engine_daemon.time, "sleep"):
-            self.assertEqual(engine_daemon.communicate(process, {}), ("built\n", ""))
+        with mock.patch.object(viewer_service.threading, "Thread", side_effect=reader), \
+                mock.patch.object(viewer_service.time, "monotonic", side_effect=[0, 35, 60]), \
+                mock.patch.object(viewer_service.time, "sleep"):
+            self.assertEqual(viewer_service.communicate(process, {}), ("built\n", ""))
         process.kill.assert_not_called()
 
         # The overall command timeout still bounds a caller that never finishes.
         process = mock.Mock(stdout=io.BytesIO(), stderr=io.BytesIO())
         process.poll.return_value = None
-        with mock.patch.object(engine_daemon.threading, "Thread", side_effect=reader), \
-                mock.patch.object(engine_daemon.time, "monotonic", side_effect=[0, 301]), \
-                mock.patch.object(engine_daemon, "report", return_value="journal"):
+        with mock.patch.object(viewer_service.threading, "Thread", side_effect=reader), \
+                mock.patch.object(viewer_service.time, "monotonic", side_effect=[0, 301]), \
+                mock.patch.object(viewer_service, "report", return_value="journal"):
             with self.assertRaisesRegex(AssertionError, "did not finish in 300 s"):
-                engine_daemon.communicate(process, {})
+                viewer_service.communicate(process, {})
         process.kill.assert_called_once()
 
     def test_a_failed_command_prints_the_stacks_of_the_processes_that_died(self):
@@ -319,7 +400,7 @@ class HangGuard(unittest.TestCase):
         # the failed command's output carries it now. One that fails on its own says nothing more.
         import sys
 
-        from tests.python.support import engine_daemon
+        from tests.python.support import viewer_service
 
         stub = ("import os, sys\n"
                 "path = os.path.join(os.environ['CAD_TEST_JOURNAL'], f'process-{os.getpid()}.stacks.txt')\n"
@@ -327,11 +408,11 @@ class HangGuard(unittest.TestCase):
                 "    handle.write('Fatal Python error: Segmentation fault\\n  File \"stub.py\", line 7 in load\\n')\n"
                 "sys.exit(1)\n")
         cleanups: list = []
-        env = engine_daemon.watched(dict(os.environ), lambda *call: cleanups.append(call), started=False)
+        env = viewer_service.watched(dict(os.environ), lambda *call: cleanups.append(call), started=False)
         try:
             for script, said in ((stub, True), ("import sys; sys.exit(2)", False)):
                 with self.subTest(said=said), mock.patch.object(sys, "stderr", io.StringIO()) as err:
-                    done = engine_daemon.run([sys.executable, "-c", script], env=env)
+                    done = viewer_service.run([sys.executable, "-c", script], env=env)
                     self.assertNotEqual(done.returncode, 0)
                     printed = err.getvalue()
                     if said:
@@ -340,7 +421,7 @@ class HangGuard(unittest.TestCase):
                         self.assertIn('File "stub.py", line 7 in load', printed)
                     else:
                         self.assertNotIn("engine journal stacks", printed, "a refusal leaves no stacks to say")
-                for path in Path(env[engine_daemon.JOURNAL]).glob("*.stacks.txt"):
+                for path in Path(env[viewer_service.JOURNAL]).glob("*.stacks.txt"):
                     path.unlink()
         finally:
             for function, *args in cleanups:
@@ -349,15 +430,15 @@ class HangGuard(unittest.TestCase):
     def test_the_journal_names_the_distribution_s_daemon_a_daemon(self):
         import sys
 
-        from tests.python.support import engine_daemon
+        from tests.python.support import viewer_service
 
         cleanups: list = []
-        env = engine_daemon.watched(dict(os.environ), lambda *call: cleanups.append(call), started=False)
+        env = viewer_service.watched(dict(os.environ), lambda *call: cleanups.append(call), started=False)
         try:
             # Its argv names the module as the distribution starts it; it imports nothing of it.
-            done = engine_daemon.run([sys.executable, "-c", "import sys", "cad_server._internal.engine_daemon"], env=env)
+            done = viewer_service.run([sys.executable, "-c", "import sys", "cad_server._internal.engine_daemon"], env=env)
             self.assertEqual(done.returncode, 0, done.stderr)
-            self.assertEqual([role for role, _pid in engine_daemon._processes(env)], ["daemon"])
+            self.assertEqual([role for role, _pid in viewer_service._processes(env)], ["viewer"])
         finally:
             for function, *args in cleanups:
                 function(*args)
@@ -398,10 +479,10 @@ class HangGuard(unittest.TestCase):
 
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
-    # (``engine_daemon.isolate``); each test still names its own engine folder.
-    from tests.python.support import engine_daemon
+    # (``viewer_service.isolate``); each test still names its own engine folder.
+    from tests.python.support import viewer_service
 
-    engine_daemon.isolate(unittest.addModuleCleanup)
+    viewer_service.isolate(unittest.addModuleCleanup)
 
 
 if __name__ == "__main__":

@@ -41,13 +41,21 @@ from typing import Callable, Iterable
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# The three packages' suites, one folder each under it: the library's (cad), the server's
-# (cad_server) and the shim's (cad_mcp). The packages jobs run them all.
+# The packages' suites, one folder each under it: cad's (its tests in the folders of the packages they test,
+# as its source is), and the integrations' own. The packages jobs run them all.
 PACKAGES_SUITE = "tests/python/packages"
 POLICY_SUITE = "tests/python/global"
 SKILL_SUITES = "tests/python/skills"
 FLAGS = ("core_js", "web_ui", "web_client", "web_viewer", "mcp", "docs", "packaging", "kicad", "fea", "bpy", "floor",
-         "routing", "installer", "api")
+         "installer", "libcad", "libcad_build", "hosted")
+# The jobs that take what test.yml's libcad-build makes for the run: libcad's native library for the job's system
+# (the libcad-native action), which every job that installs cad or builds its wheel takes: libcad's own check, the
+# wheel's (packaging), the bundled viewer's backend (web_viewer), the installers' rehearsals (installer), the
+# packages' suites (packages, on Linux and Windows, and on the floor), the integrations' (fea, bpy, kicad), the
+# skills' and the hosted service's.
+# Wherever one runs, libcad_build runs first.
+CAD_OCCT_CONSUMERS = ("libcad", "packaging", "web_viewer", "installer", "packages", "floor", "fea", "bpy", "kicad",
+                      "skills", "hosted")
 # How many jobs the packages' suites are split over when they run whole (CAD_TEST_SHARD); a
 # narrowed selection runs in one. Windows starts every process slower, so it takes one more.
 SHARDS = {"linux": 2, "windows": 3}
@@ -106,12 +114,12 @@ LIGHT_SKILL_TESTS = (
 PACKAGES = ("packages/cad/**", "packages/aliases/**", "scripts/bundle/**")
 # Whatever runs the packages: their suites on both platforms, the policy tests and skill suites
 # that load them, the wheels, the bundled viewer served through them, and the jobs that run them
-# with a tool installed as a person has it (netgen and CalculiX, KiCad, Blender) or on the third
-# C library. Those four are minutes together and never the longest job, so every package change
+# with a tool installed as a person has it (netgen and CalculiX, KiCad, Blender). Those three are
+# minutes together and never the longest job, so every package change
 # runs them: a list of the modules each one reaches was the table's most intricate part, and
-# the one a new import silently outgrew.
+# the one a new import silently outgrew. The hosted service runs them too: its service on AWS is cad's own code.
 PACKAGE_CONSUMERS = select(
-    flags=["packaging", "web_viewer", "fea", "kicad", "bpy", "routing"],
+    flags=["packaging", "web_viewer", "fea", "kicad", "bpy", "hosted"],
     packages=[PACKAGES_SUITE], policy=[POLICY_SUITE], skills=[SKILL_SUITES],
 )
 
@@ -194,9 +202,31 @@ RULES: tuple[Rule, ...] = (
     Rule(("packages/ui/**",), select(flags=["web_ui", "web_client", "web_viewer", "mcp", "packaging"])),
     Rule(("apps/web/**",), select(flags=["web_client", "web_viewer", "packaging"])),
     Rule(("apps/mcp/**",), select(flags=["mcp", "packaging"])),
-    # The API: its handler's tests need no install, and static runs them on every change; its Worker's entry is
-    # tested in workerd.
-    Rule(("apps/api/**", "scripts/test/test-api-worker.sh"), select(flags=["api"])),
+    # libcad: its job holds the native library and the wheel to the engine, whose code the core follows
+    # (packages/libcad/README.md names it), so a change to that code runs it too. Its suite and runner are that job's
+    # alone. cad carries libcad: whatever runs the packages reads every kernel file through its library and the
+    # wheels carry it, so a change to the package runs all of that too.
+    Rule(("scripts/test/test-libcad.sh", "tests/python/packages/libcad/**"), select(flags=["libcad"]), final=True),
+    Rule(("packages/libcad/**",), PACKAGE_CONSUMERS | select(flags=["libcad"])),
+    Rule(("packages/cad/src/cad/_libcad/**",), select(flags=["libcad"])),  # its loader, which cad carries
+    Rule(tuple(f"packages/cad/src/cad/_engine/{path}" for path in (
+        "mesh.py", "mesh_format.py", "document.py", "mechanism.py", "kernel/bounds.py", "export/**",
+        "step_style.py")),
+        select(flags=["libcad"])),
+    # The API: its tests need no install (Node alone), and static runs them on every change, with the light contract
+    # that holds its template and its deploy script (tests/python/global/test_api_deploy.py).
+    Rule(("apps/api/**",), NOTHING),
+    # The hosted service: its front pages' tests and its site's build's, and its service on AWS's, the deploy script's
+    # package among them.
+    Rule(("apps/hosted/**", "scripts/test/test-hosted.sh", "tests/python/hosted/**", "scripts/deploy/**"),
+         select(flags=["hosted"])),
+    # ...and its front pages, which its build renders from the docs site's components, styles and agents' pictures and
+    # the install guide's routes, and the palette every page of it wears (apps/hosted/site/render.mjs).
+    Rule(("apps/docs/src/cad-fun/**", "apps/docs/src/components/**", "apps/docs/src/lib/*", "apps/docs/src/app/globals.css",
+          "apps/docs/public/agents/**", "apps/docs/package.json", "docs/install.md", "packages/ui/src/styles/palette.css"),
+         select(flags=["hosted"])),
+    # The palette is the docs site's too (its globals.css imports it).
+    Rule(("packages/ui/src/styles/palette.css",), select(flags=["docs"])),
     # js-core, beside docs: check-dependencies.mjs walks every app's source, and the web and mcp
     # jobs run it for theirs.
     Rule(("apps/docs/**",), select(flags=["docs", "core_js"])),
@@ -206,7 +236,7 @@ RULES: tuple[Rule, ...] = (
     # Its references, the command's read off its parsers and the library's off its declarations, each held to
     # its generator by its own test (the code they describe is a package's, which runs the packages' suites).
     Rule(("apps/docs/src/lib/docs/cli-reference.generated.json",),
-         select(packages=[f"{PACKAGES_SUITE}/cad_server/test_cli_reference.py"])),
+         select(packages=[f"{PACKAGES_SUITE}/cad/cli/test_cli_reference.py"])),
     Rule(("apps/docs/src/lib/docs/library-reference.generated.json",),
          select(packages=[f"{PACKAGES_SUITE}/cad/test_library_reference.py"])),
     # The install guide and the migration guides are pages of the documentation site, which its
@@ -231,30 +261,30 @@ RULES: tuple[Rule, ...] = (
     # agent apps, on a private computer of its own.
     Rule((".github/workflows/real-install.yml", "scripts/test/real-install.py", "scripts/test/real_computer.py"),
          select(flags=["installer"]), final=True),
-    Rule(tuple(f"packages/cad/src/cad_server/{path}" for path in (
-        "cli/setup.py", "cli/auto_update.py", "_internal/install_script.py", "_internal/arrival.py",
-        "_internal/auto_update.py", "_internal/auto_update_helper.py",
-        "_internal/installations.py", "engine/daemon.py", "cli/plugin.py", "_internal/plugin_catch_up.py", "plugin/**",
+    Rule(tuple(f"packages/cad/src/{path}" for path in (
+        "cad/_compat/bridge/setup.py", "cad/_cli/auto_update.py", "cad/_compat/bridge/install_script.py",
+        "cad/_compat/bridge/arrival.py", "cad/_update/auto.py", "cad/_update/updater.py",
+        "cad/_compat/bridge/installations.py", "cad/_viewer/service.py", "cad/_cli/plugin.py",
+        "cad/_update/plugin_catch_up.py", "cad/_plugin/**", "cad_server/_internal/**",
         # ...and what a command says while the update switches releases: `cad update`'s steps and end, a failed
         # start's update, a command that meets the next release's server.
-        "cli/update.py", "cli/server.py", "_internal/cli_errors.py")),
+        "cad/_cli/update.py", "cad/_cli/server.py", "cad/_cli/errors.py")),
         select(flags=["installer"])),
     # ...and the client, which waits for the next release's server while the update switches.
-    Rule(("packages/cad/src/cad/engine/client.py",), select(flags=["installer"])),
+    Rule(("packages/cad/src/cad/_engine/client.py",), select(flags=["installer"])),
     # The one-line installer: the docs site serves copies of install.sh, install.ps1 and install.py. Its own
     # tests (tests/python/global/test_install_script.py) are a light contract: static runs them on every change.
     Rule(("scripts/install/install.sh", "scripts/install/install.ps1", "scripts/install/install.py"),
          select(flags=["docs"])),
 
-    # A fixture one language writes and another asserts is current: the robot renderer's browser
-    # fixtures are the payloads the server resolves, the board renderer's the test board's plot, the field
-    # renderer's the shaders gsl writes.
-    Rule(("packages/ui/src/renderers/robot/__fixtures__/**",),
-         select(packages=[f"{PACKAGES_SUITE}/cad_server/test_robot_payload.py"])),
+    # A fixture another suite asserts is current: the board's and the schematic's are the KiCad reader's goldens,
+    # which core's job checks (scripts/generated/kicad-goldens.mjs, as is that script); the field renderer's are the
+    # shaders gsl writes, which one package test holds current. (The robot renderer's are the page's resolver's,
+    # which the UI suite holds current itself.)
+    Rule(("packages/ui/src/renderers/board/__fixtures__/**", "packages/ui/src/renderers/schematic/__fixtures__/**",
+          "scripts/generated/kicad-goldens.mjs"), select(flags=["core_js"])),
     Rule(("packages/ui/src/renderers/field/__fixtures__/**",),
-         select(packages=[f"{PACKAGES_SUITE}/cad_server/viewer/test_field_fixtures.py"])),
-    Rule(("packages/ui/src/renderers/board/__fixtures__/**",),
-         select(packages=[f"{PACKAGES_SUITE}/cad/test_pcb_plot.py"])),
+         select(packages=[f"{PACKAGES_SUITE}/cad/viewer/test_field_fixtures.py"])),
 
     # Tests. A suite with a job of its own (a tool installed, the floor's Python) is that job's
     # alone; a package, policy or skill test file runs itself, and anything else in its suite
@@ -263,40 +293,44 @@ RULES: tuple[Rule, ...] = (
     Rule((f"{PACKAGES_SUITE}/fea/**", "scripts/test/test-fea.sh"), select(flags=["fea"]), final=True),
     Rule((f"{PACKAGES_SUITE}/blender/**", "scripts/test/test-blender.sh"), select(flags=["bpy"]), final=True),
     Rule(("scripts/test/test-floor.sh",), select(flags=["floor"]), final=True),
-    # The router's unit files run themselves in the packages jobs (below), and all of them on macOS.
-    Rule((f"{PACKAGES_SUITE}/cad/test_kicad_routing*.py", "scripts/test/test-routing.sh"), select(flags=["routing"])),
     Rule((f"{PACKAGES_SUITE}/**",), _test_file(PACKAGES_SUITE, whole=PACKAGES_SUITE)),
     Rule((f"{POLICY_SUITE}/**",), _test_file(POLICY_SUITE, whole=POLICY_SUITE)),
     Rule((f"{SKILL_SUITES}/**",), _test_file(SKILL_SUITES)),
     Rule(("tests/browser/**",), select(flags=["web_viewer"])),
+    # The verb tools' exchanges, as data: `cad mcp` answers them in the packages' suite.
+    Rule(("tests/mcp/**",), select(packages=[f"{PACKAGES_SUITE}/cad/mcp/stdio/test_verbs.py"])),
 
     # The runners, and what each one feeds.
     Rule(("scripts/test/test-python.sh",), select(packages=[PACKAGES_SUITE], skills=[SKILL_SUITES])),
     Rule(("scripts/test/test-global.sh",), select(policy=[POLICY_SUITE])),
     Rule(("scripts/test/test-js.sh", "scripts/test/check-*.mjs"), select(flags=["core_js", "web_ui", "web_client", "mcp"])),
     Rule(("scripts/test/test-docs.sh", "scripts/brand/**"), select(flags=["docs"])),
-    Rule(("scripts/test/test-viewer-launch.sh", "scripts/test/test-viewer-browser.sh"), select(flags=["web_viewer"])),
+    Rule(("scripts/test/test-viewer-launch.sh", "scripts/test/test-viewer-browser.sh"),
+         select(flags=["web_viewer"])),
     # What builds and checks the wheel: bundle.sh stamps metadata with sync-version.mjs.
     Rule((
         "scripts/test/test-installed.sh", "scripts/release/sync-version.mjs",
         "scripts/release/check-wheel-contents.sh", "scripts/release/wheel_contents.py",
-        "scripts/github-workflows/check-builds.sh",
+        "scripts/release/distributions.sh", "scripts/github-workflows/check-builds.sh",
     ), select(flags=["packaging"])),
 
     # Read by the light contracts alone, which every change runs -- or by nothing a test runs: the
     # runners static calls, the release scripts and workflows the contracts pin, the plugin
-    # manifests, configs and root prose, the manual benchmarks, and the sample models no test
-    # may read.
+    # manifests, configs and root prose, the manual benchmarks, and the sample models, whose tracked
+    # sources a light contract alone reads.
     Rule((
         "scripts/test/test-api.sh", "scripts/test/test.sh",
         "scripts/release/**", "scripts/look/**",
-        "scripts/git-hooks/**", "scripts/bench/**", "scripts/README.md",
+        "scripts/git-hooks/**", "scripts/bench/**", "scripts/generated/**", "scripts/README.md",
         ".github/workflows/release-publish.yml", ".github/workflows/release-prepare.yml",
+        ".github/workflows/deploy-docs.yml", ".github/workflows/deploy-api.yml",
+        ".github/workflows/deploy-hosted-aws.yml",
+        ".github/workflows/wheels.yml",  # cad's wheels: a workflow of its own, run on its own paths
         ".github/dependabot.yml", ".github/release.yml", ".github/FUNDING.yml", ".githooks/**",
         ".claude-plugin/**", ".codex-plugin/**", ".cursor-plugin/**", ".grok-plugin/**", "gemini-extension.json",
         ".antigravity-plugin/**", ".kimi-plugin/**", ".devin-plugin/**", ".muse-plugin/**",
         "*.mcp.json",
-        "README.md", "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE", "docs/contributing/**",
+        "README.md", "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE", "docs/contributing/**", "docs/design/**",
         ".gitignore",
         "models/**",
     ), NOTHING),
@@ -380,7 +414,7 @@ def _heavy(paths: list[str], suite: str) -> list[str]:
 
 
 # The packages' own suites: a changed test file under one is run first, ahead of its job's suite.
-_PACKAGE_TEST = re.compile(rf"{re.escape(PACKAGES_SUITE)}/(?:cad|cad_server|cad_mcp)/(?:.*/)?test[^/]*\.py\Z")
+_PACKAGE_TEST = re.compile(rf"{re.escape(PACKAGES_SUITE)}/cad/(?:.*/)?test[^/]*\.py\Z")
 
 
 # How many test files a change may touch and still have them run before the suite: past it the
@@ -425,6 +459,9 @@ def outputs(chosen: Select, paths: Iterable[str] = ()) -> dict[str, str]:
         "skills_tests": " ".join(heavy_skills),
         "full": chosen.full,
     })
+    # libcad's native libraries are made once for the run wherever a job takes them (CAD_OCCT_CONSUMERS): every
+    # wheel, which carries one, libcad's own check, and every job that reads a kernel file.
+    result["libcad_build"] = any(result[flag] for flag in CAD_OCCT_CONSUMERS)
     return {key: (("true" if value else "false") if isinstance(value, bool) else value) for key, value in result.items()}
 
 

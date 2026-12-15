@@ -255,7 +255,7 @@ def _strut(p0, p1, chords, thick=0.32, hint=(1, 0, 0), ts=None,
             xd = _u(xd * math.cos(ang) + yd * math.sin(ang))
         pl = bd.Plane(origin=_pos(t), x_dir=xd, z_dir=tg)
         wires.append(pl * _af_wire(ch, th, camber=camber))
-    return bd.Solid.make_loft(wires, ruled=len(wires) == 2)
+    return bd.Solid.loft(wires, ruled=len(wires) == 2)
 
 
 def _resample(face, n=88):
@@ -333,7 +333,7 @@ def _hull_plate(lobes, thick, crown=0.0):
     for (f, k) in _PLATE_CROWN:
         w = _resample(_hull_face(lobes, crown * k), n=40)
         wires.append(bd.Pos(0.0, 0.0, f * thick * 0.5) * w)
-    return bd.Solid.make_loft(wires, ruled=False)
+    return bd.Solid.loft(wires, ruled=False)
 
 
 # ---------------------------------------------------------------------------
@@ -520,7 +520,7 @@ def _upright_shell(side):
         pl = bd.Plane(origin=(0.0, side * _UP_Y + f * half, 0.0),
                    x_dir=(1, 0, 0), z_dir=(0, 1, 0))
         wires.append(pl * w)
-    return bd.Solid.make_loft(wires, ruled=False)
+    return bd.Solid.loft(wires, ruled=False)
 
 
 def _upright(side):
@@ -790,7 +790,8 @@ def _arb():
            (1.00, 12.5)]
     secs = [bd.Plane(origin=path @ t, z_dir=path % t) * bd.Circle(r) for (t, r) in law]
 
-    out = [_leaf(bd.sweep(secs, path=path, multisection=True, is_frenet=True),
+    # build123d 0.15 sweeps to 1e-6 by default; this nine-section bar closes into a solid at OCCT's own 1e-4
+    out = [_leaf(bd.sweep(secs, path=path, multisection=True, frame=bd.SweepFrame.FRENET, tolerance=1e-4),
                  "arb_bar:centre", P.STEEL_DARK)]
     for side in (1, -1):
         sn = _sn(side)

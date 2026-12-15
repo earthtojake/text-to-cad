@@ -79,7 +79,7 @@ Name a skill for what the person is trying to get done, never for a file format,
 a tool.
 
 - **Not a document type.** Several skills write the same kind of file: the `cad` and `pcb` skills
-  both write STEP. A document type is the engine's
+  both write STEP. A document type is the library's
   ([Adding a document type](adding-a-document-type.md)); a skill teaches the work.
 - **Not an integration.** One skill can use several tools, and a tool can serve several skills. How
   a skill drives a tool is one of its references
@@ -102,8 +102,10 @@ skills/<name>/
   SKILL.md            the entry point
   references/*.md     one level deep, each linked from SKILL.md
   agents/openai.yaml  the Codex listing
-  LICENSE
 ```
+
+The repository's `LICENSE` covers every skill, and each `SKILL.md` names it (`license: MIT`). A skill
+gets a `LICENSE` of its own only to carry a notice the root file does not, and none does today.
 
 - **The description** (front matter) decides whether the skill loads at all. Third person, the words
   a person would use for the outcome, what it covers, and what it is not where a neighbouring skill
@@ -149,14 +151,14 @@ scripts/bench/skill_ab.py --base main --task cad-part     # one task
 ```
 
 It lays out, under `tmp/skill-ab`, one folder per task and skill set (the baseline ref's and the
-working tree's), each with its own copy of the skills, its fixtures, a server of its own and a
+working tree's), each with its own copy of the skills, its fixtures, cad's folders of its own and a
 `BRIEF.md`. Then:
 
 1. **Run one fresh agent per folder** on its `BRIEF.md`, on a model weaker than the one that wrote the
    change: a skill has to work for the least capable model that loads it. Each agent sees only its
    own folder. Keep `runs.tsv`, which says which folder had which skills, from the agents.
-2. **Grade against the task's `Expect`**, with your own `cad` commands on what the agent made, never
-   the agent's word: the geometry measures what it should, the check passes, the file exists.
+2. **Grade against the task's `Expect`**, with the grader it names or your own `cad` commands on what the
+   agent made, never the agent's word: the geometry measures what it should, the check passes, the file exists.
 3. **Read the agents' skill notes.** What the new text left unclear is the next edit. What both
    versions left unclear is often a tool to fix, not a sentence to add.
 4. **Put the table in the pull request**: task, model, correct or not for each side, tool calls and
@@ -201,9 +203,9 @@ for word, and tests keep the copies from drifting:
   runs it, and in no other. It reads, in each (`<VERSION>` is the release):
 
   ```text
-  Written for `cad==<VERSION>`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
-  than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
-  `cad update`.
+  Written for `cad==<VERSION>`. The `cad_*` tools, where your app offers them, need no install. Before your first
+  `cad` command in a chat, run `cad --version`. If it fails, or `cad` is missing or older than 0.11.12,
+  run `uv tool install --force cad`. If it is older than the release this skill was written for, run `cad update`.
 
   If cad is a major or minor version newer than this skill, tell the person to update the text-to-cad plugin:
   https://github.com/earthtojake/text-to-cad
@@ -218,31 +220,44 @@ for word, and tests keep the copies from drifting:
   to 0.11.11 wrote). cad updates itself, but a skill can be newer than the cad that runs: a plugin store
   updates the skills on its own schedule, cad's restart onto a release waits for a quiet moment, and
   automatic updates can be off or failing. So where cad is older than the release the skill was written
-  for, the block has the agent run `cad update`, which never crosses a major and says why where it
-  fails; a new major's own skills say how to reach it. No skill runs the
+  for, the block has the agent run `cad update`, which takes the newest release, a new major included, and
+  says why where it fails. No skill runs the
   install script, and no skill pre-approves a tool (`allowed-tools`). A new skill copies the block
   from one beside it.
-  It changes only with a person's approval ([below](#what-changes-only-with-a-persons-approval)).
-- **Commands that last** (no test holds this one): a command, an option or a spelling the skills
-  stop using keeps working, hidden if need be, for 30 days after the release that stopped using it.
-  Say so in the pull request that removes it.
+  What it does changes only with a person's approval
+  ([below](#what-changes-only-with-a-persons-approval)); a line of it that is no longer true is corrected
+  without asking.
+- **Commands replaced, not kept** (`tests/python/packages/cad/cli/test_cli.py` holds the table): a command
+  or an option the skills stop using answers in one line with the one that replaced it, from one table
+  (`_hint`, in `packages/cad/src/cad/_cli/__init__.py`); a library spelling keeps working, with a
+  warning, for at least one minor release. Say so in the pull request that replaces it.
 - **Show the model** (`tests/python/global/test_skill_show_the_model.py`): how to show the person what
   was made, in every skill that makes something they look at. It covers an agent with the CAD app's
   tools (`cad_show`) and one without (the page's link).
 
 ## What changes only with a person's approval
 
-Three parts of a skill change only with a person's explicit approval, asked for by name: never as
-part of a rewrite, a tidy-up or a fix that happens to reach them. Propose the change and wait.
+A skill that says something untrue is corrected without asking, in any part of it: a command or an
+option that was renamed, an address that moved, a behaviour the release changed, a step that no
+longer applies. That is a fix, and it is made in the pull request that makes the skill untrue, the
+shared blocks kept the same in every skill that carries them.
 
-- **The Setup block.** It is what every agent runs first, on every computer, and it installs
-  software: a wrong word in it breaks every skill at once, for people whose cad may no longer be
-  able to fetch the correction. The release's version stamp is the one change made without asking.
-- **The front matter's `name` and `description`.** The plugin knows its skills by name, so a renamed
-  skill orphans every installed copy. The description decides whether the skill loads at all, and
-  sits in every agent's context on every turn beside every other skill's. The A/B bench hands an
-  agent its skill, so it does not test this: propose a description with the requests it should and
-  should not load for.
+What waits for a person's explicit approval, asked for by name, is a change of judgement: never as
+part of a rewrite, a tidy-up or a fix that happens to reach it. Propose the change and wait.
+
+- **A line that steers what the agent does as a matter of opinion.** A preference, a default, a
+  caution or a way of working that the tool does not require and a reasonable author could have
+  written the other way. Adding one, removing one and weakening one are each a decision about the
+  product, not wording.
+- **What the Setup block does.** It is what every agent runs first, on every computer, and it
+  installs software: a different step in it reaches every skill at once, for people whose cad may no
+  longer be able to fetch the correction. Its words are corrected as any other's where they are
+  untrue, and the release's version stamp changes with each release.
+- **The front matter's `name`, and what its `description` loads the skill for.** The plugin knows its
+  skills by name, so a renamed skill orphans every installed copy. The description decides whether
+  the skill loads at all, and sits in every agent's context on every turn beside every other
+  skill's. The A/B bench hands an agent its skill, so it does not test this: propose a description
+  with the requests it should and should not load for.
 - **A line that says what the agent does not do on a person's behalf** (start a print, place an
   order, spend money). Adding one, removing one and weakening one are each a decision about the
   product, not wording.
@@ -257,12 +272,14 @@ part of a rewrite, a tidy-up or a fix that happens to reach them. Propose the ch
 - [ ] A skill that makes something has "Check each change".
 - [ ] Every example was run, and every command in a code block parses.
 - [ ] The Setup and Show the model blocks are the shared text where they apply.
-- [ ] The Setup block, the `name` and `description`, and every line on what the agent does not do on
-      a person's behalf are as they were, or a person approved the change by name.
+- [ ] What the Setup block does, the `name`, what the `description` loads the skill for, every line
+      that steers the agent as a matter of opinion and every line on what the agent does not do on a
+      person's behalf are as they were, or a person approved the change by name; a correction of
+      something untrue needs no approval.
 - [ ] A rewrite or a change of method was run A/B, with the table in the pull request, and a
       rewrite was audited against the text it replaced.
-- [ ] A command the skill stops using still works for 30 days.
-- [ ] Its name is in `SKILLS` in `packages/cad/src/cad_server/plugin/source.py`, in the same release (a
+- [ ] A command the skill stops using answers with its replacement (a row of `_hint`'s table).
+- [ ] Its name is in `SKILLS` in `packages/cad/src/cad/_plugin/source.py`, in the same release (a
       skill taken out moves to `RETIRED_SKILLS`): the names `cad plugin install` takes as ours. A copy
       under a name it does not know is someone else's, never replaced or removed
       (`tests/python/global/test_plugin_knows_the_skills_shipped.py`).

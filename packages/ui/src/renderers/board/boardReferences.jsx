@@ -30,10 +30,10 @@ export function useBoardInspect({ index, describe, tip = null, hovered }) {
   return useMemo(() => (index ? { describe, tip, hovered, data: "board" } : null), [index, describe, tip, hovered]);
 }
 
-/** A board's picks described (`describeBoardPick`, a part's 3D model from the models table), in the view's language: what the chips' cards read. */
-export function useBoardDescribe(index, models = null) {
+/** A board's picks described (`describeBoardPick`), in the view's language: what the chips' cards read. */
+export function useBoardDescribe(index) {
   const { t } = useI18n();
-  return useCallback(id => (index ? describeBoardPick(index, id, t, models) : null), [index, t, models]);
+  return useCallback(id => (index ? describeBoardPick(index, id, t) : null), [index, t]);
 }
 
 /** The hover tip's short words for a pick (`boardPickTip`), in the view's language. */

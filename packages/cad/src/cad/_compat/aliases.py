@@ -1,0 +1,213 @@
+"""The library's earlier spellings, each an alias of the object it names now.
+
+An alias is the SAME object as its new path (``cad.read_step is cad.step.read``), looked up through
+this table alone. Each warns with ``CadDeprecationWarning`` once per name per process, from the lookup,
+naming the new path: ``cad.read_step is deprecated; use cad.step.read``. A module alias
+(``cad.ap242``) is the module it names now, imported under its old name too. Aliases are kept out of
+every ``__all__`` and every document but this table and the migration guide; a test pins the table.
+``cadgen``, the library's earlier import name, is no entry of the table: its own module says so through
+``warn`` when it is imported (``cadgen/__init__.py``).
+
+The callable forms of the file types (``xbf(shape, "part.xbf")``, ``step(shape, "part.step")``) are aliases
+too: each answers as the verb that does it now (``cad.save``, ``cad.export``) and says so once per process through
+``warn``, where its type is (``cad._internal.document_type``).
+
+A build's stderr is the model's log, and a model's own process imports its script first, so the
+warning reaches the person or the agent who ran it: in their terminal, before the worker's build. That
+process owns the line: the worker that builds the program's models imports the same script again
+(``cad._engine.build``) with these warnings ignored, each still counting as said, so a run says each
+alias once; an alias only a model's body spells, which runs in the worker alone, the worker says. Its file
+is named by its absolute path (``/work/arm.py:2``), in either process, spelled as the run's other lines spell it
+(``ids.canonical``: links resolved).
+"""
+
+from __future__ import annotations
+
+import importlib
+import importlib.util
+import os
+import sys
+from pkgutil import resolve_name as _resolve
+import warnings
+from typing import Any
+
+__all__ = ["CadDeprecationWarning", "MODULE_ALIASES", "NAME_ALIASES", "current", "lookup", "warn"]
+
+
+class CadDeprecationWarning(FutureWarning):
+    """A spelling the library still answers, under the name it has now. A ``FutureWarning``, so Python
+    shows it by default: the people who read it are a model's authors, not a library's developers."""
+
+
+#: ``owner -> {old name: new dotted path}``: a name of a module, answered by the object at the new path.
+NAME_ALIASES: dict[str, dict[str, str]] = {
+    "cad": {
+        "read_step": "cad.step.read",
+        "memo": "cad.build123d.memo",
+        "paint": "cad.build123d.paint",
+    },
+    "cad.build123d": {
+        # build123d 0.14's sheet metal unfolds a sheet: ``sheet_shells`` takes a solid back to its sheet, ``unfold``
+        # develops it with the face map a bend's angle, radius and direction are read from.
+        "unfold": "cad.build123d._dfm_sheet.unfold",
+    },
+}
+
+#: What the deprecation says to use instead, where the new path is not one object.
+_ADVICE = {
+    "cad.build123d.unfold": "build123d's own sheet metal, one part at a time: sheet, _, t = bd.sheet_shells(part), then "
+                            "flat, face_map = bd.unfold(sheet, bd.SheetMetalParameters(thickness=t, k_factor=K)) with "
+                            "the K this call used (the one given, else Hubs's chart's: for steel 0.38 to an inside "
+                            "radius of 1 t, 0.43 to 3 t, 0.5 beyond), then flat.clean(); the bend lines are "
+                            "face_map[f].bend_line of each face f where face_map[f].is_bend, read before clean(); and "
+                            "the pattern may lie the other side up from this call's, which .mirror(bd.Plane.YZ) turns "
+                            "over, with its bend lines (a BuildSheet's own sheet and parameters need no sheet_shells)",
+    "cad.engine": "cad's public names (the engine is private now, as cad._engine)",
+}
+
+#: ``old module -> new module``: a module the library had, answered by the module that holds its names now.
+MODULE_ALIASES: dict[str, str] = {
+    "cad.engine.places": "cad._state.places",
+    "cad.ap242": "cad.build123d",
+    "cad.gltf": "cad.build123d",
+    # The word for writing the file a model is saved as, before the file's own type named it: ``cad.xbf``, its
+    # decorator (@model is @xbf) and its reader (model.read is xbf.read).
+    "cad.model": "cad.xbf",
+}
+
+#: Old package names whose every module is the module of the same name under the new one: ``cad.engine.<x>`` is
+#: ``cad._engine.<x>`` (the engine is private; a program imports cad's public names). One warning for the package,
+#: whichever of its modules a program names first; ``python -m cad.engine.worker`` runs ``cad._engine.worker``.
+MODULE_PREFIXES: dict[str, str] = {"cad.engine": "cad._engine"}
+
+_WARNED: set[str] = set()
+# A module alias's module's own spec, kept while the import system stamps the alias's on it.
+_OWN_SPECS: dict[str, Any] = {}
+
+# The frames a warning never points at: the library's own and the import system's, so it names the
+# line of the program that spelled the old name.
+_LIBRARY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# ``importlib``'s own (``import_module``, which ``from cad import xbf`` reaches through the root's lookup) as well.
+_SKIPPED = (_LIBRARY + os.sep, os.path.join(os.path.dirname(_LIBRARY), "cadgen") + os.sep, "<frozen importlib",
+            os.path.dirname(os.path.abspath(importlib.__file__)) + os.sep)
+
+
+def warn(old: str, new: str) -> None:
+    """Say once per process that ``old`` is deprecated, naming ``new``, at the caller's line: the first frame
+    outside the library and the import system, its file by its absolute path.
+    The warnings filters still decide (``-W error`` raises it), and one they ignore counts as said."""
+    if old in _WARNED:
+        return
+    _WARNED.add(old)
+    message = f"{old} is deprecated; use {_ADVICE.get(old, new)}"
+    frame = sys._getframe(1)
+    while frame is not None and frame.f_code.co_filename.startswith(_SKIPPED):
+        frame = frame.f_back
+    if frame is None:
+        warnings.warn(message, CadDeprecationWarning, stacklevel=2)
+        return
+    found = frame.f_globals
+    filename = frame.f_code.co_filename
+    if not filename.startswith("<"):  # <string>, <stdin>: no file to name
+        from cad._engine.ids import canonical
+
+        filename = canonical(filename)  # the one spelling the run's own lines name the script by
+    warnings.warn_explicit(message, CadDeprecationWarning, filename, frame.f_lineno,
+                           module=found.get("__name__", "<string>"), registry=found.setdefault("__warningregistry__", {}))
+
+
+def current(dotted: str) -> str:
+    """The library's name ``dotted`` (``cad.read_step``, ``cad.ap242.posed``, ``cadgen.memo``) as it is spelled
+    now, by this table alone, without importing anything (``cad.step.read``, ``cad.build123d.posed``,
+    ``cad.build123d.memo``); a name that is no alias, as it is, ``cadgen`` read as ``cad``. What a static
+    scan of a program reads its integrations by (``cad._internal.integrations.for_name``)."""
+    parts = dotted.split(".")
+    if parts[0] == "cadgen":
+        parts[0] = "cad"
+    for size in range(len(parts), 1, -1):
+        module = MODULE_ALIASES.get(".".join(parts[:size])) or _prefixed(".".join(parts[:size]))
+        if module is not None:
+            parts = [*module.split("."), *parts[size:]]
+            break
+    for size in range(len(parts) - 1, 0, -1):
+        target = NAME_ALIASES.get(".".join(parts[:size]), {}).get(parts[size])
+        if target is not None:
+            parts = [*target.split("."), *parts[size + 1:]]
+            break
+    return ".".join(parts)
+
+
+def lookup(owner: str, name: str) -> Any:
+    """The object an old ``owner.name`` is an alias of, after its warning; ``AttributeError`` for a name that is no
+    alias."""
+    target = NAME_ALIASES.get(owner, {}).get(name)
+    if target is not None:
+        warn(f"{owner}.{name}", target)
+        return _resolve(target)
+    module = MODULE_ALIASES.get(f"{owner}.{name}") or _prefixed(f"{owner}.{name}")
+    if module is not None:
+        return importlib.import_module(f"{owner}.{name}")  # the finder below warns and hands it out
+    raise AttributeError(f"module {owner!r} has no attribute {name!r}")
+
+
+def _prefixed(fullname: str) -> str | None:
+    """The module ``fullname`` names now by ``MODULE_PREFIXES``, or None."""
+    for old, new in MODULE_PREFIXES.items():
+        if fullname == old or fullname.startswith(old + "."):
+            return new + fullname[len(old):]
+    return None
+
+
+def _target(fullname: str) -> str | None:
+    """The module an old ``fullname`` is now, by the table or a prefix (``cad.engine.serve``: ``cad._engine.serve``),
+    or None; a prefix's module that does not exist is None, so its import fails as any missing module's does."""
+    found = MODULE_ALIASES.get(fullname)
+    if found is not None:
+        return found
+    found = _prefixed(fullname)
+    if found is None or (found not in sys.modules and importlib.util.find_spec(found) is None):
+        return None
+    return found
+
+
+def _said(fullname: str) -> str:
+    """The name a module alias warns under: its own, or its package's for a prefix's."""
+    if fullname in MODULE_ALIASES:
+        return fullname
+    return next((old for old in MODULE_PREFIXES if fullname == old or fullname.startswith(old + ".")), fullname)
+
+
+class _ModuleAliases:
+    """``import cad.ap242`` found as the module ``cad.build123d``: imported under its old name, handed
+    out as is, after the warning. Run as a program (``python -m cad.engine.worker``), it runs the new one. A finder and
+    its loader by what they answer, with no base of ``importlib.abc``: importing it reads ``importlib.resources``, which
+    every process would pay for at its start."""
+
+    def find_spec(self, fullname: str, path: Any = None, target: Any = None) -> Any:
+        if _target(fullname) is None:
+            return None
+        return importlib.util.spec_from_loader(fullname, self)
+
+    def create_module(self, spec: Any) -> Any:
+        new, said = _target(spec.name), _said(spec.name)
+        warn(said, MODULE_PREFIXES.get(said, new))
+        module = importlib.import_module(new)
+        _OWN_SPECS[spec.name] = module.__spec__
+        return module
+
+    def exec_module(self, module: Any) -> None:
+        # Run once already, under its own name. The import system stamped the alias's spec on it: put
+        # its own back, so the module stays what it was (its name, its reload, its submodules).
+        module.__spec__ = _OWN_SPECS.pop(module.__spec__.name, module.__spec__)
+
+    def get_code(self, fullname: str) -> Any:
+        new, said = _target(fullname), _said(fullname)
+        return compile(f"import runpy, sys\nfrom cad._compat.aliases import warn\n"
+                       f"warn({said!r}, {MODULE_PREFIXES.get(said, new)!r})\n"
+                       f"runpy.run_module({new!r}, run_name='__main__', alter_sys=True)\n", fullname, "exec")
+
+
+def install() -> None:
+    """Put the module aliases' finder first, once per process."""
+    if not any(isinstance(finder, _ModuleAliases) for finder in sys.meta_path):
+        sys.meta_path.insert(0, _ModuleAliases())

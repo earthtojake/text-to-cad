@@ -39,7 +39,7 @@ the plugin in each agent app it finds on your computer, with that app's own comm
 (Kimi Code you install by hand), and turns on automatic updates.
 
 Then ask your agent for a part or an assembly: it writes the model as a Python
-script, runs it to build the model and shows it in the viewer.
+script, builds it with `cad build` and shows it in the viewer.
 
 It works in Claude Code, Codex, Cursor, Gemini CLI, Grok Build, Antigravity,
 Devin CLI, Factory Droid, GitHub Copilot CLI, Kimi Code, Muse, Pi, Qwen Code, Amp,
@@ -90,4 +90,10 @@ By default, text-to-cad sends usage stats and crash reports, tagged with a rando
 ID and never including your files, paths or prompts. The
 [privacy policy](https://www.texttocad.dev/privacy-policy) says what is sent and
 how to turn it off, and the [terms of service](https://www.texttocad.dev/terms-of-service)
-govern using text-to-cad.
+govern using text-to-cad. Publishing is separate: `cad push` uploads the file you name and
+the assets its view needs (of a model, its `.xbf` and the source that made it, unless you
+say `--no-source`) to your cad.fun account, which only you can read; `--share`,
+only once you have said yes, lets anyone with its link open it and download it, as
+each later push leaves it, until you stop sharing it or delete it. The viewer's share setting turns sharing off.
+cad.fun is a separate service, with its own [terms of use](https://cad.fun/terms) and
+[privacy policy](https://cad.fun/privacy).

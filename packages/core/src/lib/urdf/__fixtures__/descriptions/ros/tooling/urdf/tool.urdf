@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<!-- A package whose folder is not its name: the package.xml above the description names it. -->
+<robot name="tool"><link name="tip"><visual><geometry><mesh filename="package://tool_pkg/meshes/tip.3mf" scale="0.001 0.001 0.001"/></geometry></visual></link></robot>

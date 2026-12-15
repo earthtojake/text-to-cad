@@ -6,7 +6,7 @@ app, network, uv or cad runs: PATH holds only the stand-ins, the app table is to
 folders or app bundles (``CAD_INSTALL_PATH_ONLY``), and every proxy is a closed port.
 
 ``AgentApps`` is the test case the install command's tests and the tests of cad's own table of apps
-(``cad_server.plugin``) both stand on; ``PluginRuns`` adds the ``cad plugin`` command run on that computer. A test
+(``cad._plugin``) both stand on; ``PluginRuns`` adds the ``cad plugin`` command run on that computer. A test
 case of another kind that can reach that command's code (one mock, or one change of its parser, away from a run of it)
 stands on ``a_home_of_its_own``: no test may be one mistake away from the agent apps of the computer it runs on.
 """
@@ -45,7 +45,8 @@ THEIRS = "---\nname: {name}\ndescription: someone else's\n---\n"
 # FAKE_UV_INSTALLER there (a stand-in of uv's own installer); uv's tools are FAKE_UV_STATE's ({name: version}), their commands in
 # FAKE_UV_BIN: `uv tool list` lists them, `uv tool install` records one (`cad`, unversioned: FAKE_PYPI; at
 # FAKE_NO_COMMAND, a release with no command, it fails and takes the tool away, as uv does) and writes its command, a
-# stand-in (its receipt names an `editable` requirement where it was one); `gemini extensions uninstall
+# stand-in (its receipt names an `editable` requirement where it was one), but, as uv, not over a command another
+# tool lists unless `--force` says so, and `uv tool uninstall` deletes the command with the tool; `gemini extensions uninstall
 # <name>` removes that extension's folder, and, with FAKE_GEMINI_RECORD, `gemini extensions install <url> --ref <ref>`
 # writes its record; `copilot plugin` keeps its catalogs in ~/.copilot/settings.json and its plugins in
 # ~/.copilot/config.json as Copilot CLI does, its `marketplace add` failing for a catalog it has already, `install`
@@ -145,7 +146,10 @@ STAND_IN = textwrap.dedent('''\
             print("" if tools else "No tools installed")
         elif sys.argv[2] == "uninstall":
             tools.pop(sys.argv[-1], None)
-            command.unlink()
+            command.unlink()  # as uv: the command the tool listed goes, whichever tool's it is by now
+        elif "--force" not in sys.argv and command.exists() and [tool for tool in tools if tool != "cad"]:
+            print("error: Executable already exists: cad (use `--force` to overwrite)")  # another tool lists it
+            sys.exit(2)
         elif sys.argv[-1].partition("==")[2] == os.environ.get("FAKE_NO_COMMAND"):  # as uv: the whole tool goes
             print("No executables are provided by package `cad`; removing tool")
             tools.pop("cad", None)
@@ -289,7 +293,7 @@ class AgentApps(unittest.TestCase):
 
 
 # ``cad <argv>`` in a process of its own, as the cad of the environment named first: a global install's.
-AS_THE_TOOL = ("import sys\nsys.prefix = sys.argv.pop(1)\nfrom cad_server.cli import main\n"
+AS_THE_TOOL = ("import sys\nsys.prefix = sys.argv.pop(1)\nfrom cad._cli import main\n"
                "sys.exit(main(sys.argv[1:]))\n")
 
 
@@ -312,12 +316,14 @@ class PluginRuns(AgentApps):
         self.engine = Path(tempfile.mkdtemp(prefix="eng-", dir="/tmp" if os.name != "nt" else None))
         self.addCleanup(shutil.rmtree, self.engine, ignore_errors=True)
         # In this process the closed proxies of ``environ`` are not enough: urllib keeps the proxies it first saw.
-        offline = mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError("no network in a test"))
-        offline.start()
-        self.addCleanup(offline.stop)
+        # The account's requests and a clone's download go by an opener of their own (``cad._account.client.opened``).
+        for target in ("urllib.request.urlopen", "cad._account.client.opened"):
+            offline = mock.patch(target, side_effect=urllib.error.URLError("no network in a test"))
+            offline.start()
+            self.addCleanup(offline.stop)
 
     def environ(self, **extra: str) -> dict:
-        return super().environ(**{"CAD_STATE_DIR": str(self.state), "CAD_ENGINE_DIR": str(self.engine), **extra})
+        return super().environ(**{"CAD_STATE_DIR": str(self.state), "CAD_RUNTIME_DIR": str(self.engine), **extra})
 
     @contextlib.contextmanager
     def on_this_computer(self, **extra: str):
@@ -330,7 +336,7 @@ class PluginRuns(AgentApps):
 
     def cad_plugin(self, *argv: str, **extra: str) -> types.SimpleNamespace:
         """``cad plugin <argv>`` run here: its ``returncode``, ``stdout`` and ``stderr``."""
-        from cad_server.cli import plugin as command
+        from cad._cli import plugin as command
 
         self.forget_calls()
         with self.on_this_computer(**extra) as (out, err):
@@ -376,7 +382,8 @@ class PluginRuns(AgentApps):
         """The lock of a run of ``cad plugin install`` or ``cad plugin update``, held for the ``with`` as another run
         holds it. A run in this process takes it as that run's without trying for it a while first
         (``plugin_catch_up.SETTLE_SECONDS``); one in a process of its own tries as long as any run does."""
-        from cad_server._internal import file_lock, plugin_catch_up
+        from cad._state import file_lock
+        from cad._update import plugin_catch_up
 
         self.state.mkdir(parents=True, exist_ok=True)
         with file_lock.exclusive(self.state / plugin_catch_up.LOCK), \

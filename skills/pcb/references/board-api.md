@@ -14,7 +14,7 @@ can review: footprint pad numbers alone do not say which connections are right.
 
 KiCad 9 and 10 place a footprint with `(at x y angle)`. The nightly that an edit saves with writes
 `(transform (translate x y) (rotate angle) (scale sx sy))`, and names each net where older files number it.
-`kicad_pcb.read` reads both ([checks](checks.md)); it is read-only, and nothing here writes a board from it.
+KiPy reads both, in the board's frame ([checks](checks.md)).
 
 What the API cannot change (a text's angle, below) is changed in the file's text
 ([board format](https://dev-docs.kicad.org/en/file-formats/sexpr-pcb/),
@@ -34,7 +34,8 @@ DRC checks the rules the project declares and nothing else:
   a net to over the minimums, are the `.kicad_pro`'s `net_settings.classes`, given to nets by its
   `netclass_patterns` (`{"netclass": "Power", "pattern": "/VIN"}`). Write them as JSON outside an edit block:
   an edit's save writes back the classes KiCad loaded. A board an edit makes has KiCad's `Default` alone
-  (0.2 mm clearance and width). `kicad_pcb.read(path).net("/VIN").netclass` says which class a net took.
+  (0.2 mm clearance and width). In an edit, `b.get_netclass_for_nets(Net(name="/VIN"))["/VIN"].name` says
+  which class a net took.
 - **Custom rules** are the `.kicad_dru`
   ([KiCad's manual](https://docs.kicad.org/9.0/en/pcbnew/pcbnew.html#custom_design_rules)).
 

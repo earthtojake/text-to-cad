@@ -6,7 +6,7 @@
 
 Each is a model in KiCad's footprint frame (origin at the footprint's, +Z up from the board's top) that declares
 the STEP the project's footprints name (`${KIPRJMOD}/orbit.3dshapes/...`), which every run writes: run the
-script before opening the board in 3D or exporting its STEP or GLB. The folder is gitignored.
+script before exporting the board's STEP or GLB. The folder is gitignored.
 
     cad run src/part_models.py
 """

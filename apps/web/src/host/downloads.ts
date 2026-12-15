@@ -1,18 +1,12 @@
-import type { DownloadPort, ExportRecord } from '@cad/ui/host';
-
-function tabStorage(): Storage | undefined {
-  try { return window.sessionStorage; } catch { return undefined; }
-}
+import type { DownloadPort } from '@cad/ui/host';
 
 /**
- * The plain web download: a same-origin link with `download`, clicked. The browser's own
- * download behaviour (its folder, or its Save dialog where the person asked for one) decides
- * where the file goes, in every browser. The session cookie authenticates the URL, so no token
- * is in it. Tab storage keeps the exports still under way across a reload, never a file.
+ * The plain web download: a link with `download` to the page's own file (a blob the page wrote), clicked. The browser's
+ * own download behaviour (its folder, or its Save dialog where the person asked for one) decides where the file goes,
+ * in every browser.
  */
-export function createBrowserDownloads({ document: page = window.document, storage = tabStorage(),
-  key = `cadgen:exporting:${window.location.pathname}` }: {
-  document?: Pick<Document, 'createElement' | 'body'>; storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>; key?: string;
+export function createBrowserDownloads({ document: page = window.document }: {
+  document?: Pick<Document, 'createElement' | 'body'>;
 } = {}): DownloadPort {
   return {
     save(url, filename) {
@@ -23,17 +17,6 @@ export function createBrowserDownloads({ document: page = window.document, stora
       link.hidden = true;
       page.body.append(link);
       try { link.click(); } finally { link.remove(); }
-    },
-    restore() {
-      try {
-        const value = JSON.parse(storage?.getItem(key) || '[]');
-        return Array.isArray(value) ? value.filter((row): row is ExportRecord => typeof row?.filename === 'string'
-          && typeof row.request?.requestId === 'string' && typeof row.request?.epoch === 'string' && Boolean(row.request?.source))
-          .map(({ request, filename }) => ({ request, filename })) : [];
-      } catch { return []; }
-    },
-    remember(value) {
-      try { if (value.length) storage?.setItem(key, JSON.stringify(value)); else storage?.removeItem(key); } catch { /* tab storage may be unavailable */ }
     },
   };
 }

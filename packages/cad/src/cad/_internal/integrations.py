@@ -85,12 +85,13 @@ def for_module(name: str) -> str | None:
 def for_name(name: str) -> str | None:
     """The integration a program that uses the library's name ``name`` needs in its own process, worked out
     from where each is declared: an earlier spelling read as the name it is now (the alias table,
-    ``cad._internal.aliases.current``: ``cad.read_step`` is ``cad.step.read``, ``cad.ap242`` is
+    ``cad._compat.aliases.current``: ``cad.read_step`` is ``cad.step.read``, ``cad.ap242`` is
     ``cad.build123d``); then an integration's namespace (``cad.build123d``, ``cad.kicad._session``: the
-    registry's), a document type's reader (``cad.step.read``: its ``reader_integration``), its edit
-    (``cad.kicad_pcb.edit``: the edit's integration, kicad) and a type's operation that runs in the caller
-    (``cad.step.dfm``: build123d, ``cad.stl.dfm``: trimesh; never one the engine runs, as ``cad.step.export``). None for any other name: a type itself (``cad.step``), the model contract."""
-    from cad._internal.aliases import current
+    registry's), a document type's reader (``cad.step.read``: its ``reader_integration``) and its edit
+    (``cad.kicad_pcb.edit``: the edit's integration, kicad). None for any other name: a type itself (``cad.step``),
+    the model contract, ``cad.export`` and ``cad.save`` (a shape's own imports say its kernel). What is done to a
+    file is the ``cad`` command's, which runs each operation where its integration is."""
+    from cad._compat.aliases import current
     from cad.registry import DOCUMENT_TYPES, INTEGRATIONS as REGISTERED
 
     parts = current(name).split(".")
@@ -107,8 +108,7 @@ def for_name(name: str) -> str | None:
     elif parts[2] == "edit":
         needed = entry.edit.integration if entry.edit is not None else None
     else:
-        operation = entry.operation(parts[2])
-        needed = operation.integration if operation is not None and not operation.engine else None
+        needed = None
     return REGISTERED[needed].extra if needed is not None else None
 
 
@@ -132,21 +132,10 @@ def alongside(extra: str) -> tuple[str, ...]:
 
 
 def needs(name: str) -> tuple[str, ...]:
-    """Every extra a program that imports or uses ``name`` needs in its own process: ``for_module``'s, and where the
-    name is a document type's operation, those that operation's integration needs beside it (``alongside``:
-    ``cad.step.solve`` is calculix's, with the kernel that reads the part and netgen that meshes it). A tool's own
-    module or namespace (``cad_ccx``, ``cad.calculix``) is its integration alone. Sorted; none for a name that
-    needs none."""
-    from cad._internal.aliases import current
-    from cad.registry import DOCUMENT_TYPES
-
+    """Every extra a program that imports or uses ``name`` needs in its own process: ``for_module``'s. None for a
+    name that needs none."""
     key = for_module(name)
-    if key is None:
-        return ()
-    parts = current(name).split(".")
-    operation = (parts[0] in _LIBRARY and len(parts) >= 3 and parts[1] in DOCUMENT_TYPES
-                 and parts[2] not in ("read", "edit"))
-    return tuple(sorted({key, *(alongside(key) if operation else ())}))
+    return () if key is None else (key,)
 
 
 def for_distribution(name: str) -> str | None:

@@ -49,7 +49,7 @@ class Part:
     #: The occurrence's label, else its ref.
     name: str
     volume_mm3: float
-    #: The placed OCP shape (world coordinates), owned by this part.
+    #: The placed nanocct shape (world coordinates), owned by this part.
     shape: Any = field(default=None, repr=False, compare=False)
     #: Each face's canonical ref, by ordinal (index 0 is face 1): what a study and the viewer name it by.
     face_refs: tuple[str, ...] = field(default=(), repr=False, compare=False)
@@ -109,9 +109,9 @@ class Glued:
 
 
 def gprops(shape, kind: str = "Surface"):
-    """OCP's ``Volume``, ``Surface`` or ``Linear`` properties of a shape: its ``Mass()`` is the volume, area or length."""
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
+    """OCCT's ``Volume``, ``Surface`` or ``Linear`` properties of a shape: its ``Mass()`` is the volume, area or length."""
+    from nanocct.BRepGProp import BRepGProp
+    from nanocct.GProp import GProp_GProps
 
     props = GProp_GProps()
     getattr(BRepGProp, f"{kind}Properties_s")(shape, props)
@@ -146,8 +146,8 @@ def part_faces(shape) -> list:
 
 def bounding_box(shape, enlarge: float):
     """The tight bounding box of a shape (computed from its geometry, not its control points), grown by ``enlarge``."""
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRepBndLib import BRepBndLib
+    from nanocct.Bnd import Bnd_Box
+    from nanocct.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
     BRepBndLib.AddOptimal_s(shape, box, False, False)
@@ -162,7 +162,7 @@ def _close_pairs(boxes: list) -> list[tuple[int, int]]:
     Each box is compared only with the ones that start before it ends, so a
     long assembly costs its neighbours, not every pair of parts.
     """
-    from cad.engine.kernel.bounds import box_limits
+    from cad._engine.kernel.bounds import box_limits
     bounds = [(index, box_limits(box)) for index, box in enumerate(boxes) if not box.IsVoid()]
     bounds.sort(key=lambda item: item[1][0])
     pairs = []
@@ -185,7 +185,7 @@ class _Faces:
     """
 
     def __init__(self, shape, reach: float):
-        from OCP.BRepMesh import BRepMesh_IncrementalMesh
+        from nanocct.BRepMesh import BRepMesh_IncrementalMesh
 
         BRepMesh_IncrementalMesh(shape, _DEFLECTION_MM, False, _ANGLE_RAD, False)
         self.faces = part_faces(shape)
@@ -196,9 +196,9 @@ class _Faces:
 def _sampled(face):
     """``(KD-tree of samples, radius)`` of a face, or ``None`` when it has no tessellation."""
     import numpy as np
-    from OCP.BRep import BRep_Tool
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.TopoDS import TopoDS
+    from nanocct.BRep import BRep_Tool
+    from nanocct.TopLoc import TopLoc_Location
+    import nanocct.TopoDS as TopoDS
     from scipy.spatial import cKDTree
 
     location = TopLoc_Location()
@@ -253,7 +253,7 @@ def _too_far(a, b, reach: float) -> bool:
 
 def _distance(a, b):
     """The extrema between two shapes, or ``None`` when OpenCascade finds none."""
-    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from nanocct.BRepExtrema import BRepExtrema_DistShapeShape
 
     extrema = BRepExtrema_DistShapeShape(a, b)
     extrema.Perform()
@@ -268,16 +268,16 @@ def part_gap(first: Part, second: Part) -> float | None:
 
 def part_centre(part: Part) -> tuple[float, float, float]:
     """The centre of a part's bounding box, mm."""
-    from cad.engine.kernel.bounds import box_limits
+    from cad._engine.kernel.bounds import box_limits
     xmin, ymin, zmin, xmax, ymax, zmax = box_limits(bounding_box(part.shape, 0.0))
     return ((xmin + xmax) / 2, (ymin + ymax) / 2, (zmin + zmax) / 2)
 
 
 def _overlap_area(face_a, face_b, extrema) -> float:
     """The area the two faces share once ``face_b`` is moved across the gap onto ``face_a``."""
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
-    from OCP.gp import gp_Trsf, gp_Vec
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.BRepAlgoAPI import BRepAlgoAPI_Common
+    from nanocct.gp import gp_Trsf, gp_Vec
+    from nanocct.TopLoc import TopLoc_Location
 
     if extrema.Value() > _TOUCHING_MM:
         move = gp_Trsf()
@@ -292,7 +292,7 @@ def detect_overlaps(parts: list[Part], *, log=None) -> list[Overlap]:
 
     Only parts whose boxes meet are intersected (:func:`_close_pairs`).
     """
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+    from nanocct.BRepAlgoAPI import BRepAlgoAPI_Common
 
     candidates = _close_pairs([bounding_box(part.shape, 0.0) for part in parts])
     if log:
@@ -320,8 +320,8 @@ def solid_thickness(solid, volume: float, area: float) -> float:
     when both say so. A slab whose footprint is split into several faces reads thicker than it is, which errs towards
     leaving it an overlap.
     """
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp_Explorer
+    from nanocct.TopAbs import TopAbs_FACE
+    from nanocct.TopExp import TopExp_Explorer
 
     largest = 0.0
     explorer = TopExp_Explorer(solid, TopAbs_FACE)
@@ -415,12 +415,14 @@ def glue(shapes: list, bonded: list[tuple[int, int, float]], tolerance_mm: float
     interference's depth counts as one); parts in different groups only sit side by side in the compound and share
     nothing.
     """
-    from OCP.BOPAlgo import BOPAlgo_Builder
-    from OCP.BRep import BRep_Builder
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
-    from OCP.TopExp import TopExp
-    from OCP.TopoDS import TopoDS_Compound
-    from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
+    from nanocct.BOPAlgo import BOPAlgo_Builder
+    from nanocct.BRep import BRep_Builder
+    from nanocct.TopAbs import TopAbs_FACE, TopAbs_SOLID
+    from nanocct.TopExp import TopExp
+    from nanocct.TopoDS import TopoDS_Compound
+    from nanocct.NCollection import NCollection_IndexedMap
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
 
     compound, maker = TopoDS_Compound(), BRep_Builder()
     maker.MakeCompound(compound)
@@ -451,15 +453,15 @@ def glue(shapes: list, bonded: list[tuple[int, int, float]], tolerance_mm: float
         modified = builder.Modified(shape)
         return list(modified) if modified.Size() else [shape]
 
-    solids = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    solids = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(compound, TopAbs_SOLID, solids)
-    faces = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    faces = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(compound, TopAbs_FACE, faces)
 
     solid_part = [-1] * solids.Extent()
     face_images = []
     for index, shape in enumerate(shapes):
-        own = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        own = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
         TopExp.MapShapes_s(shape, TopAbs_SOLID, own)
         for k in range(1, own.Extent() + 1):
             for image in images(index, own.FindKey(k)):

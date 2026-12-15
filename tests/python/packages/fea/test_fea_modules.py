@@ -14,7 +14,7 @@ FEA = Path(__file__).resolve().parents[4] / "packages" / "cad" / "src" / "cad" /
 
 class StdlibAtImport(unittest.TestCase):
     def test_the_study_the_checks_and_the_static_module_load_without_the_solver_stack(self):
-        # A malformed study fails before numpy, scipy, netgen or OCP is imported.
+        # A malformed study fails before numpy, scipy, netgen or nanocct is imported.
         modules = ("cad._internal.fea.study", "cad._internal.fea.checks", "cad._internal.fea.static")
         self.assertEqual(heavy_at_import(*modules), "")
 

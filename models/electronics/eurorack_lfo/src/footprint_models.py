@@ -9,7 +9,7 @@ barrel 6.48 mm from the sleeve pin, M6 bushing 5.5 mm, pins 3.5 mm below. Alpha'
 15 mm from the mounting face with an 18-tooth knurl 6 mm long, pins 3.5 mm below.
 
 Each model declares the STEP the footprints name, which every run writes into 3dmodels/ (gitignored): run
-this before opening the board in 3D or exporting its STEP or GLB.
+this before exporting the board's STEP or GLB.
 
 Run: cad run src/footprint_models.py"""
 

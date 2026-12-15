@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Script from "next/script";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { absoluteUrl, siteConfig } from "@/lib/site";
 import "./globals.css";
@@ -13,7 +12,10 @@ const socialPreview = {
 };
 
 // The site follows the system's light or dark theme, on load and whenever it changes; it has no
-// toggle. The choice an earlier toggle stored is removed once.
+// toggle. The choice an earlier toggle stored is removed once. It is a script of the page's own HTML, in its head,
+// so it runs before the page is painted and the page's content security policy allows it by its hash (the hosted
+// service's site build writes that policy from the scripts each page carries, apps/hosted/site.mjs): one added
+// through next/script is put in the page by a chunk after it loads, which no hash of the page covers.
 const themeScript = `
 (() => {
   const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -111,13 +113,9 @@ export default function RootLayout({
       <head>
         {/* Site verification for impact.com, in the form it asks for (`value`), with `content` as well. */}
         <meta name="impact-site-verification" content={IMPACT_SITE_VERIFICATION} {...{ value: IMPACT_SITE_VERIFICATION }} />
+        <script id="theme-script" dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
-        <Script
-          id="theme-script"
-          strategy="beforeInteractive"
-          dangerouslySetInnerHTML={{ __html: themeScript }}
-        />
         <TooltipProvider>{children}</TooltipProvider>
       </body>
     </html>

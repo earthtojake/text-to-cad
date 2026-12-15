@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { changedParameters, draftedParametersNote, parameterValue, sameParameterValue, settledDrafts } from "@cad/core/lib/viewer/parameters.js";
+import { useControlUsage } from "../../usage/controls.js";
 
 // A GSL model's sliders as the Params tab edits them (the kit's, an engine document's too: `kit/inspector/ParametersSection.jsx`).
 // Each `@range` slider the field reads is a parameter of the tab, its value the number in the file. What a person
 // sets is a draft, drawn at once: the field's uniform is written (`scene.setParameter`), with no request, since the
-// field is marched from them on every frame. Nothing is saved: the tab has no Save (`saves: false`), and a .gsl file is
-// changed by the agent alone, which every Quick Edit message sent while drafts differ tells of each (`notes`,
-// `draftedParametersNote`). Reset puts the file's values back on the controls and the field.
+// field is marched from them on every frame. Nothing is saved: a .gsl file is changed by the agent alone, which Quick
+// Edit tells of the drafts (its Params chip, `prompt`, `draftedParametersNote`). Reset puts the file's values back on
+// the controls and the field.
 
 const NO_DRAFTS = Object.freeze({});
 const NONE = Object.freeze([]);
@@ -29,8 +30,8 @@ export function fieldParameters(sliders) {
  * long as the file is on screen.
  *
  * `setDraft(name, value)` holds a value as the slider takes it (inside its range, six decimals) and draws the field at
- * it; `commit` is the same (nothing is built, so nothing waits). `reset()` puts the file's values back. A new revision
- * of the file (the agent wrote it) settles each draft it now holds.
+ * it; `commit` is the same (nothing is built, so nothing waits). `reset()` puts the file's values back. A new version
+ * of the file (the agent wrote it) settles each draft it now holds. `prompt` is what Quick Edit carries of them.
  *
  * The sliders are the payload's (`sliders`, read before the scene is built), so the tab is there while the field's
  * program compiles; drafts set before the scene is up are drawn as it arrives.
@@ -75,18 +76,31 @@ export function useFieldParameters({ file, sliders, scene, onChange = null }) {
     });
   }, []);
   const reset = useCallback(() => setDrafts(NO_DRAFTS), []);
-  const save = useCallback(() => {}, []);
 
-  // What a message on its way carries (the shell's `promptNotes`): the drafts, with every message sent while they differ.
-  const notes = useMemo(() => ({
+  // What Quick Edit carries of the drafts (the shell's `promptParameters`): `present` while they differ from the file
+  // and have not gone in a message yet (its Params chip, whose X is Reset); `take()`, at the press, their line of the
+  // prompt, and `done(action)` once the message has gone: queued or sent, the chip goes until the drafts change again
+  // (the field stays drawn at them); copied, it stays.
+  const controls = useControlUsage();
+  const changedKey = JSON.stringify(changed);
+  const [gone, setGone] = useState("");
+  const present = changedKey !== "{}" && changedKey !== gone;
+  const prompt = useMemo(() => ({
+    present, clear: reset,
     take() {
       const { drafts: now, parameters: declared, file: path } = live.current;
-      const text = draftedParametersNote(declared, changedParameters(declared, now), path);
-      return text ? { text, done: () => {}, cancel: () => {} } : null;
+      const values = changedParameters(declared, now);
+      const key = JSON.stringify(values);
+      const text = key === gone ? "" : draftedParametersNote(declared, values, path);
+      if (!text) return null;
+      return { text, done: action => {
+        controls.used("parameters_prompt");
+        if (action !== "copy") setGone(key);
+      } };
     }
-  }), []);
+  }), [present, reset, gone, controls]);
 
-  return useMemo(() => ({ parameters, drafts, changed, dirty: Object.keys(changed).length > 0, saving: false, saved: false, error: null,
-    locked: null, ofModel: true, savable: false, saves: false, setDraft, commit: setDraft, reset, save, notes }),
-  [parameters, drafts, changed, setDraft, reset, save, notes]);
+  return useMemo(() => ({ parameters, drafts, changed, dirty: changedKey !== "{}", error: null, editable: parameters.length > 0,
+    setDraft, commit: setDraft, reset, prompt }),
+  [parameters, drafts, changed, changedKey, setDraft, reset, prompt]);
 }

@@ -1,14 +1,14 @@
 /**
  * Text as stroke polylines in a permissive font: what the board view lays its labels out with — a
- * pad's number and net name, a via's net (`docs/plot-payload.md`'s `label` items) — so the pane and
- * the headless snapshot draw the same strokes.
+ * pad's number and net name, a via's net (`docs/plot-payload.md`'s `label` items) — in the strokes the
+ * payload's texts are drawn in.
  *
- * This is a port of the engine's `cad.engine.formats.kicad.stroke_font` (the same table, the same
- * layout; the Python suite holds the two tables equal). KiCad draws text with its own stroke font
+ * It was ported from the engine's Python stroke font (until 0.12: the same table, the same layout, which
+ * `strokeFont.parity.json` holds). KiCad draws text with its own stroke font
  * (newstroke), which is GPL, so the board's picture draws text with Hershey Simplex instead: the
  * same positions, sizes, rotations, mirroring and justification, different glyphs. With `markup`, KiCad's
- * text markup is drawn as KiCad draws it (`parseMarkup`: the engine's `parse_markup`, the one reading of
- * it both sides hold to `strokeFont.parity.json`): `~{...}` overbarred, `_{...}` and `^{...}` sub- and
+ * text markup is drawn as KiCad draws it (`parseMarkup`, the one reading of it, held to
+ * `strokeFont.parity.json`): `~{...}` overbarred, `_{...}` and `^{...}` sub- and
  * superscripts, the markers never drawn and the width measured on what is.
  *
  * Hershey Simplex is one of the Hershey fonts, created by Dr. A. V. Hershey while working at the
@@ -20,6 +20,8 @@
  * strokes, each coordinate the character's code minus `R`, y down, a space between strokes.
  * Capitals stand 21 units tall, from y = -12 to the baseline at y = 9; descenders reach y = 16.
  */
+
+import { cosSinDegrees } from "../kicad/geometry.js";
 
 /** ASCII 32 (space) to 126 (`~`), in the Hershey distribution's encoding. */
 export const GLYPHS = Object.freeze([
@@ -260,9 +262,7 @@ export function textStrokes(text, { size, at = [0, 0], angle = 0, justify = [], 
   if (justify.includes("top")) firstCentre = height / 2;
   else if (justify.includes("bottom")) firstCentre = height / 2 - blockHeight;
   const centreOffset = -(CAP_TOP + BASELINE) / 2 * scaleY;
-  const radians = (angle * Math.PI) / 180;
-  const cos = Math.cos(radians);
-  const sin = Math.sin(radians);
+  const [cos, sin] = cosSinDegrees(angle); // the engine's, bit for bit (not the C library's or V8's sin)
   const out = [];
   laid.forEach(({ width: lineWidth, strokes }, number) => {
     const shiftX = justify.includes("left") ? 0 : justify.includes("right") ? -lineWidth : -lineWidth / 2;

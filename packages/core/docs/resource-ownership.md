@@ -2,8 +2,8 @@
 
 How the shared render code owns, shares, reuses and releases the expensive
 things: component geometry, GPU buffers, BVH accelerators and decode
-workers. Workspace resource reads and their cache
-generations are specified in [workspace services](workspace-resources.md).
+workers. A document's file reads and the page's memories of its files and their decodes are specified in
+[documents](documents.md).
 
 The one-sentence laws are in [the package README](../README.md#the-laws-that-live-here);
 this file is the mechanism each of them constrains. Nothing here may be traded
@@ -15,7 +15,7 @@ persistent cache identity or occurrence identity.**
 | [1](#1-shared-ownership-and-disposal) | A scene's sibling over its source's buffers, and who disposes |
 | [2](#2-the-demand-boundary) | Raycast accelerators built only when a ray needs one |
 | [3](#3-reuse-without-changing-geometry) | Recomposition and instancing |
-| [4](#4-decode-workers) | The GLB and STL workers, leased by render sessions |
+| [4](#4-decode-workers) | The STL worker: handed bytes, ended when idle |
 
 ## 1. Shared ownership and disposal
 
@@ -75,11 +75,14 @@ a rebuild keeps the buffers and geometries whose keys it still holds, as above.
 
 ### Revision reuse
 
-Snapshot source scopes remain isolated (`lib/renderAssetSourceScope.js`: the document
-it renders). Placement and appearance belong to the document's instances.
+A mesh file's decode is kept by what it was decoded from: its document's id, its name and its version
+(`lib/render/meshDocument.js`), so two documents never share one, and a new version is decoded anew. Placement and
+appearance belong to the document's instances.
 
 ## 4. Decode workers
 
-The GLB and STL decode workers are one each, and render sessions lease them. Releasing
-one owner never cancels another owner's work; the final release retires the worker and
-its pending work.
+An STL is decoded in ONE worker (`lib/render/stlMeshWorkerClient.js`), which splits its bodies too. It is handed a copy
+of the file's bytes, transferred: the bytes a document's `read` answers are the page's own, lent to every reader, and
+nothing may detach them. A request ended (`signal`) cancels its own work alone; the worker is made on its first request
+and ended once it has had nothing to do for `STL_WORKER_IDLE_MS` (30 s). A page with no worker, or a worker that fails,
+decodes on the page. A 3MF and a GLB are decoded on the page.

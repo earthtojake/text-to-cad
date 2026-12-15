@@ -415,7 +415,7 @@ test("a pad's and a via's names draw KiCad's markup, as the board's text does: n
   assert.ok(barred.top < plain.top, "with a bar over it");
 });
 
-// A schematic's sheet, as `GET /api/v1/documents/kicad_sch/<id>/plot?sheet=/` answers it: an A4 page, its
+// A schematic's sheet, as the page's KiCad reader plots the sheet `/`: an A4 page, its
 // edge, KiCad's drawing sheet (a frame line and the title block's box), a resistor (its body's background
 // fill, its outline, a pin), a wire, a junction and a field.
 const SCHEMATIC = {

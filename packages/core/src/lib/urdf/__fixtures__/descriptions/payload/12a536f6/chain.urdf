@@ -1,0 +1,5 @@
+<robot name="chain"><link name="a"/><link name="b"/><link name="c"/><link name="d"/>
+          <joint name="lead" type="prismatic"><parent link="a"/><child link="b"/><axis xyz="1 0 0"/><limit lower="0" upper="1" effort="1" velocity="1"/></joint>
+          <joint name="turn" type="revolute"><parent link="b"/><child link="c"/><axis xyz="0 0 1"/><limit lower="-3" upper="3" effort="1" velocity="1"/><mimic joint="lead" multiplier="2" offset="0.5"/></joint>
+          <joint name="again" type="revolute"><parent link="c"/><child link="d"/><axis xyz="0 0 1"/><limit lower="-3" upper="3" effort="1" velocity="1"/><mimic joint="turn" multiplier="-1" offset="0.1"/></joint>
+        </robot>

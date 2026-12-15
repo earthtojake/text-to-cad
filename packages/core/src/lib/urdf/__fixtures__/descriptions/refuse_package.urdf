@@ -1,0 +1,2 @@
+<?xml version="1.0"?>
+<robot name="refuse_package"><link name="a"><visual><geometry><mesh filename="package://nowhere/meshes/x.stl"/></geometry></visual></link></robot>

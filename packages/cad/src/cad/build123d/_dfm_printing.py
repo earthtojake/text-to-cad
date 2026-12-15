@@ -26,7 +26,7 @@ families are measured on the B-rep, each item at the ref of the face that names 
 - ``build_volume``, ``bed``, ``stair_stepping``, ``support_volume`` (a raster of the triangulation),
   ``sections`` (thickest walls, cross-sections), ``scale``; with ``candidates`` the orientations ranked.
 
-OCP, build123d and numpy alone; each family fails on its own (``{"error": ...}``, ``partial_sections``).
+nanocct, build123d and numpy alone; each family fails on its own (``{"error": ...}``, ``partial_sections``).
 """
 
 from __future__ import annotations
@@ -188,7 +188,7 @@ class Context:
                 info.box = box
                 info.samples = samples
                 if info.surface.kind == "cylinder":
-                    from OCP.BRepTools import BRepTools
+                    from nanocct.BRepTools import BRepTools
 
                     umin, umax, _, _ = BRepTools.UVBounds_s(face.wrapped)
                     info.coverage_deg = math.degrees(umax - umin)
@@ -450,8 +450,8 @@ def _refine(ctx: "Context", part: int, item: dict[str, Any], i: int, j: int, out
 def _normal_at(rays: brep.Rays, props: dict[int, Any], hit: tuple) -> np.ndarray | None:
     """The outward unit normal of the face a ray crossed, where it crossed (``hit``: distance, face index, u, v);
     None at a degenerate point (a cone's apex)."""
-    from OCP.BRepGProp import BRepGProp_Face
-    from OCP.gp import gp_Pnt, gp_Vec
+    from nanocct.BRepGProp import BRepGProp_Face
+    from nanocct.gp import gp_Pnt, gp_Vec
 
     face = int(hit[1])
     if face not in props:
@@ -497,7 +497,7 @@ def _first_hits(rays: brep.Rays, origins: np.ndarray, directions: np.ndarray, st
     ``rays.faces`` (its ordinal less one) and the crossing's parameters on that face, or None. The rays' slab
     tests against every face box run a chunk at a time (``Rays`` tests one ray at a time); each ray then
     intersects its boxes' faces exactly, nearest box first, until no nearer crossing can follow."""
-    from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
+    from nanocct.gp import gp_Dir, gp_Lin, gp_Pnt
 
     lows, highs = rays.boxes[:, :3], rays.boxes[:, 3:]
     found: list[tuple[float, int] | None] = []
@@ -558,13 +558,13 @@ def _poles(face: Any) -> int:
     """A free-form face's control points, its surface's own or, for a surface swept from or offset off another,
     its basis's as a surface of them: a revolved curve's poles by a circle's nine, an extruded curve's by two, an
     offset surface's its basis surface's (0 for a plane, a cylinder, a cone, a sphere or a torus)."""
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from nanocct.BRepAdaptor import BRepAdaptor_Surface
 
     return _surface_poles(BRepAdaptor_Surface(face.wrapped, False))
 
 
 def _surface_poles(surface: Any, depth: int = 0) -> int:
-    from OCP.GeomAbs import (GeomAbs_BezierCurve, GeomAbs_BezierSurface, GeomAbs_BSplineCurve,
+    from nanocct.GeomAbs import (GeomAbs_BezierCurve, GeomAbs_BezierSurface, GeomAbs_BSplineCurve,
                              GeomAbs_BSplineSurface, GeomAbs_OffsetSurface, GeomAbs_SurfaceOfExtrusion,
                              GeomAbs_SurfaceOfRevolution)
 
@@ -596,13 +596,17 @@ def _boolean_check(part: Any) -> tuple[bool, list[str], list[int], bool]:
     searched for hours on a 3-face part (a mirror stalk's 518 x 18-pole sweep against its flat ends), and nothing
     stops a kernel call. A face crossing a face crosses its edges too, but where two faces cross inside both (no
     edge of either meets the other) this check does not see it, and says so (the fourth answer False)."""
-    from OCP.BOPAlgo import BOPAlgo_CheckerSI, BOPAlgo_CheckStatus
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Check
-    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
-    from OCP.TopExp import TopExp
-    from OCP.collections import (
-        IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher as TopTools_IndexedDataMapOfShapeListOfShape)
-    from OCP.collections import List_TopoDS_Shape
+    from nanocct.BOPAlgo import BOPAlgo_CheckerSI, BOPAlgo_CheckStatus
+    from nanocct.BRepAlgoAPI import BRepAlgoAPI_Check
+    from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
+    from nanocct.TopExp import TopExp
+    from nanocct.NCollection import (
+        NCollection_IndexedDataMap,
+        NCollection_List,
+    )
+    from nanocct.TopTools import TopTools_ShapeMapHasher
+    from nanocct.TopoDS import TopoDS_Shape
+    TopTools_IndexedDataMapOfShapeListOfShape = NCollection_IndexedDataMap[TopoDS_Shape, NCollection_List[TopoDS_Shape], TopTools_ShapeMapHasher]
 
     part._maps()
     if part.shape.wrapped is None or part.shape.wrapped.IsNull():
@@ -640,7 +644,7 @@ def _boolean_check(part: Any) -> tuple[bool, list[str], list[int], bool]:
     sound = bool(checker.IsValid())
     if not whole:
         crossing = BOPAlgo_CheckerSI()
-        arguments = List_TopoDS_Shape()
+        arguments = NCollection_List[TopoDS_Shape]()
         arguments.Append(part.shape.wrapped)
         crossing.SetArguments(arguments)
         crossing.SetNonDestructive(True)
@@ -660,10 +664,10 @@ def _boolean_check(part: Any) -> tuple[bool, list[str], list[int], bool]:
 
 
 def _solid(ctx: Context) -> dict[str, Any]:
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepClass3d import BRepClass3d
-    from OCP.TopAbs import TopAbs_SHELL
-    from OCP.TopExp import TopExp_Explorer
+    from nanocct.BRep import BRep_Tool
+    from nanocct.BRepClass3d import BRepClass3d
+    from nanocct.TopAbs import TopAbs_SHELL
+    from nanocct.TopExp import TopExp_Explorer
 
     from cad.build123d import _geometry
 
@@ -796,9 +800,9 @@ def _edge_points(edge: Any, step: float) -> np.ndarray:
 def _flat_ceilings(ctx: Context) -> list[dict[str, Any]]:
     if hasattr(ctx, "_ceilings"):
         return ctx._ceilings  # type: ignore[attr-defined]
-    from OCP.BRepClass import BRepClass_FaceClassifier
-    from OCP.gp import gp_Pnt
-    from OCP.TopAbs import TopAbs_IN, TopAbs_ON
+    from nanocct.BRepClass import BRepClass_FaceClassifier
+    from nanocct.gp import gp_Pnt
+    from nanocct.TopAbs import TopAbs_IN, TopAbs_ON
 
     found = []
     cos_flat = math.cos(math.radians(FLAT_DEG))
@@ -1094,9 +1098,9 @@ def _orientation(axis: np.ndarray) -> str:
 def _inside(ctx: Context, part: int, points: list[np.ndarray], solid: int | None = None) -> list[bool]:
     """Whether each point lies inside a solid of ``part`` (inside its ``solid``, where given): one classifier
     per solid, made once (making one is most of a query's cost on a large solid)."""
-    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
-    from OCP.gp import gp_Pnt
-    from OCP.TopAbs import TopAbs_IN
+    from nanocct.BRepClass3d import BRepClass3d_SolidClassifier
+    from nanocct.gp import gp_Pnt
+    from nanocct.TopAbs import TopAbs_IN
 
     cache = ctx.__dict__.setdefault("_classifiers", {})
     if part not in cache:
@@ -1244,9 +1248,9 @@ def _details(ctx: Context) -> dict[str, Any]:
 
 def _face_at(ctx: Context, part: int, point: np.ndarray) -> int:
     """The ordinal of the face of ``part`` nearest ``point``."""
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
-    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
-    from OCP.gp import gp_Pnt
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+    from nanocct.BRepExtrema import BRepExtrema_DistShapeShape
+    from nanocct.gp import gp_Pnt
 
     vertex = BRepBuilderAPI_MakeVertex(gp_Pnt(*map(float, point))).Vertex()
     best, found = math.inf, 1
@@ -1312,8 +1316,8 @@ def _clearances(ctx: Context) -> dict[str, Any]:
     """The least distance between each pair of bodies -- parts, and the solids of a part of several
     (``Context.bodies``) -- within ``reach``: their triangulations (thinned to a points budget) find the nearest
     faces, BRepExtrema measures those face pairs exactly."""
-    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
-    from OCP.Extrema import Extrema_ExtFlag_MIN
+    from nanocct.BRepExtrema import BRepExtrema_DistShapeShape
+    from nanocct.Extrema import Extrema_ExtFlag_MIN
 
     from cad.build123d import _geometry
 
@@ -1452,13 +1456,13 @@ def _grid(ctx: Context, part: int) -> tuple[Any, list[mo.Cavity], np.ndarray, fl
 
 
 def _inner_shells(ctx: Context, part: int) -> list[dict[str, Any]]:
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid
-    from OCP.BRepClass3d import BRepClass3d
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_SHELL
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_MakeSolid
+    from nanocct.BRepClass3d import BRepClass3d
+    from nanocct.BRepGProp import BRepGProp
+    from nanocct.GProp import GProp_GProps
+    from nanocct.TopAbs import TopAbs_FACE, TopAbs_SHELL
+    from nanocct.TopExp import TopExp_Explorer
+    import nanocct.TopoDS as TopoDS
 
     found = []
     for solid in ctx.parts[part].solids():

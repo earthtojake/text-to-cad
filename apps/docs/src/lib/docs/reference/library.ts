@@ -1,12 +1,12 @@
 /**
  * /docs/reference/library, "The cad library": the library's own description of its public names
- * (`library-reference.generated.json`, `python -m cad._internal.reference --docs`) set as one Markdown
- * page, as the command line's page is (`cli.ts`). Each name is a heading whose id is its dotted path
- * (`#cad.step.export`) and whose kind shows beside it (`{#id kind=...}`, read by `source.ts`), then
+ * (`library-reference.generated.json`, `python -m cad._internal.reference --docs`, which
+ * `scripts/generated/regenerate.py` writes) set as one Markdown page, as the command line's page is
+ * (`cli.ts`). Each name is a heading whose id is its dotted path
+ * (`#cad.step.read`) and whose kind shows beside it (`{#id kind=...}`, read by `source.ts`), then
  * its signature, and its docstring made Markdown (`text.ts`).
  */
 import generated from "../library-reference.generated.json";
-import { commandId } from "./cli";
 import { blocks, codeSpan, inline, table } from "./text";
 
 type Kind =
@@ -25,7 +25,6 @@ export type Member = {
   kind: Kind;
   signature?: string;
   summary?: string;
-  operation?: boolean;
   doc?: number;
   bases?: string[];
   type?: string;
@@ -134,7 +133,7 @@ const memberId = (member: Member, parent: string) =>
 const memberLabel = (member: Member, parent: string) =>
   member.kind === "decorator" && parent.endsWith(`.${member.name}`) ? `@${parent}` : `${parent}.${member.name}`;
 
-function memberMarkdown(member: Member, parent: string, level: number, out: string[], commands: Set<string>) {
+function memberMarkdown(member: Member, parent: string, level: number, out: string[]) {
   const id = memberId(member, parent);
   const path = member.kind === "decorator" && parent.endsWith(`.${member.name}`) ? parent : `${parent}.${member.name}`;
   out.push(heading(level, memberLabel(member, parent), id, member.kind));
@@ -143,22 +142,9 @@ function memberMarkdown(member: Member, parent: string, level: number, out: stri
   if (member.kind === "class" && member.signature && member.bases?.length) {
     out.push(`Bases: ${member.bases.map((base) => codeSpan(base)).join(", ")}.`);
   }
-  if (member.operation) {
-    // One to one with a command: `cad.step.export` is `cad step export`.
-    const command = path.replace(/\./g, " ");
-    const summary = member.summary ? `: ${inline(member.summary, { flags: true })}` : "";
-    out.push(
-      commands.has(command)
-        ? `The command [${codeSpan(command)}](/docs/reference/cli#${commandId(command)})${summary}.`.replace(/\.\.$/, ".")
-        : member.summary
-          ? inline(member.summary, prose)
-          : "",
-    );
-  } else if (member.summary) {
-    out.push(inline(member.summary, prose));
-  }
+  if (member.summary) out.push(inline(member.summary, prose));
   if (member.doc !== undefined) out.push(blocks(doc(member.doc), prose));
-  for (const child of member.members ?? []) memberMarkdown(child, path, Math.min(level + 1, 6), out, commands);
+  for (const child of member.members ?? []) memberMarkdown(child, path, Math.min(level + 1, 6), out);
 }
 
 const memberIds = (members: Member[] | undefined, parent: string): string[] =>
@@ -176,20 +162,20 @@ export function libraryIds() {
   ]);
 }
 
-/** The page: its title, what it is, and its Markdown. `commands` are the command line's commands. */
-export function libraryPage(version: string, commands: Set<string>) {
+/** The page: its title, what it is, and its Markdown. */
+export function libraryPage(version: string) {
   const out: string[] = [
-    "`cad` is the Python library a model is written with: `import cad`, then the document types, their decorators and their operations, and the integrations' helpers. A model's script runs with `cad run`, which puts this release of the library and the integrations the script imports on its path, so a script names no installation of its own.",
+    "`cad` is the Python library a model is written with: `import cad`, then the document types and their decorators, `cad.save` and `cad.export` for a shape the program holds, and the integrations' helpers. What is done to a file (inspect, snapshot, dfm, fea, a tool's checks) is the [`cad` command](/docs/reference/cli)'s, and the library has no function for it. A model's script runs with `cad run`, which puts this release of the library and the integrations the script imports on its path, so a script names no installation of its own.",
     `A program of your own that imports \`cad\` names the release exactly, \`cad==${version}\` (with an integration's extra, \`cad[build123d]==${version}\`): PyPI's \`cad\` project holds unrelated earlier releases an open requirement would pick. \`cad requirement\` prints the exact requirement for this release.`,
   ];
 
   out.push(heading(2, library.module, library.module, "module"));
   if (library.doc !== undefined) out.push(blocks(moduleDoc(library.doc, library.module), prose));
-  for (const member of library.names) memberMarkdown(member, library.module, 3, out, commands);
+  for (const member of library.names) memberMarkdown(member, library.module, 3, out);
 
   out.push(
     "## Document types",
-    "One object a type, each its decorator where it has one, its reader, its edit, and its operations, one to one with the `cad <type> <operation>` commands.",
+    "One object a type, each its decorator where it has one, its reader and its edit. What is done to a file of any type is the command's: `cad export`, `cad inspect`, `cad snapshot`, `cad dfm` and `cad fea`.",
     table(
       ["Object", "Type", "Members"],
       library.documentTypes.map((type) => [
@@ -204,7 +190,7 @@ export function libraryPage(version: string, commands: Set<string>) {
   for (const type of library.documentTypes) {
     out.push(heading(3, type.module, type.module, "object"));
     if (type.doc !== undefined) out.push(blocks(moduleDoc(type.doc, type.module), prose));
-    for (const member of type.members ?? []) memberMarkdown(member, type.module, 4, out, commands);
+    for (const member of type.members ?? []) memberMarkdown(member, type.module, 4, out);
   }
 
   out.push(
@@ -214,7 +200,7 @@ export function libraryPage(version: string, commands: Set<string>) {
   for (const integration of library.integrations) {
     out.push(heading(3, integration.module, integration.module, "module"));
     if (integration.doc !== undefined) out.push(blocks(moduleDoc(integration.doc, integration.module), prose));
-    for (const member of integration.members ?? []) memberMarkdown(member, integration.module, 4, out, commands);
+    for (const member of integration.members ?? []) memberMarkdown(member, integration.module, 4, out);
   }
 
   return {

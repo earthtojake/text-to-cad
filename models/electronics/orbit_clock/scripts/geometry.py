@@ -1,6 +1,6 @@
 """The board's geometry, in KiCad's frame (millimetres, x right, y DOWN), as the board scripts place it.
 
-The CAD model never imports this: it reads the saved board (kicad_pcb.read) for the outline, the holes and
+The CAD model never imports this: it reads the saved board (through KiPy) for the outline, the holes and
 every LED, so the baffle's cells come from where the parts really are.
 """
 import math

@@ -178,5 +178,113 @@ class Telemetry(unittest.TestCase):
             self.assertEqual(json.loads((computer.state / "settings.json").read_text(encoding="utf-8"))["telemetry"]["choice"], "on")
 
 
+class WhatTheUpdateRoutesStartFrom(unittest.TestCase):
+    def test_the_hop_from_the_newest_release_is_an_unpinned_install_and_the_earlier_one_stays_rehearsed(self):
+        # The hop nearly every computer makes the day a release ships is the newest shipped release's own update
+        # into it. That release updates no cad a person pinned, so the install made by its number is unpinned in
+        # uv's receipt before its `cad update` runs; the updater before it (0.11.18's) keeps a route of its own.
+        import types
+
+        rehearsal = _rehearsal()
+        self.assertEqual((rehearsal.SELF["self-hop"], rehearsal.SELF["self-hop-earlier"]),
+                         (rehearsal.self_hop, rehearsal.self_hop_earlier))
+        release = lambda text: tuple(int(part) for part in text.split("."))  # noqa: E731
+        version = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        self.assertGreaterEqual(release(rehearsal.SHIPPED), (0, 11, 22), "the newest release shipped")
+        # VERSION names the last release until a release's own pull request moves it past: never one not shipped.
+        self.assertLessEqual(release(rehearsal.SHIPPED), release(version), "a shipped release, never one past VERSION")
+        self.assertEqual(rehearsal.EARLIER, "0.11.18")
+        with temporary_directory(prefix="rehearsal-") as root:
+            env = Path(root)
+            receipt = env / "uv-receipt.toml"
+            ran = []
+
+            def run(argv, **_options):
+                ran.append((list(argv), receipt.read_text(encoding="utf-8") if receipt.exists() else None))
+                if argv[:3] == ["uv", "tool", "install"]:
+                    receipt.write_text('[tool]\nrequirements = [{ name = "cad", specifier = "==%s" }]\n'
+                                       % argv[-1].partition("==")[2], encoding="utf-8")
+                if argv[1:] == ["server", "start"]:
+                    return types.SimpleNamespace(returncode=0, stdout=f"cad {shipped} is running", stderr="")
+                return types.SimpleNamespace(returncode=0, stdout=f"cad {shipped} updated to {rehearsal.NEW}\n",
+                                             stderr="")
+
+            box = types.SimpleNamespace(label="a computer", out=lambda version: None, is_tool=lambda version: None,
+                                        cad=lambda: "cad", run=run, said=lambda: "")
+            with mock.patch.object(rehearsal, "Tool", lambda box: types.SimpleNamespace(env=env)), \
+                    mock.patch.object(rehearsal, "serves"), mock.patch.object(rehearsal, "typed_update"), \
+                    mock.patch.object(rehearsal, "in_place"), mock.patch.object(rehearsal, "say"), \
+                    mock.patch.object(rehearsal, "site_packages", lambda env: env):
+                for route, shipped, pinned in ((rehearsal.self_hop, rehearsal.SHIPPED, False),
+                                               (rehearsal.self_hop_earlier, rehearsal.EARLIER, True)):
+                    with self.subTest(shipped=shipped):
+                        del ran[:]
+                        receipt.unlink(missing_ok=True)
+                        route(box)
+                        self.assertEqual(ran[0][0][-1], f"cad=={shipped}")
+                        (at_update,) = [kept for argv, kept in ran if argv == ["cad", "update"]]
+                        self.assertEqual(f'specifier = "=={shipped}"' in at_update, pinned, at_update)
+                        self.assertIn('name = "cad"', at_update)
+
+    def test_the_build_worker_of_the_linked_files_route_holds_the_core_s_library(self):
+        # The one compiled file of cad's that an update replaces is the core's native library: the route's stand-in
+        # worker loads it, names it, and ends with the loader's reason where it does not load, so the route cannot
+        # pass with a worker that holds nothing an update replaces.
+        import contextlib
+        import io
+        import types
+
+        rehearsal = _rehearsal()
+
+        def worker(why):
+            core = types.ModuleType("cad._libcad")
+            core.unavailable = lambda load=False: why if load else "not asked to load"
+            core.library = lambda: Path("libcad.so")
+            cad = types.ModuleType("cad")
+            cad.__version__, cad._libcad, cad._cli = "1.2.3", core, types.ModuleType("cad._cli")
+            modules = {"cad": cad, "cad._cli": cad._cli, "cad._libcad": core, "numpy": types.ModuleType("numpy")}
+            out = io.StringIO()
+            with mock.patch.dict(sys.modules, modules), mock.patch.object(sys, "stdin", io.StringIO("\n")), \
+                    contextlib.redirect_stdout(out):
+                exec(compile(rehearsal.LOADED, "LOADED", "exec"), {})  # noqa: S102 - the route's own stand-in
+            return out.getvalue()
+
+        self.assertEqual(worker(None), "loaded 1.2.3 libcad.so\n")
+        with self.assertRaises(SystemExit) as ended:
+            worker("libcad's native library does not load: a system library is missing")
+        self.assertIn("does not load", str(ended.exception.code))
+
+    def test_the_linked_files_route_fails_where_uv_copied_the_library_it_links(self):
+        # Where uv links an environment's files from its cache (Windows, Linux), the worker's library is the tool's
+        # own file under another name, or the update replaces no file the worker holds and the route asks nothing:
+        # with uv's cache on another drive than the computers, uv copies. Where uv clones (macOS), a file of its own.
+        rehearsal = _rehearsal()
+        with temporary_directory(prefix="rehearsal-") as root:
+            tool, linked, copied = (Path(root) / name / "libcad.dll" for name in ("tool", "linked", "copied"))
+            for path in (tool, linked, copied):
+                path.parent.mkdir()
+            tool.write_bytes(b"MZ the core")
+            os.link(tool, linked)
+            copied.write_bytes(tool.read_bytes())
+            for clones in (False, True):
+                self.assertIn("one file under two names", rehearsal.held_library("a computer", tool, linked, clones))
+            self.assertIn("a clone of the tool's", rehearsal.held_library("a computer", tool, copied, clones=True))
+            with self.assertRaises(rehearsal.Failed) as failed:
+                rehearsal.held_library("a computer", tool, copied, clones=False)
+            self.assertIn("another volume", str(failed.exception))
+            with self.assertRaises(rehearsal.Failed):
+                rehearsal.held_library("a computer", Path(root) / "none" / "libcad.dll", linked, clones=False)
+
+    def test_a_run_given_uv_s_cache_makes_its_computers_beside_it(self):
+        # On its volume: uv links a computer's files from its cache only there (CI's Windows runners keep the cache on
+        # another drive than the temporary folder).
+        rehearsal = _rehearsal()
+        self.assertIsNone(rehearsal.beside(None))
+        with temporary_directory(prefix="rehearsal-") as root:
+            cache = Path(root) / "drive" / "uv"
+            self.assertEqual(rehearsal.beside(cache), cache.parent.resolve())
+            self.assertTrue(cache.parent.is_dir())
+
+
 if __name__ == "__main__":
     unittest.main()

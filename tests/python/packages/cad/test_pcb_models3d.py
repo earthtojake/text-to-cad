@@ -1,6 +1,7 @@
-"""A board's 3D models (``cad.engine.formats.kicad.models3d``): which STEP on this computer each model a footprint
+"""A board's 3D models (``cad.kicad._models3d``): which STEP on this computer each model a footprint
 names is, or why none is -- read only in the board's folder and the 3D libraries named, every real path inside
-them -- and what the plot payload carries of them (each part's models as written, the board's thickness).
+them. (What the page's plot payload carries of them, each part's models as written, is the page's KiCad reader's:
+``@cad/core``'s ``lib/kicad`` and its goldens.)
 
 Every tree here is written fresh in a temporary folder: a project folder, a library folder (standing in for
 KiCad's installed 3D library) and a folder outside both.
@@ -14,15 +15,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tests.python.support.kicad_board import MODELS, write_board
 from tests.python.support.paths import add_repo_path
 
 add_repo_path("packages/cad/src")
 
-from cad.engine.formats.kicad import models3d  # noqa: E402
-from cad.engine.formats.kicad.board_index import read_board, read_index  # noqa: E402
-from cad.engine.formats.kicad.models3d import library_roots, model_names, resolve_models  # noqa: E402
-from cad.engine.formats.kicad.plot import build_plot  # noqa: E402
+from cad.kicad import _models3d as models3d  # noqa: E402
+from cad.kicad._models3d import library_roots, model_names, resolve_models  # noqa: E402
 
 
 def touch(path: Path, text: str = "ISO-10303-21;\n") -> Path:
@@ -163,43 +161,16 @@ class Resolve(unittest.TestCase):
         found = models3d.standard_libraries("win32", {"ProgramFiles": str(programs)})
         self.assertEqual([Path(library).parts[-4] for library in found], ["10.0", "9.0", "8.0"])
 
-    def test_the_names_a_board_writes_are_the_ones_its_parts_carry(self) -> None:
-        # The table is keyed by these names and the plot payload's parts by the parser's: KiCad 5's bare
-        # name, a spaced "( model", and a quoted name's escapes (\n, \\, \") read the same on both sides.
+    def test_the_names_a_board_writes_are_the_ones_kicad_reads(self) -> None:
+        # KiCad 5's bare name, a spaced "( model", and a quoted name's escapes (\n, \\, \") as KiCad reads them,
+        # each name once.
         text = r'''(kicad_pcb (version 20171130)
  (module R_0603 (layer F.Cu) (at 10 10) (fp_text reference R1 (at 0 0) (layer F.SilkS))
   (model ${KISYS3DMOD}/Resistor_SMD.3dshapes/R_0603.wrl (at (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0))))
  (footprint "LED" (layer "F.Cu") (at 20 10) (property "Reference" "D1" (at 0 0) (layer "F.SilkS"))
   (model "${KIPRJMOD}/models\new\\led \"x\".step" (offset (xyz 0 0 0))) ( model "b.step") (model "b.step")))'''
-        parsed = [model.name for part in read_index(text).parts for model in part.models]
-        self.assertEqual(sorted(model_names(text)), sorted(set(parsed)))
-        self.assertEqual(len(model_names(text)), 3)
-
-
-class Payload(unittest.TestCase):
-    def test_a_parts_models_and_the_boards_thickness_ride_in_the_payload(self) -> None:
-        with tempfile.TemporaryDirectory() as folder:
-            board = write_board(Path(folder))
-            payload = build_plot(board)
-            index = read_board(board)
-        parts = {part["ref"]: part for part in payload["board"]["parts"]}
-        self.assertEqual(payload["board"]["thickness"], 1.6)
-        self.assertEqual(parts["R1"]["models"], [{"name": "${KICAD9_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.wrl"}])
-        self.assertEqual(parts["D1"]["models"], [{"name": "${KIPRJMOD}/models/led.step", "offset": [0.1, 0.0, 0.0],
-                                                  "rotate": [0.0, 0.0, 90.0]}])
-        self.assertNotIn("models", parts["J1"])
-        self.assertIn("led.step", MODELS["D1"])
-        self.assertEqual(index.part("D1").models[0].rotate, (0.0, 0.0, 90.0))
-
-    def test_a_kicad_5_offset_is_inches_and_a_hidden_model_says_so(self) -> None:
-        from cad.engine.formats.kicad import sexpr
-        from cad.engine.formats.kicad.board_index import _read_model
-
-        old = _read_model(sexpr.parse('(model "a.wrl" (at (xyz 0.1 0 0)) (scale (xyz 2 2 2)) (rotate (xyz -90 0 0)) hide)'))
-        self.assertEqual((old.offset, old.scale, old.rotate, old.hidden), ((2.54, 0.0, 0.0), (2.0, 2.0, 2.0), (-90.0, 0.0, 0.0), True))
-        new = _read_model(sexpr.parse('(model "b.step" (hide yes) (opacity 0.5) (offset (xyz 0 0 1)))'))
-        self.assertEqual((new.offset, new.hidden, new.opacity), ((0.0, 0.0, 1.0), True, 0.5))
-        self.assertFalse(_read_model(sexpr.parse('(model "c.step" (hide no))')).hidden)
+        self.assertEqual(["${KISYS3DMOD}/Resistor_SMD.3dshapes/R_0603.wrl", '${KIPRJMOD}/models\new\\led "x".step',
+                          "b.step"], model_names(text))
 
 
 if __name__ == "__main__":

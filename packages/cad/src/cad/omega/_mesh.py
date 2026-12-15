@@ -1,5 +1,5 @@
 """``mesh``: a GSL model meshed on request into a GLB, judged before it is handed over, and kept: the one mesh
-``cad gsl validate`` judges, ``cad gsl export`` writes and ``cad gsl snapshot`` draws.
+``cad inspect part.gsl`` judges, ``cad export part.gsl OUT`` writes and ``cad snapshot part.gsl OUT.png`` draws.
 
 A model is its field. What a person or an agent asks of it while it is being written -- how big, how heavy, how
 thin, what it looks like -- the field answers without a mesh (``cad run gsl eval``, ``cad run gsl render``), in
@@ -15,7 +15,7 @@ Three things make the mesh one that can be trusted and is not paid for twice:
   judged exactly as ``check`` judges an STL (``_check``: empty, open, non-manifold, inside-out, cut off at the
   ``@scene`` box, a volume outside the bracket the evaluator proves for the field). A mesh that fails is not
   written to ``out`` and not kept.
-- **The key.** A mesh that passed is kept in cad's cache (``cad.engine.places.cache_dir``, under ``omega``) by
+- **The key.** A mesh that passed is kept in cad's cache (``cad._state.places.cache_dir``, under ``omega``) by
   what made it: the model's bytes, the bytes of the files it imports, the values, the depth and the ``gsl``.
   Asked for again with nothing changed, it is copied, not meshed. The ``MESHES_KEPT`` used last are kept.
   What is written to ``out`` is whole or not there: it is copied beside it and moved into place.
@@ -94,8 +94,8 @@ def made_of(model: Path) -> tuple[dict[str, Any], tuple[tuple[Any, ...], ...]]:
     """What a model's field is made of, read once (``key``): its bytes' digest and, for each file it reads
     (``reads``), the name it has beside the model and its bytes' digest (None where it is missing, a folder's
     names where it is a package's folder). With it, the stat of each file as it was before it was read --
-    ``(path, inode, size, mtime_ns, ctime_ns)``, or ``(path,)`` where there was none --, which says when to read
-    them again (``cad_server.viewer.fields``)."""
+    ``(path, inode, size, mtime_ns, ctime_ns)``, or ``(path,)`` where there was none --, which says whether
+    they held while something was made of them (``cad._documents.field``)."""
     model = Path(model)
     stamps = [_stamp(model)]
     data = model.read_bytes()
@@ -173,7 +173,7 @@ def read_glb(path: Path):
     Positions are as stored (omega writes each body in the model's own millimetres, with no node transform)."""
     import numpy as np
 
-    from cad.engine.export.glb import MAGIC  # the container's magic, declared once, in the engine's writer
+    from cad._engine.export.glb import MAGIC  # the container's magic, declared once, in the engine's writer
 
     data = Path(path).read_bytes()
     try:
@@ -297,8 +297,9 @@ def _mesh(path: Path, out: Path | None, *, define: tuple[str, ...], depth: int |
 
     from cad._internal.atomic_replace import replace_atomic, temp_suffix, write_bytes_atomic
     from cad._internal.findings import FindingsReport
-    from cad._internal.validation_door import blocks, display_path, failed, resolved_target, result_from_findings
-    from cad.engine.places import cache_dir
+    from cad._internal.validation_door import blocks, failed, resolved_target, result_from_findings
+    from cad._internal.xml_common import display_path
+    from cad._state.places import cache_dir
     from cad.omega._check import SUFFIXES, Bracket, _judge, _judge_volume, bracket, measure
     from cad.omega._program import EXTRA, GSL, OmegaMissingError, find_gsl
 
@@ -311,7 +312,7 @@ def _mesh(path: Path, out: Path | None, *, define: tuple[str, ...], depth: int |
         return failed(target, "file not found")
     if out is not None and Path(out).suffix.lower() != ".glb":
         return failed(target, f"the mesh is written as a GLB, so out is a .glb, not {Path(out).name} "
-                              "(cad glb export converts the GLB to STL or 3MF)")
+                              "(cad export converts the GLB to STL or 3MF)")
     if depth is not None and depth < 1:
         return failed(target, f"depth is the mesher's octree depth, 1 or more (gsl's own is {DEFAULT_DEPTH}), "
                               f"not {depth}")

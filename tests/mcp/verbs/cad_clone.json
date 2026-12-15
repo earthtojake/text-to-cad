@@ -1,0 +1,68 @@
+{
+ "about": "cad_clone runs `cad clone LINK DST --json`: what was written, or its refusal. Here the remote is a port nothing listens on; what a clone answers is held where a remote answers it (tests/python/packages/cad/share).",
+ "files": {
+  "notes.txt": "no document\n"
+ },
+ "exchanges": [
+  {
+   "call": {
+    "name": "cad_clone",
+    "arguments": {
+     "link": "not a link",
+     "dst": "{work}/out"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "invalid_argument"
+   }
+  },
+  {
+   "call": {
+    "name": "cad_clone",
+    "arguments": {
+     "link": "http://127.0.0.1:9/p/abcdefghijklmnopqrstuv",
+     "dst": "{work}/out"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "invalid_argument"
+   }
+  },
+  {
+   "call": {
+    "name": "cad_clone",
+    "arguments": {
+     "link": "http://127.0.0.1:9/p/0a1b2c3d-0000-4000-8000-00000000000a",
+     "dst": "{work}/notes.txt"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "invalid_argument"
+   }
+  },
+  {
+   "call": {
+    "name": "cad_clone",
+    "arguments": {
+     "link": "http://127.0.0.1:9/p/0a1b2c3d-0000-4000-8000-00000000000a",
+     "dst": "{work}/out"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "failed"
+   }
+  }
+ ]
+}

@@ -11,15 +11,15 @@ it, and the clipping made of it is kept.
 import io
 
 import build123d as bd
-from cad import memo
+from cad.build123d import memo
 
 from lib.phalanx_continuous_r5 import make_phalanx as make_continuous
 
 
 @memo
 def warm_host():
-    from OCP.STEPControl import STEPControl_Reader
-    from OCP.TopoDS import TopoDS
+    from nanocct.STEPControl import STEPControl_Reader
+    import nanocct.TopoDS as TopoDS
 
     buffer = io.BytesIO()
     bd.export_step(make_continuous(45, 18, label="middle_proximal_frame"), buffer)

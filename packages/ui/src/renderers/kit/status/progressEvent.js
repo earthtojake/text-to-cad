@@ -17,7 +17,7 @@ export function isProgressEvent(frame) {
     && typeof frame.stage === "string" && STAGE.test(frame.stage);
 }
 
-/** The locale key of an event's stage: `progress.build.body`. */
+/** The locale key of an event's stage: `progress.import.read`. */
 export function progressKey(frame) {
   return `progress.${frame.kind}.${frame.stage}`;
 }

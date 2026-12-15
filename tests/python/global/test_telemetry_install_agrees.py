@@ -1,5 +1,5 @@
 """The sender and the receiver agree on ``install`` and ``install_failure``: every shape cad's telemetry makes of a run
-of ``cad plugin install`` or ``cad plugin update`` (``cad_server/analytics.py``: ``install``, sent by its real sender)
+of ``cad plugin install`` or ``cad plugin update`` (``cad/_telemetry/recorder.py``: ``install``, sent by its real sender)
 is read by the real receiver (``apps/api/src/events.mjs``: ``rowsOf``) and made the PostHog events a dashboard reads
 (``posthog.mjs``: ``eventOf``), each app where the install failed under a name of its own (``plugin_app``: a row's
 ``app`` is the agent app running cad), and no app where it went well named at all. A word one end has and the other
@@ -64,8 +64,8 @@ class InstallSenderAndReceiverAgree(unittest.TestCase):
     def runs(self) -> list[dict]:
         """Runs covering every word: each beginner, logo and colour, ended each way, and between them every app of
         cad's table with every status and, failed, every reason; seconds none, a fraction, and past the most."""
-        from cad_server import analytics
-        from cad_server.plugin.apps import APPS
+        from cad._telemetry import recorder as analytics
+        from cad._plugin.apps import APPS
 
         most = analytics.MAX_INSTALL_SECONDS
         done = itertools.cycle([(app.key, status, None, seconds)
@@ -90,9 +90,9 @@ class InstallSenderAndReceiverAgree(unittest.TestCase):
         return runs
 
     def test_every_run_the_sender_makes_is_one_the_receiver_reads(self) -> None:
-        from cad_server import analytics
-        from cad_server._internal import telemetry_send
-        from cad_server.plugin.apps import APPS
+        from cad._telemetry import recorder as analytics
+        from cad._telemetry import send as telemetry_send
+        from cad._plugin.apps import APPS
 
         settings = analytics.settings_path()
         analytics.choose(True, by="cli", path=settings)
@@ -148,8 +148,8 @@ class InstallSenderAndReceiverAgree(unittest.TestCase):
         """Why the sender decides from its apps whether a run that ended ended well, sends whole seconds, names an app
         only where it failed, always with why, and merges rows alike: the receiver refuses each of the others, and a
         batch refused is dropped whole. A run its deadline stopped is read with whatever it had found."""
-        from cad_server import analytics
-        from cad_server._internal import telemetry_send
+        from cad._telemetry import recorder as analytics
+        from cad._telemetry import send as telemetry_send
 
         settings = analytics.settings_path()
         analytics.choose(True, by="cli", path=settings)

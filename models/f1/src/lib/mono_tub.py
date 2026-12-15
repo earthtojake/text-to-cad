@@ -683,8 +683,8 @@ _BOSSES = (
 
 
 def _n_faces(shape) -> int:
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp_Explorer
+    from nanocct.TopAbs import TopAbs_FACE
+    from nanocct.TopExp import TopExp_Explorer
 
     n, ex = 0, TopExp_Explorer(shape.wrapped, TopAbs_FACE)
     while ex.More():

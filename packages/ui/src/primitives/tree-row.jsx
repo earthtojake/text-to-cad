@@ -4,8 +4,8 @@ import { ChevronRight } from 'lucide-react';
 import { cn } from '@cad/ui/utils';
 import { DESKTOP_SCALE, PHONE_SCALE, scaleFor } from '../lib/scale.js';
 
-// Every tree's row is one compact line at THE scale (`globals.css`): a list's small row (`--cad-row-sm`, 24px
-// on a desktop) in 12px text, a list of the view's panel a row (`--cad-row`, 28px) in the panel's one text size
+// Every tree's row is one compact line at THE scale (`globals.css`): a list outside the panel a small row (`--cad-row-sm`,
+// 24px on a desktop) in 12px text, a list of the view's panel a row (`--cad-row`, 28px) in the panel's one text size
 // (`dense`: `--cad-text-panel`); a phone's both 36px, from the scale, never from the row.
 export const TREE_ROW_HEIGHT = DESKTOP_SCALE.rowSm;
 export const TREE_ROW_DENSE_HEIGHT = DESKTOP_SCALE.row;
@@ -15,7 +15,7 @@ export const TREE_ROW_TOUCH_HEIGHT = PHONE_SCALE.row;
 export const useTreeRowHeight = () => scaleFor(useViewerMobile()).row;
 /** What each level of a tree adds to a row's indent: little, its rows hung from a faint line under each owner's glyph. */
 export const TREE_INDENT_PX = 10;
-/** A row's left padding where whoever holds the rows sets none: the default of `--tree-row-pad`. */
+/** A row's left padding where its panel sets none: the default of `--tree-row-pad`. */
 export const TREE_ROW_INSET_PX = 5;
 /** A row's glyph — its disclosure chevron, its kind's icon — small and light, 12px. */
 export const TREE_GLYPH_CLASS = 'size-3 shrink-0 text-muted-foreground/70';
@@ -34,7 +34,7 @@ export const TREE_ROW_NAME_CLASS = 'tree-row-name flex h-full min-w-0 flex-1 ite
 // Where a row's geometry comes from: whoever holds the rows sets these once (the view's panel, `PanelSurface.jsx`:
 // its rows hang half its inset out past it, `--tree-row-hang`, their fill reaching that far, and pad half its inset,
 // `--tree-row-pad`, so their first glyph stands on the inset and their last action's glyph ends the inset from the
-// right, `--tree-row-actions-pad`); by default rows hang out by nothing.
+// right, `--tree-row-actions-pad`); the defaults are a list's outside the panel, whose rows hang out by nothing.
 const PAD = `var(--tree-row-pad, ${TREE_ROW_INSET_PX}px)`;
 const HANG = 'var(--tree-row-hang, 0px)';
 const GLYPH = 'var(--tree-row-glyph, 12px)';

@@ -14,9 +14,9 @@ import { ControlUsageProvider } from '../../../dist/usage/controls.js';
 import { MEASURE_FILTER_DEFAULT } from '../../../dist/renderers/kit/tools/measure/measureFilter.js';
 import { presentXbfTree, xbfPickFrontier } from '../../../dist/renderers/xbf/xbfTree.js';
 import { useXbfSelectionChips, xbfAreaText, xbfDescriber, xbfMassText, xbfMeasurementRows, xbfTipper, xbfVolumeText } from '../../../dist/renderers/xbf/xbfChips.js';
-import { nextSelectionIds, selectGeometryMode, tangentChain, treeShape, withTangentChains, xbfGeometryPicks } from '../../../dist/renderers/xbf/xbfSelectionFilter.js';
+import { nextSelectionIds, selectGeometryMode, treeShape, xbfGeometryPicks } from '../../../dist/renderers/xbf/xbfSelectionFilter.js';
 import { NO_EXPANSION, openRows, personsRows, shutOpenedBy, toggleRow } from '../../../dist/renderers/xbf/xbfExpansion.js';
-import { xbfModelMenu, xbfPartMenu, xbfTangentSources, xbfTopologyMenu } from '../../../dist/renderers/xbf/xbfMenus.js';
+import { xbfModelMenu, xbfPartMenu, xbfTopologyMenu } from '../../../dist/renderers/xbf/xbfMenus.js';
 import { assemblyPartMenuEntries, viewportMenuEntries } from '../../../dist/renderers/xbf/xbfMenuItems.js';
 import { selectRenderer } from '../../../dist/file-viewer/registry.js';
 import { createXbfRenderer } from '../../../dist/renderers/xbf/index.js';
@@ -793,50 +793,24 @@ it("the menus are a STEP's: a part's offers Copy Reference, Select, Isolate, Hid
   expect([model.showShowAll, model.showExpandCollapse, model.copyText]).toEqual([true, true, '']);
 });
 
-it("the view's menu offers Select tangent faces over a face or while faces are selected, tangent edges likewise, each adding the chain to the selection", () => {
+it("the view's menu over a face or an edge offers its reference, Select and the framing; over empty space, the model's", () => {
   const tree = presentXbfTree(structure);
   const words = (entries: any[]) => entries.map((entry: any) => `${entry.separatorBefore ? '| ' : ''}${typeof entry.label === 'string' ? entry.label : entry.label.props.children}`);
-  const actions = { onSelectTangentFaces: vi.fn(), onSelectTangentEdges: vi.fn() };
-  // The view's menu as `XbfRenderer` asks for it: the menu under the press, with what the actions take from.
-  const over = (menu: any, pressed: string, selectedElementIds: string[]) =>
-    viewportMenuEntries({ ...menu, ...xbfTangentSources({ pressed, selectedElementIds }) }, { actions });
-  const face = (selectedElementIds: string[]) => xbfTopologyMenu({ elementId: 'i0/face/2', label: 'Face 2', selectedElementIds, copyText: 'ref', zoomSelectionAvailable: false });
-  const edge = (selectedElementIds: string[]) => xbfTopologyMenu({ elementId: 'i0/edge/7', label: 'Edge 7', selectedElementIds, copyText: 'ref', zoomSelectionAvailable: true });
+  const face = xbfTopologyMenu({ elementId: 'i0/face/2', label: 'Face 2', selectedElementIds: [], copyText: 'ref', zoomSelectionAvailable: false });
+  expect(words(viewportMenuEntries(face, {}))).toEqual(['Copy Reference', '| Select', '| Zoom to fit', 'Zoom to selection']);
+  const edge = xbfTopologyMenu({ elementId: 'i0/edge/7', label: 'Edge 7', selectedElementIds: ['i0/face/2', 'i0/edge/7'], copyText: 'ref', zoomSelectionAvailable: true });
+  expect(words(viewportMenuEntries(edge, {}))).toEqual(['Copy Reference', '| Deselect', '| Zoom to fit', 'Zoom to selection']);
   const space = xbfModelMenu({ tree, assembly: true, expandedIds: [], hiddenCount: 0, zoomSelectionAvailable: true });
-  // Over a face, nothing selected: its tangent faces, in the pick group, and no tangent edges.
-  const onFace = over(face([]), 'i0/face/2', []);
-  expect(words(onFace)).toEqual(['Copy Reference', '| Select', 'Select tangent faces', '| Zoom to fit', 'Zoom to selection']);
-  onFace.find((entry: any) => entry.id === 'select-tangent-faces').onSelect();
-  expect(actions.onSelectTangentFaces.mock.calls[0][0]).toMatchObject({ tangentFaceIds: ['i0/face/2'], tangentEdgeIds: [] });
-  // Over an edge while a face is selected: both, the edge's from the edge pressed, the faces' from the face selected.
-  const onEdge = over(edge(['i0/face/2']), 'i0/edge/7', ['i0/face/2']);
-  expect(words(onEdge)).toEqual(['Copy Reference', '| Select', 'Select tangent faces', 'Select tangent edges', '| Zoom to fit', 'Zoom to selection']);
-  onEdge.find((entry: any) => entry.id === 'select-tangent-edges').onSelect();
-  expect(actions.onSelectTangentEdges.mock.calls[0][0]).toMatchObject({ tangentFaceIds: ['i0/face/2'], tangentEdgeIds: ['i0/edge/7'] });
-  // Over empty space while edges are selected: tangent edges open the menu; with nothing of either selected, neither shows.
-  expect(words(over(space, '', ['i0/edge/7', 'i0/edge/9'])).slice(0, 2)).toEqual(['Select tangent edges', '| Expand all']);
-  expect(words(over(space, '', [])).some(word => word.includes('tangent'))).toBe(false);
-  expect(words(over(xbfPartMenu({ tree, nodeId: 'i3', assembly: true, hiddenIds: [], isolatedIds: [], selectedNodeIds: [], expandedIds: [],
-    copyText: 'ref', zoomSelectionAvailable: false }), '', [])).some(word => word.includes('tangent'))).toBe(false);
-  // Running one adds each chain, as its part's groups say, after what was selected; a face its groups say nothing of is itself alone.
-  const groups = { faces: { 1: 0, 2: 5, 3: 5, 4: 5 }, edges: { 7: 2, 8: 2, 9: 3 } };
-  const element = (id: string) => { const [instance, kind, ordinal] = id.slice(1).split('/'); return { id, kind, instance: Number(instance), ordinal: Number(ordinal) }; };
-  expect(tangentChain(element('i0/face/2'), groups)).toEqual(['i0/face/2', 'i0/face/3', 'i0/face/4']);
-  expect(tangentChain(element('i1/edge/8'), groups)).toEqual(['i1/edge/7', 'i1/edge/8']);
-  expect(tangentChain(element('i0/face/6'), groups)).toEqual(['i0/face/6']);
-  expect(tangentChain(element('i0/face/2'), null)).toEqual(['i0/face/2']);
-  expect(withTangentChains(['i3', 'i0/face/3'], [tangentChain(element('i0/face/2'), groups), tangentChain(element('i0/edge/9'), groups)]))
-    .toEqual(['i3', 'i0/face/3', 'i0/face/2', 'i0/face/4', 'i0/edge/9']);
+  expect(words(viewportMenuEntries(space, {}))).toEqual(['Expand all', 'Collapse all', '| Zoom to fit', 'Zoom to selection']);
 });
 
-it('an .xbf and a STEP have the engine document renderer, prepared from the catalog entry', async () => {
-  let disposed = 0;
-  const client = { resolveEntry: async (path: string) => ({ file: path, kind: 'xbf' }), createRenderSession: () => ({ dispose: () => { disposed += 1; } }) } as never;
+it('an .xbf and a STEP have the xbf renderer, prepared with the CAD service its document is read through', async () => {
+  const client = { documents: { open: async () => { throw new Error('the view opens its document itself'); } } } as never;
   const xbf = createXbfRenderer({ client });
   const file = (path: string) => ({ path, name: path, kind: 'file', size: 1, extension: path.split('.').at(-1), mediaType: 'cad' });
   expect(xbf.id).toBe('xbf');
   for (const path of ['arm.xbf', 'arm.step', 'ARM.STP']) expect(selectRenderer([xbf], file(path) as never)).toBe(xbf);
   const prepared = await xbf.prepare({ file: file('arm.xbf'), source: {}, signal: new AbortController().signal } as never);
+  expect(typeof prepared.Component).toBe('function');
   prepared.dispose?.();
-  expect(disposed).toBe(1);
 });

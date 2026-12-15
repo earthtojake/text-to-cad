@@ -8,15 +8,15 @@ from typing import Any
 
 import build123d as bd
 
-import cad
 from cad.build123d import _dfm_brep
+from tests.python.support import shape_checks
 
 A = bd.Align
 BOTTOM = (A.CENTER, A.CENTER, A.MIN)
 
 
 def _check(shape: Any, **options: Any) -> Any:
-    return cad.build123d.molding(shape, material=options.pop("material", "abs"), **options)
+    return shape_checks.molding(shape, material=options.pop("material", "abs"), **options)
 
 
 def _face(result: Any, shape: Any, location: str) -> Any:

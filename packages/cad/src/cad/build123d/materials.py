@@ -1,7 +1,7 @@
 """``cad.build123d.materials``: named looks for what bd_materials' catalogue lacks.
 
 Printed circuit boards and their parts, and the common process finishes, as scalar looks that the
-viewer, an OCCT still and a GLB all draw (no texture maps: a part's mesh has no UVs)::
+viewer, a still and a GLB all draw (no texture maps: a part's mesh has no UVs)::
 
     from cad.build123d import materials
 

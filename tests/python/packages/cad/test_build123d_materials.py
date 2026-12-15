@@ -13,8 +13,8 @@ from pathlib import Path
 from bd_materials import FinishedMaterial
 
 from cad.build123d import materials
-from cad.engine import build as engine_build
-from cad.engine import document
+from cad._engine import build as engine_build
+from cad._engine import document
 
 # Every factory at its defaults, and the parameters each takes.
 VARIANTS = {name: f"materials.{name}()" for name in materials.__all__} | {
@@ -113,7 +113,7 @@ class NamedLooksTest(unittest.TestCase):
 
     def test_importing_the_module_loads_no_material_library_and_a_bad_choice_is_refused_by_name(self):
         code = ("import sys, cad.build123d.materials;"
-                "print([m for m in ('bd_materials', 'threejs_materials', 'OCP') if m in sys.modules])")
+                "print([m for m in ('bd_materials', 'threejs_materials', 'nanocct') if m in sys.modules])")
         found = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
         self.assertEqual(found.stdout.strip(), "[]")
         import cad.build123d
