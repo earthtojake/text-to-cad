@@ -1,0 +1,1 @@
+Design a 50 x 30 x 5 mm mounting plate with two 5 mm through holes 30 mm apart and 2 mm rounded vertical edges. Export it as STL. Then use the fab-quote skill to compare what 5 of them would cost to 3D print at JLCPCB, PCBWay, Craftcloud and Sculpteo. I agree to the STL being uploaded to those four vendors.
