@@ -1,11 +1,8 @@
 # PMI
 
-An engine document's PMI — its product and manufacturing information: dimensions with their
-tolerances or limits, datum features, geometric tolerances (GD&T) and numbered notes, with each
-part's named views — in the CAD viewer: read from the document,
-drawn on the model, picked, hidden, walked view by view, and asked for. It is the document's own,
-not the person's: ink (Pencil and Shapes, [annotation](annotation.md)) is a note on a view and goes
-with a prompt; PMI is what the part is made to, and goes with the part.
+The CAD viewer reads product and manufacturing information (PMI) from the document. It shows
+dimensions with tolerances or limits, datums, geometric tolerances, numbered notes and named views.
+PMI travels with the part. Ink from the [Draw tool](annotation.md) travels with a prompt.
 
 The document is made from code. A model declares its PMI with `cad.build123d`'s calls, each that
 writes an AP242 entity named after it (`annotate(body, datum("A", ...), dimensional_location(...),
@@ -126,10 +123,9 @@ built: while Explode or a pose moves the parts they are not drawn, and the tab s
 
 ## The MBD panel
 
-The PMI tab (`xbf/pmi/PmiSection.jsx`) is read as a machinist reads a drawing: under a line of New
-and the eye of them all, four groups, each under a static heading with a rule above all but the
-first, none folding ([settings UI](settings-ui.md)), each there only where it has something (a
-document with no annotation, note or view at all says "No PMI yet" instead):
+The [panel](viewer-ux.md#the-panel) has a PMI tab (`xbf/pmi/PmiSection.jsx`). Below New and the
+visibility control, it shows up to three groups with fixed headings. Empty groups are omitted.
+If all three are empty, the tab says "No PMI yet".
 
 - **Views**: a row per view, its glyph, its name and what it shows ("4 annotations", or "All" for
   one that names none), each part's said where several parts have views (two may share a name).
