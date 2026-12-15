@@ -165,6 +165,9 @@ first thing to fix. Then check the change the way it can be checked:
 | A part made by a named process | Its manufacturing check ([below](#can-it-be-made)) |
 
 - A snapshot shows arrangement and appearance; a number comes from the geometry, never from a picture.
+- Before modelling from reference images, note which views show subtle curvature, transitions
+  between surfaces, shallow recesses or changes in profile. Mark what you cannot tell as unknown.
+  Check those features by comparing each reference with a snapshot from the same angle.
 - Review an assembly from the inside out: a part alone before it is placed, then the parts that move
   together, then a joint at both ends of its travel, and only then the whole, from behind as well as
   the front. A cover that half encloses what it covers is a few pixels of the whole model's picture
