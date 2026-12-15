@@ -62,7 +62,7 @@ A program that holds a shape -- a script with no model, a REPL, a notebook -- sa
 `cad.save(shape, "plate.xbf")` (**Shapes handed over**): a document made of it, its `.xbf` written by the
 engine and read as any model's, exportable, and returned as a handle whose `.shape` is the shape passed.
 
-`import build123d as bd` binds at once: the library makes the import of `build123d` and `OCP` lazy
+`import build123d as bd` binds at once: the library makes the import of `build123d` lazy (nanocct, the kernel binding under it, is lazy itself)
 (its `cad.pth`, run at interpreter start in the environment the library is
 installed in, and `import cad` in a checkout), so the kernel loads on the first attribute anything
 reads from it -- in the worker, for a build it runs, and never in a run of the script

@@ -277,12 +277,12 @@ _EXITING = re.compile(r"^" + re.escape(EXITING) + r".*\n?", re.M)
 
 def _exiting() -> str:
     """The threads still running as the interpreter exits, and the native libraries this process loaded that may
-    keep threads of their own (libcad's core, OCCT's own through OCP)."""
+    keep threads of their own (libcad's core, OCCT's own through nanocct)."""
     threads = [f"{thread.name}{'' if thread.daemon else ' (not daemon)'}" for thread in threading.enumerate()
                if thread is not threading.main_thread()]
     occt = sys.modules.get("cad._libcad")
     libraries = [name for name, loaded in (("libcad's core", occt is not None and getattr(occt, "_loaded", None)),
-                                           ("OCP", "OCP" in sys.modules)) if loaded]
+                                           ("nanocct", "nanocct" in sys.modules)) if loaded]
     return f"threads {threads or 'none'}; native libraries {libraries or 'none'}"
 
 

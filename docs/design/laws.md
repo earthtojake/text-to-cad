@@ -34,7 +34,7 @@ These words mean one thing each, in the code, the commands and every document.
   line wrote (`cad orcaslicer thumbnails plate_1.gcode --image part.png`).
 - **Dependency**: one installable package or binary, named only in the distribution's metadata and lock
   files, never in the API, the CLI or the docs. It becomes an integration only when we write code for that
-  tool: OCP is a dependency of `build123d`, not an integration.
+  tool: nanocct is a dependency of `build123d`, not an integration.
 - **Producer**: code that makes a document type from some input. Many integrations can produce one type.
   Each type documents the content it carries, and each producer states which parts of it it provides.
 - **Edit**: code that changes a native file of a type in place, in the caller's process, rather than
@@ -81,11 +81,11 @@ B-rep document's stress study (`cad fea FILE --study STUDY --out DIR`, meshed by
 CalculiX's ccx, its results a folder of standard files); a mechanism's joint stops found from its geometry
 (`cad inspect FILE --ranges`, each joint swept against its parts); and engineering drawings (`@eng_drawing`).
 
-**MAY DEPEND ON** — the Python ecosystem it declares (OCP/build123d lazily, never at
+**MAY DEPEND ON** — the Python ecosystem it declares (nanocct/build123d lazily, never at
 `import cad`), and nothing of the commands' side (law 3). Never app code, never JavaScript.
 Its one required dependency is numpy, the meshes' arrays: what the commands' side imports of it -- the
 document model, the protocol a client speaks, the build's words -- imports no CAD kernel. The
-kernel (OCP, build123d, bd_materials, threejs-materials, matplotlib, shapely) is its `build123d`
+kernel (nanocct, build123d, bd_materials, threejs-materials, matplotlib, shapely) is its `build123d`
 extra, which cad installs, on first need, into the environment its kernel processes run in
 (the design page **Running a model**). `cad run` runs a program as `uv run` does, in an environment cad
 makes for it: the library pinned at the installation's release with the integrations the program's
@@ -820,7 +820,7 @@ do not balance. `_internal/fea/` solves one kind of study: linear elastic stress
 
 Three integrations run it. The kernel reads the B-rep. The mesher is `netgen` (`cad[netgen]`), installed
 only where netgen publishes wheels (macOS, Linux x86_64 and Windows x86_64; elsewhere a solve refuses,
-naming the platform) and always run in a process of its own, since its OpenCascade and OCP's cannot
+naming the platform) and always run in a process of its own, since its OpenCascade and nanocct's cannot
 share one. The solver is `calculix` (`cad[calculix]`): CalculiX's own `ccx`, which the `cad-ccx` package
 carries for each platform (conda-forge's build, unmodified, pinned exactly), found by the integration's
 probe: `CAD_CCX` names another (2.20 or newer), and a `ccx` on PATH is never run. It runs headless, on

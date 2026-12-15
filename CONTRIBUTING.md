@@ -73,7 +73,7 @@ scripts/bundle/bundle.sh     # the viewer's client and the CAD app's page, as th
 
 A snapshot is drawn in software and needs no display
 ([The viewer and the snapshot](docs/design/viewer-and-snapshot.md) says
-how). On a server or in a container, install the OpenGL library the CAD kernel links against (OCP loads
+how). On a server or in a container, install the OpenGL library the CAD kernel links against (nanocct loads
 it, though nothing draws through it) and the font the stills set their text in. No package suite needs a
 display.
 

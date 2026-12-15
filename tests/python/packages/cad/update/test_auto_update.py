@@ -3580,7 +3580,7 @@ class DoctorTest(Case):
     def json_check(self, name: str) -> dict:
         from cad._cli import doctor
 
-        with mock.patch.object(doctor, "_probe_kernel", return_value=(doctor.KERNEL_OK, "/site/OCP.pyd")):
+        with mock.patch.object(doctor, "_probe_kernel", return_value=(doctor.KERNEL_OK, "/site/nanocct/__init__.py")):
             code, out, _err = self.cli("--json", main=doctor.main)
         return next(check for check in json.loads(out)["checks"] if check["name"] == name)
 
@@ -3659,7 +3659,7 @@ class DoctorTest(Case):
         from cad._cli import doctor
 
         def fix() -> list:
-            with mock.patch.object(doctor, "_probe_kernel", return_value=(doctor.KERNEL_OK, "/site/OCP.pyd")):
+            with mock.patch.object(doctor, "_probe_kernel", return_value=(doctor.KERNEL_OK, "/site/nanocct/__init__.py")):
                 _code, out, _err = self.cli("--json", main=doctor.main)
             checks = json.loads(out)["checks"]
             self.assertNotIn("fix", [check["name"] for check in checks[:-1]], "the last check alone")
@@ -4692,7 +4692,7 @@ class NoticeTest(Case):
             for argv in (("cache", "dir", "--help"), ("cache", "dir", "--json"), ("doctor",), ("update", "auto", "status"),
                          ("telemetry",), ("requirement",)):
                 with self.subTest(argv=argv), mock.patch("cad._cli.doctor._probe_kernel",
-                                                         return_value=("ok", "/site/OCP.pyd")):
+                                                         return_value=("ok", "/site/nanocct/__init__.py")):
                     _code, out, err = self.run_cad(*argv)
                     self.assertNotIn(line, out + err)
             with mock.patch("cad._cli._output_gone", return_value=True):

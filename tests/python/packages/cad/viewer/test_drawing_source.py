@@ -150,7 +150,7 @@ try:
     later = json.loads(ask(api)[2])
     assert later['version'] != opened['version'], later
     assert ask(api + '/drawing')[0] == 404
-    loaded = sorted(name for name in sys.modules if name.split('.')[0] in ('OCP', 'build123d', 'ezdxf'))
+    loaded = sorted(name for name in sys.modules if name.split('.')[0] in ('nanocct', 'build123d', 'ezdxf'))
     assert not loaded, loaded
 finally:
     server.stop()

@@ -482,7 +482,7 @@ class RealTest(unittest.TestCase):
         self.assertEqual(building.program("python", "bracket.py", "bracket")[1:],
                          ["-P", "-m", "cad._internal.program", "--build", "--json", "bracket.py", "bracket"])
         asked = ("import sys\nfrom cad._internal import program\ncode = program.build(['--json', 'bracket.py'])\n"
-                 "print('kernel:', sorted(name for name in ('OCP', 'build123d.topology', 'numpy') if name in "
+                 "print('kernel:', sorted(name for name in ('nanocct', 'build123d.topology', 'numpy') if name in "
                  "sys.modules), file=sys.stderr)\nraise SystemExit(code)\n")
         ran = scratch.run([sys.executable, "-P", "-c", asked], seconds=300)
         self.assertEqual(ran.exit, 0, ran.stderr)

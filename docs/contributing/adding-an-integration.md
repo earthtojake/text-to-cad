@@ -50,7 +50,7 @@ KiCad's boards and the `kicad` integration together.
 
 cad supports a tool only where cad's own code calls it (law 24). A dependency, one package or binary,
 is named in `pyproject.toml` and the lock file alone, never in the API, the CLI or the docs, until we
-write code for that tool: OCP is a dependency of `build123d`, not an integration.
+write code for that tool: nanocct is a dependency of `build123d`, not an integration.
 
 | Kind | What it is | Examples | An integration? |
 | --- | --- | --- | --- |

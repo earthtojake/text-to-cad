@@ -12,7 +12,7 @@
 # directory happened to be adjacent. Those all pass locally and break for the person who
 # installed it.
 #
-# The scratch venv reuses the repo venv's heavy dependencies (OCP, build123d) rather than
+# The scratch venv reuses the repo venv's heavy dependencies (nanocct, build123d) rather than
 # reinstalling half a gigabyte -- but the wheels' own packages must WIN over the repo's
 # editable ones, or this would silently test the source tree again. See _link_repo_deps.
 #
@@ -67,8 +67,8 @@ fi
 # The wheels are installed with --no-deps and reuse this interpreter's heavy packages, so it
 # must actually have them; otherwise the failure surfaces much later in a build that
 # cannot import its kernel.
-if ! "$PYTHON_BIN" -c "import OCP, build123d" >/dev/null 2>&1; then
-  echo "$PYTHON_BIN cannot import OCP/build123d; installed-mode checks need the CAD deps." >&2
+if ! "$PYTHON_BIN" -c "import nanocct.all, build123d" >/dev/null 2>&1; then
+  echo "$PYTHON_BIN cannot import nanocct/build123d; installed-mode checks need the CAD deps." >&2
   exit 1
 fi
 
@@ -155,7 +155,7 @@ step "Install them together into a scratch venv"
 "$VENV/bin/python" -m pip install --quiet --no-deps "${installing[@]}"
 
 _link_repo_deps() {
-  # Expose the repo venv's site-packages for OCP/build123d/etc WITHOUT letting its editable
+  # Expose the repo venv's site-packages for nanocct/build123d/etc WITHOUT letting its editable
   # packages win. A plain path line in a .pth is sys.path.append, so it lands AFTER this
   # venv's own site-packages (where the wheels are) and its .pth files are not processed --
   # which is what keeps the editable packages out.
@@ -204,9 +204,9 @@ PTH="$scratch_sp/cad.pth"
 [ "$(grep -v '^#' "$scratch_sp/cad.start")" = "cad._internal.lazy_kernel:install" ] \
   || fail "cad.start is not in $scratch_sp, naming the finder"
 # Bound, not loaded: the kernel is untouched until an attribute is read from it.
-lazy="$(cd "$EMPTY" && "$VENV/bin/python" -c "import build123d as bd; import sys; print('OCP' in sys.modules)")"
+lazy="$(cd "$EMPTY" && "$VENV/bin/python" -c "import build123d as bd; import sys; print('nanocct' in sys.modules)")"
 [ "$lazy" = "False" ] || fail "import build123d loaded the kernel ($lazy)"
-loaded="$(cd "$EMPTY" && "$VENV/bin/python" -c "import build123d as bd, sys; bd.Box(1, 1, 1); print('OCP' in sys.modules)")"
+loaded="$(cd "$EMPTY" && "$VENV/bin/python" -c "import build123d as bd, sys; bd.Box(1, 1, 1); print('nanocct' in sys.modules)")"
 [ "$loaded" = "True" ] || fail "the first attribute of build123d did not load the kernel ($loaded)"
 echo "   $PTH"
 

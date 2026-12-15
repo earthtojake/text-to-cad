@@ -3,7 +3,7 @@
 A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 A model runs where the CAD kernel is. The commands' side (`cad`'s private packages `_viewer`, `_cli` and their kin: the viewer service, the `cad`
-command, and the numpy they read meshes with) depends on the library (`cad`) without its kernel, and the CAD kernel (OCP,
+command, and the numpy they read meshes with) depends on the library (`cad`) without its kernel, and the CAD kernel (nanocct,
 build123d and the rest) is the library's `build123d` extra. The library's layer over it (the model
 API, `kernel/`'s memo and naming) is the build123d integration, named for its
 technology as its extra is; each of cad's integrations is an extra, listed with the modules, the
@@ -43,7 +43,7 @@ verbosity) key nothing. What it adds is two things:
   (`extras.integrations`): a header that names `cad[...]` decides them outright (`"cad"` alone, the
   core); else a static scan of the program, with `ast`, and of the local modules it imports -- in its
   folder, its package, its project, following absolute and relative imports and the imports inside
-  function bodies -- each module's top level looked up in the table (`build123d` and `OCP`: the
+  function bodies -- each module's top level looked up in the table (`build123d` and `nanocct`: the
   build123d integration; `kicode`: the kicad integration), each of cad's names it imports or uses by the
   name it spells (`step.read`, `from cad.step import read`, 0.10's `read_step`: an alias read as the name
   it is now), which needs what the registry says (a type's reader its `reader_integration`, a STEP's

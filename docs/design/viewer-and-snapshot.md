@@ -207,7 +207,7 @@ worker) the command reads the file in its own process with the same component, t
 build's worker for a still, an inspection or an export.
 
 **How a still is drawn.** Every still -- an `.xbf`, a STEP, a mesh file, a robot, a DXF -- is drawn in software: no
-OpenGL, no display, no OCP (`render/kept.py`, `render/stills.py`, `render/core.py`); an `.xbf` or a STEP by its
+OpenGL, no display, no nanocct (`render/kept.py`, `render/stills.py`, `render/core.py`); an `.xbf` or a STEP by its
 reader, every other file in the process that asks. An `.xbf` or a STEP is read by libcad and its parts meshed on
 threads (each part's mesh the same bytes alone or not); each part's mesh and the faces its mesher left without
 triangles are kept in the cache folder by the part's geometry key (`parts/<reader>/`, the reader named by what

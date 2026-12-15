@@ -586,14 +586,14 @@ and run `.cad-env\Scripts\cad.exe`.
   not musl, as on Alpine), macOS 11 or later on Apple silicon or Intel, or Windows on x86_64. cad carries its
   file reader, a native library, in that wheel, and publishes no source distribution, so an install anywhere else
   (Windows on Arm, 32-bit systems, FreeBSD) finds no cad to install and fails.
-- A network connection to install cad, and again the first time cad needs the CAD kernel (OCP and build123d),
+- A network connection to install cad, and again the first time cad needs the CAD kernel (nanocct and build123d),
   which it then fetches: to build a model, or for a check or an export only the kernel does (the CAD app fetches it
   as it starts). Viewing a STEP or a DXF needs no kernel. cad itself is about 130 MB on disk; the kernel, with the packages it needs, a download of about 270 MB and
   about 900 MB on disk (Linux on x86_64).
 - On Linux, the system's OpenGL library, `libGL.so.1` (the `libgl1` package on Debian and Ubuntu).
-- On Windows 11, Smart App Control turned off, or WSL. The CAD kernel's wheel ships an unsigned
-  native module, which Smart App Control blocks: every `cad` command and `import build123d` then
-  fails with `ImportError: DLL load failed while importing OCP`, and Event Viewer records Event ID
+- On Windows 11, Smart App Control turned off, or WSL. The CAD kernel's wheel ships unsigned
+  native modules, which Smart App Control blocks: every `cad` command and `import build123d` then
+  fails with `ImportError: DLL load failed while importing _TKernel`, and Event Viewer records Event ID
   3077 under CodeIntegrity › Operational. Smart App Control has no per-app exception; turning it
   off is under Settings › Privacy & security › Windows Security › App & browser control › Smart App
   Control settings, and once off it can be turned back on only by reinstalling Windows. Under WSL it

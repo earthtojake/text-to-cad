@@ -203,7 +203,7 @@ class CommandTest(Case):
 
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
-                mock.patch("cad._cli.doctor._probe_kernel", return_value=("ok", "/site/OCP.pyd")):
+                mock.patch("cad._cli.doctor._probe_kernel", return_value=("ok", "/site/nanocct/__init__.py")):
             try:
                 code = cli.main(list(argv))
             except SystemExit as leaving:

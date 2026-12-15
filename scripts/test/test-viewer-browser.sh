@@ -214,13 +214,13 @@ import sys
 from pathlib import Path
 
 import build123d as bd
-from OCP.IFSelect import IFSelect_RetDone
-from OCP.STEPCAFControl import STEPCAFControl_Writer
-from OCP.STEPControl import STEPControl_AsIs
-from OCP.TCollection import TCollection_ExtendedString
-from OCP.TDocStd import TDocStd_Document
-from OCP.XCAFApp import XCAFApp_Application
-from OCP.XCAFDoc import XCAFDoc_DocumentTool
+from nanocct.IFSelect import IFSelect_RetDone
+from nanocct.STEPCAFControl import STEPCAFControl_Writer
+from nanocct.STEPControl import STEPControl_AsIs
+from nanocct.TCollection import TCollection_ExtendedString
+from nanocct.TDocStd import TDocStd_Document
+from nanocct.XCAFApp import XCAFApp_Application
+from nanocct.XCAFDoc import XCAFDoc_DocumentTool
 
 folder = Path(sys.argv[1])
 

@@ -608,7 +608,7 @@ class Shades(unittest.TestCase):
                   "version = gsl.files(sys.argv[1]).version\n"
                   "made = gsl.make(Source(Path(sys.argv[1]), version), 'draw', None, print)\n"
                   "body = gsl.kept('field', version, made, None)\n"
-                  "loaded = sorted(name for name in ('omega_core', 'OCP', 'build123d') if name in sys.modules)\n"
+                  "loaded = sorted(name for name in ('omega_core', 'nanocct', 'build123d') if name in sys.modules)\n"
                   "print(json.dumps({'key': json.loads(body)['key'], 'claimed': made.claimed[version], "
                   "'loaded': loaded}))\n")
         done = subprocess.run([sys.executable, "-c", script, str(model)], capture_output=True, text=True, timeout=300,

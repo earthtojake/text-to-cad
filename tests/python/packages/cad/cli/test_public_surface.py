@@ -166,7 +166,7 @@ UNCLASSIFIED = {
     "mcp",
 }
 
-HEAVY = ("OCP", "build123d", "ezdxf", "shapely")
+HEAVY = ("nanocct", "build123d", "ezdxf", "shapely")
 
 
 def _verb(target: tuple[str, str]):

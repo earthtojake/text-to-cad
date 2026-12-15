@@ -15,7 +15,7 @@ import unittest
 
 from cad import _cli as cli
 
-HEAVY = ("OCP", "build123d", "ezdxf", "shapely")
+HEAVY = ("nanocct", "build123d", "ezdxf", "shapely")
 
 
 class Registry(unittest.TestCase):

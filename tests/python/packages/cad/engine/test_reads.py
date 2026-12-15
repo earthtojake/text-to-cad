@@ -766,7 +766,7 @@ class Reads(unittest.TestCase):
                          compact(Topology(data).measured()))
         loaded = pool.submit(eval, "sorted(__import__('sys').modules)").result()
         self.assertIn("cad._libcad", loaded)
-        self.assertEqual([name for name in loaded if name.split(".")[0] in ("OCP", "build123d", "numpy")], [])
+        self.assertEqual([name for name in loaded if name.split(".")[0] in ("nanocct", "build123d", "numpy")], [])
         self.assertNotIn("cad._engine.document", loaded)
         self.assertNotIn("cad._engine.mesh", loaded)
 

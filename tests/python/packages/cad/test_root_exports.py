@@ -4,7 +4,7 @@ Two properties that are easy to break together. Every name in ``__all__`` must a
 resolve -- the lazy ``__getattr__`` dispatches on hand-written name sets, so adding a name
 to ``__all__`` and forgetting the branch advertises an AttributeError. And importing the
 package must stay cheap: the whole point of the lazy dispatch is that `import cad`
-does not pay for OCP, which costs seconds and is useless to a caller who only wanted
+does not pay for the kernel, which costs seconds and is useless to a caller who only wanted
 `__version__`.
 """
 
@@ -15,7 +15,7 @@ import unittest
 import cad
 import cad._engine.model
 
-HEAVY = ("OCP", "build123d")
+HEAVY = ("nanocct", "build123d")
 
 # The engine's own surface (``cad._engine``), which the library's namespaces are made of.
 ENGINE = ("model", "xbf", "step", "glb", "stl", "threemf", "dxf", "memo", "paint",
@@ -270,7 +270,7 @@ class RootExports(unittest.TestCase):
             self.assertEqual(str(caught.exception), f"module 'cad' has no attribute {name!r}")
 
     def test_importing_cadgen_does_not_import_the_cad_stack(self):
-        """Run in a subprocess: this one almost certainly has OCP loaded already."""
+        """Run in a subprocess: this one almost certainly has the kernel loaded already."""
         code = (
             "import sys, cadgen, cad.build123d, cad.step, cad.urdf, cad.registry;"
             f"print('HEAVY:' + ','.join(m for m in {HEAVY!r} if m in sys.modules))"

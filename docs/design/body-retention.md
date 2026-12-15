@@ -17,7 +17,7 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
   arrays, first-party dataclass and class instances. Each global binding the
   code reads counts as what it is bound to, by the module that holds it, so
   rebinding a name is an edit. The walk stops at what is not first-party (the
-  standard library, build123d, OCP, numpy): the engine's own code covers those.
+  standard library, build123d, nanocct, numpy): the engine's own code covers those.
   A library's function that wraps another (`functools.wraps`: the one
   `contextlib.contextmanager` or a decorator of a library's returns) counts by
   what it wraps, and a dispatcher made of a function of the model's own
@@ -68,7 +68,7 @@ arguments -- is one coarse entry above its calls, kept in the worker's memory
   at its top level made and it binds one name to alone (`parser.add_argument(...)`); a builtin that computes or
   checks, `math`, and a `print` to the terminal; a `def` and a `class` whose decorators, defaults, bases and
   body call nothing that acts; an import, a docstring, a `raise`; and the block under `if __name__ ==
-  "__main__":`, the program's, which no build's load runs (**Running a model**). A call into OCP made for what
+  "__main__":`, the program's, which no build's load runs (**Running a model**). A call into nanocct made for what
   it does acts, as one of another library does. A change a function makes to what it was handed acts, a
   method called on its parameter (`shape.move(loc)`) or a store on it (`shape.label = "x"`), even where the
   statement that calls it made what it hands it (`places(bd.Box(...), loc)`). A call no name reaches -- a

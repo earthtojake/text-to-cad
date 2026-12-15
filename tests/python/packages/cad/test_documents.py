@@ -79,7 +79,7 @@ class EveryTypeHasAnImplementation(unittest.TestCase):
         # a type's methods import what they run only as they run.
         code = ("import json, sys\nimport cad._documents\n"
                 "print(json.dumps(sorted(name for name in sys.modules if name.partition('.')[0] in "
-                "('cad', 'numpy', 'OCP', 'build123d'))))\n")
+                "('cad', 'numpy', 'nanocct', 'build123d'))))\n")
         done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=REPO_ROOT,
                               env={**os.environ, "PYTHONPATH": SOURCE_PATH})
         self.assertEqual(done.returncode, 0, done.stderr)

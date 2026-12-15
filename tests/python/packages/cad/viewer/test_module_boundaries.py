@@ -3,7 +3,7 @@
 The viewer server is part of cad, so cad's own modules are fair game. What
 must never happen is the CAD KERNEL loading into the server:
 
-* ``cad viewer`` has to start in the time ``cad --help`` does. An OCP or
+* ``cad viewer`` has to start in the time ``cad --help`` does. A nanocct or
   build123d import at module scope anywhere in the package costs seconds and
   ~300MB before the first request.
 * The long-lived server must not hold a kernel it never uses. A STEP or an
@@ -31,7 +31,7 @@ PACKAGE_DIR = Path(cad._viewer.__file__).resolve().parent
 
 # The kernel and its wrappers. ezdxf and shapely are cad dependencies too,
 # but they are cheap and not what this fence is about; the kernel is.
-KERNEL_ROOTS = frozenset({"OCP", "build123d", "cadquery"})
+KERNEL_ROOTS = frozenset({"nanocct", "build123d", "cadquery"})
 # The viewer service's process (``python -m cad_server._internal.engine_daemon``), the engine's daemon before it
 # joined the viewer: it runs the engine's server, whose processes read and build; the application never does.
 SERVICE = "service.py"

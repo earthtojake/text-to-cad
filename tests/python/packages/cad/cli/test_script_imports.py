@@ -383,7 +383,7 @@ class PackageScriptRunTest(unittest.TestCase):
 
 class LibraryRootsTest(unittest.TestCase):
     """What counts as the model's own code: a site-packages folder another environment lends this
-    one -- a ``.pth`` line or PYTHONPATH, as a scratch venv borrowing the repo's OCP and build123d
+    one -- a ``.pth`` line or PYTHONPATH, as a scratch venv borrowing the repo's nanocct and build123d
     has it -- is library code, as this interpreter's own site-packages is."""
 
     def test_a_borrowed_site_packages_is_library_code(self) -> None:

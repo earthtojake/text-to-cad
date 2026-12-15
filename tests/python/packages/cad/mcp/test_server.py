@@ -1175,7 +1175,7 @@ class ImportBudgetTest(unittest.TestCase):
             "server = Server(router=lambda: None, caller=Caller(analytics=Recorder(path=None, send=lambda _: True), start='/'))\n"
             "server.handle('initialize', {'protocolVersion': '2025-06-18'}, None)\n"
             "server.handle('tools/list', {}, None)\n"
-            "print(','.join(name for name in ('OCP', 'build123d', 'ezdxf', 'cad._mcp.tunnel') if name in sys.modules))\n"
+            "print(','.join(name for name in ('nanocct', 'build123d', 'ezdxf', 'cad._mcp.tunnel') if name in sys.modules))\n"
         )
         done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120, env={**os.environ})
         self.assertEqual(done.returncode, 0, done.stderr)

@@ -1239,7 +1239,7 @@ read-only and a cold start should compile nothing. It is built from the reposito
 `deploy --image` pushes it to the stack's repository (ECR, the last three images kept) and deploys both functions
 with it, named by its digest.
 
-**What a build may import** is what the image holds: `cad`; the `build123d` extra (build123d, the OCP kernel,
+**What a build may import** is what the image holds: `cad`; the `build123d` extra (build123d, the nanocct kernel,
 bd_materials, threejs-materials, matplotlib, shapely, ezdxf and what they bring, numpy and scipy among them); the
 `trimesh` extra (trimesh, rtree, scipy, shapely, networkx); Pillow; and the standard library. Nothing is installed
 for a build: its function has no route to a package index. A module that asks for anything else is refused before it

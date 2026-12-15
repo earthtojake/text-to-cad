@@ -2,7 +2,7 @@
 
 These modules are deliberately extraction-ready: robot-description validation is a
 text/XML problem, not a CAD-kernel problem, and keeping the family free of
-OCP/build123d/numpy is what preserves the option of breaking it back out of cad
+nanocct/build123d/numpy is what preserves the option of breaking it back out of cad
 (or running it in an environment without the heavy dependency set). A heavy import
 added in passing would silently destroy that property — every suite would still
 pass, because the test environment has the kernel installed.
@@ -52,7 +52,7 @@ FAMILY = [
 
 # Heavy roots that would break extraction-readiness. The packages themselves are allowed only
 # for the family's own light members (findings, xml_common, and each other).
-FORBIDDEN_ROOTS = {"OCP", "build123d", "numpy", "ocp_tessellate", "ezdxf", "playwright"}
+FORBIDDEN_ROOTS = {"nanocct", "build123d", "numpy", "ocp_tessellate", "ezdxf", "playwright"}
 ALLOWED_CADGEN = {
     "cad._internal.findings",
     "cad._internal.xml_common",
@@ -111,7 +111,7 @@ ALLOWED_CADGEN = {
 
 # What importing the family must not drag in. `cad inspect robot.urdf` runs on machines with
 # none of these installed.
-HEAVY_AT_IMPORT = ("OCP", "build123d", "playwright", "numpy", "ezdxf")
+HEAVY_AT_IMPORT = ("nanocct", "build123d", "playwright", "numpy", "ezdxf")
 
 
 def _imports(path: Path) -> set[str]:

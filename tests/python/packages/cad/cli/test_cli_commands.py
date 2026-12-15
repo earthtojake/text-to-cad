@@ -525,7 +525,7 @@ import json, sys
 before = set(sys.modules)
 import cad._cli as cli
 code = cli.main(sys.argv[1:])
-loaded = sorted(name for name in set(sys.modules) - before if name.split(".")[0] in ("OCP", "build123d")
+loaded = sorted(name for name in set(sys.modules) - before if name.split(".")[0] in ("nanocct", "build123d")
                 or name.startswith("cad._libcad"))
 print(json.dumps({"code": code, "loaded": loaded}), file=sys.stderr)
 """

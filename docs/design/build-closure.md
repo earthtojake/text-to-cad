@@ -14,8 +14,8 @@ no git. It names what the document was built from and what built it, the toolcha
 schema    "cadgen.engine closure/4"
 engine    {"release": "cadgen 0.12.0", "format": "xbf/10", "digest": ...}  the format (keyed); the release and
                                                                      the engine's code digest (information only)
-libs      {"build123d": "0.13.0", "OCP": "8.0.1.1",                   geometry and materials libraries (keyed);
-           "bd_materials": "...", "threejs_materials": "..."}         OCP leads with the OCCT it wraps
+libs      {"build123d": "0.15.0", "nanocct": "8.0.2.2",               geometry and materials libraries (keyed);
+           "bd_materials": "...", "threejs_materials": "..."}         nanocct leads with the OCCT it wraps
 platform  {"python": "3.12.10", "system": "Darwin", "arch": "arm64"}  the system and architecture (keyed),
                                                                      Python (information only):
                                                                      platform.python_version(), .system(), .machine()
@@ -96,7 +96,7 @@ script and its function, the files the record names, each by its path here, and 
 that builds it; `previous.recipe`), and `document.Loaded.closure` reads it.
 
 **When the toolchain or the format moves.** The key covers the document format
-(`previous.FORMAT`), the kernel and library versions (`libs`: build123d, OCP,
+(`previous.FORMAT`), the kernel and library versions (`libs`: build123d, nanocct,
 bd_materials and threejs_materials), the operating
 system and the architecture, along with the model's code and inputs. An arm64 kernel and an
 x86-64 one write other bytes of one model; a system, architecture or library change rebuilds it,

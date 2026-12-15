@@ -898,7 +898,7 @@ class FinerMeshSize(unittest.TestCase):
 @needs_fea
 class MeshOrderGuard(unittest.TestCase):
     def _elements(self, second_order: bool):
-        # In a process of its own, as cad meshes (netgen/_mesher.py): netgen's OpenCascade and OCP's cannot share one.
+        # In a process of its own, as cad meshes (netgen/_mesher.py): netgen's OpenCascade and nanocct's cannot share one.
         import pickle
         import subprocess
         import sys

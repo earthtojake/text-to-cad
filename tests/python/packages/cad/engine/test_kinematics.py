@@ -1039,7 +1039,7 @@ class ConformanceTest(_Folder):
             data = mechanism._named(label)
             allowed = CONTAINER_ATTRIBUTES if label.IsEqual(root) else {"entity", *AP242_ATTRIBUTES}
             # Every key the label holds is an allowed one: of each kind, the count OCCT dumps is
-            # the allowed keys it has (OCP iterates none of the maps), and of the others none.
+            # the allowed keys it has (the binding iterates none of the maps), and of the others none.
             dumped = data.DumpJson().encode()
             sizes = {kind: int(size)
                      for kind, size in re.findall(rb'"(\w+)->Map\(\)\.Size": (\d+)', dumped)}

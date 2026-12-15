@@ -339,7 +339,7 @@ class ItStaysOffTheKernel(unittest.TestCase):
                 "for source, targets in (('cube.stl', ('a.3mf', 'a.glb')), ('parts.glb', ('b.stl', 'b.3mf')),\n"
                 "                        ('kit.3mf', ('c.stl', 'c.glb'))):\n"
                 "    export(folder / source, *(folder / target for target in targets), daemon=False)\n"
-                "print('loaded: ' + ','.join(name for name in ('OCP', 'build123d', 'ezdxf') if name in sys.modules))\n")
+                "print('loaded: ' + ','.join(name for name in ('nanocct', 'build123d', 'ezdxf') if name in sys.modules))\n")
         done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                               env={**os.environ, "PYTHONPATH": str(SRC)})
         self.assertEqual(done.returncode, 0, done.stderr)

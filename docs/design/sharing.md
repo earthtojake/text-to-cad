@@ -246,7 +246,7 @@ commits the document with none, and whoever reads it then reads none: a document
 
 **What a model's .xbf says.** The push carries the file's own bytes, and the `.xbf` holds its build closure as
 pointers and digests (law 1), so anyone with the link can read in it: the release, format and code digest of cad that
-built it, the versions of build123d, OCP and the material libraries, the Python version, the system and the
+built it, the versions of build123d, nanocct and the material libraries, the Python version, the system and the
 architecture; its script's path, the SHA-256 of its bytes and the model's function; each module's path with a digest of
 what the model reaches in it and the SHA-256 of its bytes; each file its build read, by path, with a digest of its
 bytes (and a text's font by its family, style, the font it resolved to and that one's digest); and its project's

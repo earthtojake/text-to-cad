@@ -11,7 +11,7 @@ document is at `/p/<id>`; a built model's id is its `.xbf`'s.
 The viewer takes its HTTP application -- the viewer's and the CAD app's -- from its own
 composition root (`service.HTTP_FACTORY`, `cad._viewer.host`); the library's engine imports
 no application module. Beside the library's own dependencies (numpy, Pillow, keyring) it imports the `build123d`
-extra's -- OCP, build123d, bd_materials, threejs_materials, Pillow (the renderer's rasteriser),
+extra's -- nanocct, build123d, bd_materials, threejs_materials, Pillow (the renderer's rasteriser),
 ezdxf (build123d's own DXF library, which the DXF export writes and checks a drawing with), matplotlib
 (`@eng_drawing`'s PDF), shapely and scipy (`cad fea`) -- in the base its workers run in, and an integration's extra only in that integration's environment; a test
 holds each extra's list (law 3). The application serves the built
