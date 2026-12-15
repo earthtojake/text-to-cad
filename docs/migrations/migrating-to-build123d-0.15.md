@@ -44,7 +44,7 @@ nanocct object.
 | An out-parameter passed in and filled: `found = label.FindAttribute(guid, attribute)` | Returned: `found, attribute = label.FindAttribute(guid)` |
 | `curve = BRep_Tool.Curve_s(edge, float(), float())` | `curve, first, last = BRep_Tool.Curve_s(edge)` |
 | `BinTools.Write_s(shape, stream)`, `BRepTools.Write_s(shape, stream)` | `data = BinTools.Write_s(shape)` (bytes), `text = BRepTools.Write_s(shape)` (str); a file name still writes the file |
-| `application.Open(stream, document)` on a `TDocStd_Application` | `status, document = application.Open(stream)`: nanocct makes the document |
+| `application.Open(stream, document)` on a `TDocStd_Application` | `status, document = application.Open(stream, None)`: given no document, nanocct returns the one the read makes |
 | `xmin, ymin, zmin, xmax, ymax, zmax = box.Get()` was unbound (OCP 8) | `limits = box.Get()`, then `limits.Xmin` ... `limits.Zmax` |
 | `result.Status()` of a `BRepCheck_Result` was unbound (OCP 8) | A list of `BRepCheck_Status`: `list(result.Status())` |
 | `point.Coord()` filled three floats | Returns a `gp_XYZ`; read `point.X()`, `point.Y()`, `point.Z()` |
@@ -55,6 +55,20 @@ Enumerations are Python `IntEnum`s (`TopAbs_FACE == 4`). OpenCascade's exception
 
 A list holds its elements while Python holds one of them: `RemoveFirst()` or `Clear()` on a list whose element a
 variable still holds raises `BufferError`. Copy what you keep (`list(shapes)`) before you change the list.
+
+## What build123d 0.15 itself does differently
+
+A few of build123d's own calls behave differently from 0.14. The ones the models in this repository met:
+
+- **Sweeps are made to 1e-6 by default** (`tolerance=`, which `sweep` and `Solid.sweep_multi` now take), where 0.14
+  left OpenCascade's own 1e-4. A multi-section sweep that closed into a solid at 1e-4 can refuse at 1e-6
+  (`StdFail_NotDone: BRepOffsetAPI_MakePipeShell::MakeSolid`): pass `tolerance=1e-4`. `is_frenet=True` is
+  `frame=SweepFrame.FRENET`; the old keyword still works and warns.
+- **A fillet that leaves a vertex tolerance past a tenth of its radius is refused** (`ValueError: Failed creating a
+  fillet ...`): 0.14 returned it, a blend later operations could crash on. Use a larger radius or leave that edge sharp.
+- **An empty `Compound` has no `location`**: an assembly node read from a STEP that holds no shape of its own raises
+  `ValueError: An empty Compound has no location`. Test `node.is_empty` first; it places its children where its
+  parent is.
 
 ## Your documents
 
