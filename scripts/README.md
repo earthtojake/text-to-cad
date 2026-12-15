@@ -250,7 +250,7 @@ where those files ship, so these scripts are what produces them.
   install script, switches a sandbox off or holds a download piped to a shell
   (`plugin_zip.text_errors`, `PIPE_TO_SHELL`). Its README, like `latest`'s, installs cad by
   uv's line rather than the install script, and it leaves out the manifest's four listing
-  links and the README's line listing the implicits skill; each substitution fails `--check` when what it replaces is not there exactly once
+  links, the README's line listing the implicits skill and its donation badge's line; each substitution fails `--check` when what it replaces is not there exactly once
   (`docs/contributing/releases.md`, "The install branches"). The `codex` copy is the files of
   `plugin_zip.py`'s ZIP, from the same build. Called by
   `release-publish.yml`, whose `tag-release` job first pushes the `latest` copy to `latest`, the

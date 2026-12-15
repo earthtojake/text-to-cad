@@ -37,6 +37,7 @@ out the listing links the directory's validation does not know (`UNLISTED`, also
 directory shows as the listing's description, links the same pages. And it leaves out the implicits skill, which
 the directory's review holds for a person's approval: the folder must be on main, the README's line listing the skill
 goes with it (`unlisted_skills`, also strict), and nothing left in the copy may link into it (`left_out_errors`).
+Its README also leaves out the donation badge's line (`DIRECTORY_UNLINKS`, `unlinked`, also strict).
 
 The checks are claude.ai's file rules, the strictest of the directories
 (https://claude.com/docs/plugins/pre-submission-checklist.md): a tree that breaks
@@ -93,6 +94,8 @@ class Copy(NamedTuple):
     unlisted: tuple[str, ...] = ()
     # Skill folders of main's the copy leaves out, with the README's line listing each (`unlisted_skills`).
     leaves_out: tuple[str, ...] = ()
+    # Links whose README line the copy leaves out (`unlinked`).
+    unlinks: tuple[str, ...] = ()
     # Whether the copy is the Codex directory's ZIP's files (`plugin_zip.build`), not a choice of tracked files.
     codex_zip: bool = False
 
@@ -105,9 +108,15 @@ UNLISTED = ("documentationUrl", "privacyPolicyUrl", "supportUrl", "termsOfServic
 # something, and accepted 0.11.23, the same plugin without it. Claude Code still gets the skill from `latest`, and
 # every other copy carries it. A folder here that main no longer has fails the build, so a renamed skill cannot ship.
 DIRECTORY_LEAVES_OUT = ("skills/implicits/",)
+# The README lines claude.ai's directory's copy leaves out, by the link each holds: the donation badge. The directory
+# shows the README as the listing's description, and its review has held every version since the badge came in
+# (0.11.24) for a person's approval, the implicits skill aside (0.11.28). A link here that main's README no longer
+# holds on exactly one line fails the build.
+DIRECTORY_UNLINKS = ("https://ko-fi.com/earthtojake",)
 COPIES = {
     "latest": Copy(FILES + MARKETPLACE_FILES + GROK_FILES + OTHER_APP_FILES, uv=True),
-    "directory": Copy(DIRECTORY_FILES, skills_only=True, uv=True, unlisted=UNLISTED, leaves_out=DIRECTORY_LEAVES_OUT),
+    "directory": Copy(DIRECTORY_FILES, skills_only=True, uv=True, unlisted=UNLISTED, leaves_out=DIRECTORY_LEAVES_OUT,
+                      unlinks=DIRECTORY_UNLINKS),
     "codex": Copy((), codex_zip=True),
 }
 DIRECTORIES = ("skills/",)
@@ -260,6 +269,17 @@ def unlisted_skills(text: str, folders: tuple[str, ...]) -> tuple[str, list[str]
     return text, errors
 
 
+def unlinked(text: str, links: tuple[str, ...]) -> tuple[str, list[str]]:
+    """The README without the line holding each link (`](<link>)`), and what fails the build: a link that is not
+    on exactly one line."""
+    errors = []
+    for link in links:
+        text, found = re.subn(rf"^[^\n]*\]\({re.escape(link)}\)[^\n]*\n", "", text, flags=re.M)
+        if found != 1:
+            errors.append(f"{README}: the line linking {link} is there {found} times, not once")
+    return text, errors
+
+
 def left_out_errors(tree: dict[str, tuple[str, bytes]], folders: tuple[str, ...]) -> list[str]:
     """Each file of the tree that names or links into a folder the copy leaves out: a link that would dangle."""
     found = []
@@ -349,7 +369,7 @@ def rule_errors(tree: dict[str, tuple[str, bytes]]) -> list[str]:
 
 def build(root: Path, copy: str) -> tuple[dict[str, tuple[str, bytes]], list[str], dict]:
     """A copy's tree as path -> (git mode, bytes), what breaks the directory's rules, and the manifest."""
-    files, skills_only, uv, unlisted_keys, leaves_out, codex_zip = COPIES[copy]
+    files, skills_only, uv, unlisted_keys, leaves_out, unlinks, codex_zip = COPIES[copy]
     if codex_zip:
         return codex(root)
     entries = tracked(root)
@@ -376,7 +396,8 @@ def build(root: Path, copy: str) -> tuple[dict[str, tuple[str, bytes]], list[str
     url = repository.removesuffix("/").removesuffix(".git")
     head = git(root, "rev-parse", "HEAD").decode().strip()
     text, unlisting = unlisted_skills(text, leaves_out)
-    errors += unlisting
+    text, unlinking = unlinked(text, unlinks)
+    errors += unlisting + unlinking
     text = readme_for_tree(text, set(tree), set(entries), url, head, errors)
     tree[README] = ("100644", text.encode("utf-8"))
     if uv:
