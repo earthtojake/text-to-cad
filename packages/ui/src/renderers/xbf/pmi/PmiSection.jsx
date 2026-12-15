@@ -7,7 +7,7 @@ import { TooltipHint } from "@cad/ui/primitives/tooltip";
 import { ROW_NAME_UNDER_ACTIONS, TREE_ROW_NAME_CLASS, TreeRowActions, TreeRowGlyph, TreeRowLabel, TreeRowSurface } from "@cad/ui/primitives/tree-row";
 import { cn } from "@cad/ui/utils";
 import { useI18n } from "@cad/ui/i18n";
-import { FileSheetSettingsSection, FileSheetStatusText, FileSheetValueInput } from "../../kit/inspector/FileSheet.js";
+import { FILE_SHEET_SECTION_TITLE_CLASSES, FileSheetStatusText, FileSheetValueInput } from "../../kit/inspector/FileSheet.js";
 import { InfoRow, MonoValue } from "../../kit/inspector/referenceRows.jsx";
 import ToolPanel, { TOOL_PANEL_BUTTON_CLASS } from "../../kit/tools/ToolPanel.jsx";
 import { ToolStackContext } from "../../kit/tools/ToolStack.jsx";
@@ -33,6 +33,13 @@ import { PMI_SECTION_OFF, pmiViewShowsText } from "./pmiViews.js";
 // `key` (its part's and its id), and says its id; a view's row is its own, never an annotation's.
 // Every word it says reads through the locale files (`pmi.*`); what the engine and the document
 // say (a callout, a reference's status, a conflict) is said as they give it.
+
+function PmiGroup({ title, sectionId, children }) {
+  return <section aria-label={title} data-settings-section={sectionId} className="border-border [&+section]:mt-1 [&+section]:border-t [&+section]:pt-1">
+    <h2 className={cn(FILE_SHEET_SECTION_TITLE_CLASSES, "py-1")}>{title}</h2>
+    {children}
+  </section>;
+}
 
 const EMPTY = Object.freeze([]);
 const ROLE_KEYS = Object.freeze({ feature: "pmi.role.feature", from: "pmi.role.from", to: "pmi.role.to" });
@@ -388,10 +395,10 @@ export default function PmiSection({ pmi, picked, selectedFeatureIds = EMPTY, mo
     {moving ? <FileSheetStatusText className="py-1">{t("pmi.moving")}</FileSheetStatusText> : null}
     {!pmi.entries.length && !views.length && !draft ? <FileSheetStatusText className="py-1">{t("pmi.empty")}</FileSheetStatusText> : null}
     <div data-pmi-groups="">
-      {views.length ? <FileSheetSettingsSection title={t("pmi.views")} sectionId="pmi-views">
+      {views.length ? <PmiGroup title={t("pmi.views")} sectionId="pmi-views">
         <ul className="text-tiny" aria-label={t("pmi.views")}>{views.map(view => <ViewRow key={view.key} view={view} pmi={pmi} ofParts={viewsOfParts} />)}</ul>
-      </FileSheetSettingsSection> : null}
-      {notes.length ? <FileSheetSettingsSection title={t("pmi.notes")} sectionId="pmi-notes">
+      </PmiGroup> : null}
+      {notes.length ? <PmiGroup title={t("pmi.notes")} sectionId="pmi-notes">
         <ul className={cn("text-tiny", pmi.off && "opacity-60")} aria-label={t("pmi.notes")}>
           {notes.map((entry) => {
             const { number, text } = entry.callout;
@@ -401,8 +408,8 @@ export default function PmiSection({ pmi, picked, selectedFeatureIds = EMPTY, mo
             </EntryRow>;
           })}
         </ul>
-      </FileSheetSettingsSection> : null}
-      {annotations.length ? <FileSheetSettingsSection title={t("pmi.annotations")} sectionId="pmi-annotations">
+      </PmiGroup> : null}
+      {annotations.length ? <PmiGroup title={t("pmi.annotations")} sectionId="pmi-annotations">
         {featureIds.length ? <div className="flex flex-wrap items-center justify-between gap-1 border-b border-border/60 px-2 py-1 text-tiny">
           <span className="text-muted-foreground">{filtered ? t(visible.length === 1 ? "pmi.forSelectionOne" : "pmi.forSelectionMany", { count: visible.length }) : t("pmi.allPmi")}</span>
           <Button type="button" variant="ghost" size="xs" className="h-6 text-tiny" onClick={() => setShowAllFor(filtered ? selectionKey : "")}>{t(filtered ? "pmi.showAllPmi" : "pmi.forSelection")}</Button>
@@ -415,7 +422,7 @@ export default function PmiSection({ pmi, picked, selectedFeatureIds = EMPTY, mo
             <TreeRowLabel className="flex-1 text-micro text-muted-foreground">{!entry.supported ? t("pmi.notShown") : entry.kind === "datum" ? "" : entry.id}</TreeRowLabel>
           </EntryRow>)}
         </ul>
-      </FileSheetSettingsSection> : null}
+      </PmiGroup> : null}
     </div>
   </ToolPanel>;
 }

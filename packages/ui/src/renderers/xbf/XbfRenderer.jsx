@@ -10,7 +10,6 @@ import { isDocumentId } from "@cad/core/lib/cadRefs.js";
 import { useExportView } from "../../export/context.js";
 import { useViewerMobile } from "../../file-viewer/responsive.js";
 import { useViewerHost } from "../../host/context.js";
-import { useViewerMobile } from "../../file-viewer/responsive.js";
 import { interactiveCameraFrameForBounds } from "../kit/camera/viewportCameraFit.js";
 import { readFileView } from "../kit/shell/fileView.js";
 import RendererShell from "../kit/shell/RendererShell.jsx";
@@ -799,7 +798,6 @@ function XbfSurface({ view, data }) {
   }, [scene, tree]);
   // A face's PMI menu (`pmiMenuEntries`), where the document is made from code: each kind picks the
   // faces and opens the PMI tab on its form.
-  const mobile = useViewerMobile();
   const [pmiRequest, setPmiRequest] = useState(null);
   const addPmiOn = (faceIds, kind) => { ensureSelect(); setChosen(now => pickElements(now, faceIds, false)); setPmiRequest({ kind, key: Date.now() }); };
   const contextMenuItems = selectActive ? (press) => {
@@ -971,7 +969,6 @@ function XbfSurface({ view, data }) {
         {handles ? <JointHandleOverlay handles={handles} layoutSeamRef={handleLayoutRef} {...viewport} /> : null}
         {!previewing && pmi.items.length ? <PmiOverlay viewport={viewport} items={pmi.items} interactive={selectActive}
           onSelect={key => { ensureSelect(); setPmiPicked(key); }} onHover={pmi.hover} onMove={pmi.move} onLookAt={lookAtPmi} hiddenAt={pmiHiddenAt} /> : null}
-        <XbfPick viewport={viewport} scene={picker} enabled={picking} onPick={handlePick} onHover={handleHover} onDoublePick={handleDoublePick}
         {barActions ? <SelectionActionBar runtimeRef={viewport.runtimeRef} viewerReadyTick={viewport.viewerReadyTick} bounds={barBounds}
           boundsKey={`${selectedNodeIds.join(",")}:${loaded.revision}`} label={t("selection.actions")}
           actions={barActions} /> : null}

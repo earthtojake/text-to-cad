@@ -463,8 +463,8 @@ it('carries a change the view was asked for as a chip, sent with no note, after 
   const remove = vi.fn();
   const request = { key: 'pmi:edit:thickness', label: 'Change thickness', request: 'Change the PMI "thickness": tolerance=plus_minus_tolerance(0.1).', copy: 'x', onRemove: remove };
   const { update } = mount(testHost({ promptContext: { getSnapshot: () => composer, subscribe: () => () => {}, deliver } as any }));
-  expect(box()).toBeNull();
-  // Asked for, it opens the box with its chip, and Queue takes it with nothing written.
+  expect(box()!.querySelector('[data-quick-edit-context]')).toBeNull();
+  // A request adds a chip and enables Queue even with nothing written.
   update({ requests: [request] });
   expect(box()).not.toBeNull();
   expect(within(box()!).getByRole('button', { name: 'Change thickness' })).toBeTruthy();

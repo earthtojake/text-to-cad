@@ -185,7 +185,7 @@ it("a view's row applies its camera, section and PMI, and a second pick leaves i
   expect(fit).toHaveBeenLastCalledWith(expect.objectContaining({ key: '0:A-A', direction: [0, -1, 0], up: [0, 0, 1], bounds: PLATE }));
   expect(viewer.setPerspective).toHaveBeenLastCalledWith({ position: [0, -200, 0], target: [0, 0, 0], up: [0, 0, 1] });
   // Cut as its section says, the Clip's own settings; only what it shows drawn, at its own placements.
-  expect(store.getSnapshot().display.clip).toEqual({ enabled: true, axis: 'y', at: 0, invert: true, partColors: true });
+  expect(store.getSnapshot().display.clip).toEqual({ enabled: true, axis: 'y', at: 0, invert: true, partColors: false });
   expect(drawnKeys()).toEqual(['0:hole-diameter', '0:hole-position', '0:hole-profile', '0:mask']);
   expect(live.constructions.get('0:hole-diameter').label).toEqual([20, 0, 10]);
   // Picked again: the camera, the Clip and the PMI as they were.

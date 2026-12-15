@@ -822,6 +822,7 @@ def _finish(model: Any, result: Any, run: Any, report: dict[str, Any], log: Call
     _plan_said(model, plan)
     xbf = next((path for kind, path in targets if kind == "xbf"), None)
     tree, tokens, built = _tree(model, result, run, report, context, xbf)
+    _pmi(model, tree, run, report, log)
     signature = (_signature(tree), tuple(tokens), tree.closure, tree.parameters)
     # What the tree holds at a glance, which the daemon says against the last build (``delta``).
     clock = time.perf_counter()
@@ -928,7 +929,6 @@ def _tree(model: Any, result: Any, run: Any, report: dict[str, Any], context: An
         built[cached.key] = cached
     document.merge(tree)
     timings["names"] = round(time.perf_counter() - clock, 4)
-    _pmi(model, tree, run, report, log)
     report["parts"] = len(tree.parts)
     report["named"] = named
     return tree, tokens, built
