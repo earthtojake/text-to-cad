@@ -1,0 +1,15 @@
+{
+  "recorded": "2026-12-14 selected fields from https://partner.element14.com/docs/read/Product_Search_API_REST__Description example. Request credentials are test placeholders.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.element14.com/catalog/products?term=any%3Afuse&storeInfo.id=uk.farnell.com&resultsSettings.offset=0&resultsSettings.numberOfResults=1&resultsSettings.responseGroup=small&callInfo.responseDataFormat=json&callInfo.apiKey=example"
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"keywordSearchReturn\": {\"numberOfResults\": 7355, \"products\": [{\"sku\": \"1360825\", \"displayName\": \"SCHURTER - 0001.1001 - FUSE, FAST ACTING, CERAMIC, 500MA\", \"brandName\": \"SCHURTER\", \"translatedManufacturerPartNumber\": \"0001.1001\"}]}}"
+      }
+    }
+  ]
+}

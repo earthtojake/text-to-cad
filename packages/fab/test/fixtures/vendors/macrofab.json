@@ -1,0 +1,15 @@
+{
+  "recorded": "2026-12-14 https://apidocs.macrofab.com/reference/get_api-v2-order-order-id.md selected fields from example",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.macrofab.com/api/v2/order/m03tdk"
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"order\": {\"order_id\": \"m03tdk\", \"status\": \"processing\"}}"
+      }
+    }
+  ]
+}

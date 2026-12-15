@@ -1,0 +1,15 @@
+{
+  "recorded": "2026-12-14 GET https://www.sculpteo.com/en/api/material/list/ (catalog limited to first two IDs and names where applicable)",
+  "exchanges": [
+    {
+      "request": {
+        "url": "https://www.sculpteo.com/en/api/material/list/",
+        "method": "GET"
+      },
+      "response": {
+        "status": 200,
+        "body": "[{\"id\": \"white_plastic_60u\", \"name\": \"SLS (Plastic), Nylon PA12 60\\u00b5 (White), Raw, White\"}, {\"id\": \"white_plastic\", \"name\": \"SLS (Plastic), Nylon PA12 100-120\\u00b5 (White), Raw, White\"}]"
+      }
+    }
+  ]
+}

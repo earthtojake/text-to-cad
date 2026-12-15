@@ -1,0 +1,13 @@
+{
+  "recorded": "Documentation excerpts from https://developers.shapeways.com/quick-start on 2026-12-14, OAuth2 example and first material, fields selected",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "url": "https://api.shapeways.com/oauth2/token" },
+      "response": { "status": 200, "body": "{\"access_token\":\"ACCESS_TOKEN\",\"token_type\":\"bearer\",\"expires_in\":3600}" }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.shapeways.com/materials/v1" },
+      "response": { "status": 200, "body": "{\"result\":\"success\",\"Materials\":{\"6\":{\"materialId\":\"6\",\"title\":\"White Natural Versatile Plastic\"}}}" }
+    }
+  ]
+}

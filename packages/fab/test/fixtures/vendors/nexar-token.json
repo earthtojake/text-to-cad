@@ -1,0 +1,9 @@
+{
+  "recorded": "OAuth placeholder excerpt from https://support.nexar.com/support/solutions/articles/101000471994 reviewed 2026-12-14. No account data.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "url": "https://identity.nexar.com/connect/token" },
+      "response": { "status": 200, "body": "{\"access_token\":\"<your_access_token>\"}" }
+    }
+  ]
+}

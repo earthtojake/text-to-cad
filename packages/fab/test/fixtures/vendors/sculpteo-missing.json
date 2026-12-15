@@ -1,0 +1,15 @@
+{
+  "recorded": "2026-12-14 GET missing design, without uploading CAD",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://www.sculpteo.com/en/api/design/3D/price_by_uuid/?uuid=missing&quantity=1&unit=mm&scale=1&currency=USD&productname=white_plastic"
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"body\": {\"success\": false}, \"error\": {\"id\": 1, \"description\": \"Unknown error\"}}\n"
+      }
+    }
+  ]
+}

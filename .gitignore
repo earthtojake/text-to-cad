@@ -108,3 +108,6 @@ design/
 # a build timestamp, so committing them would churn); a fresh checkout
 # restores pose/mates by running the script once.
 *.source.json
+
+# fab: the demo and the examples write their parts here.
+/packages/fab/examples/out/

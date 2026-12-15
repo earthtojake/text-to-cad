@@ -1,0 +1,25 @@
+{
+  "recorded": "2026-12-14 OSH Cut. First sheet and corresponding type, selected fields. square.dxf summary with intermediate progress lines omitted.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://app.oshcut.com/api/v2/materials"
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"materialSheets\": [{\"id\": 360, \"material_id\": 41, \"enabled\": 1, \"thickness\": 0.003}], \"materialTypes\": [{\"material_id\": 41, \"name\": \"Stainless Steel Shim Stock 17-7, hardened\"}]}"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://app.oshcut.com/api/dfm_check"
+      },
+      "response": {
+        "status": 200,
+        "body": "----UPDATE----\"TASK_STATUS_QUEUED\"\n{\"part_type\":\"sheetMetal\",\"material\":\"Stainless Steel Shim Stock 17-7, hardened\",\"size\":\"1016.00 mm x 1016.00 mm\",\"bend_count\":0,\"manufacturable\":false,\"findings\":[{\"severity\":\"error\",\"key\":\"missingUnits\",\"title\":\"Set import units\",\"detail\":\"Please select the units for this part above.\"}]}"
+      }
+    }
+  ]
+}

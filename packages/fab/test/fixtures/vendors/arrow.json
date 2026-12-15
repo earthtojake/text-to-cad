@@ -1,0 +1,15 @@
+{
+  "recorded": "2026-12-14 selected fields from https://developers.arrow.com/api/index.php/site/page?view=v4isSearchToken example. Request credentials are test placeholders.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.arrow.com/itemservice/v4/en/search/token?login=test&apikey=example&search_token=AEP-LCJC-D24&rows=1"
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"itemserviceresult\": {\"transactionArea\": [{\"response\": {\"returnCode\": \"0\", \"returnMsg\": \"\", \"success\": true}}], \"data\": [{\"PartList\": [{\"partNum\": \"AEP-LCJC-D24\", \"manufacturer\": {\"mfrCd\": \"AERCNSYS\", \"mfrName\": \"Aero Conesys\"}, \"desc\": \"AEP-LCJC-D24\", \"resources\": [{\"type\": \"cloud_part_detail\", \"uri\": \"https://www.arrow.com/en/products/aep-lcjc-d24/aero-electric-connector.html\"}]}]}]}}"
+      }
+    }
+  ]
+}

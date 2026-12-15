@@ -1,0 +1,13 @@
+{
+  "recorded": "2026-12-14 https://api-doc.tme.eu/ v2 OAuth placeholder and product search response example, selected fields. Query used for replay only.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "url": "https://api.tme.eu/auth/token" },
+      "response": { "status": 200, "body": "{\"access_token\":\"ACCESS_TOKEN_CONTENT_VALUE\"}" }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.tme.eu/products/search?scope%5B%5D=products&phrase=AX-1000&limit=2" },
+      "response": { "status": 200, "body": "{\"status\":\"OK\",\"data\":{\"products\":{\"elements\":[{\"symbol\":\"AX-1000\",\"manufacturer_symbols\":[\"AX-1000\"],\"manufacturer\":{\"name\":\"TALEMA / NT Magnetics s.r.o.\"}}]}}}" }
+    }
+  ]
+}
