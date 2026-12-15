@@ -16,14 +16,14 @@ Three copies, differing in what they carry:
   alone. No root `plugin.json` (the Agent Plugins standard's): Codex takes a folder that has one for
   an Agent Plugin and reads its server from `./mcp.json` alone, so the copy would give Codex none.
 - `directory` (pushed to `claude-plugin`): claude.ai's plugin directory. Claude's manifest and
-  icon, `skills/`, `LICENSE` and the README: the skills alone, no MCP server and no hooks, and
-  only the file types the directory accepts from an organization it has not verified
-  (`type_errors`): another file type anywhere in it fails the build.
+  icon, `skills/` but for the implicits skill (`DIRECTORY_LEAVES_OUT`), `LICENSE` and the README: the
+  skills alone, no MCP server and no hooks, and only the file types the directory accepts from an
+  organization it has not verified (`type_errors`): another file type anywhere in it fails the build.
 - `codex` (pushed to `codex-plugin`): exactly what the ZIP for OpenAI's Codex directory holds,
   built by the one function that builds the ZIP (`plugin_zip.build`), each file's git mode its
   ZIP entry's.
 
-Commands carry no version and no copy names a store. Every copy holds the skills byte for byte as main has them:
+Commands carry no version and no copy names a store. Every copy holds each skill it carries byte for byte as main has it:
 each setup block installs cad by uv's one line, `uv tool install --force cad`, and none runs our install script, which is
 how a person installs the plugins; a store updates its own copy. No manifest of ours declares a hook.
 
@@ -34,7 +34,9 @@ the README installs by uv's line (`UV_INSTALL`, which the skills give with `--fo
 paragraph after them (`by_uv`, a strict substitution that fails the build when what it replaces is not there
 exactly once). main's README keeps its Quickstart. The directory's copy differs once more: its manifest leaves
 out the listing links the directory's validation does not know (`UNLISTED`, also strict); the README, which the
-directory shows as the listing's description, links the same pages.
+directory shows as the listing's description, links the same pages. And it leaves out the implicits skill, which
+the directory's review holds for a person's approval: the folder must be on main, the README's line listing the skill
+goes with it (`unlisted_skills`, also strict), and nothing left in the copy may link into it (`left_out_errors`).
 
 The checks are claude.ai's file rules, the strictest of the directories
 (https://claude.com/docs/plugins/pre-submission-checklist.md): a tree that breaks
@@ -52,6 +54,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import posixpath
 import re
 import subprocess
 import sys
@@ -88,6 +91,8 @@ class Copy(NamedTuple):
     uv: bool = False
     # Keys of Claude's manifest the copy leaves out (`unlisted`).
     unlisted: tuple[str, ...] = ()
+    # Skill folders of main's the copy leaves out, with the README's line listing each (`unlisted_skills`).
+    leaves_out: tuple[str, ...] = ()
     # Whether the copy is the Codex directory's ZIP's files (`plugin_zip.build`), not a choice of tracked files.
     codex_zip: bool = False
 
@@ -95,9 +100,14 @@ class Copy(NamedTuple):
 # The listing links claude.ai's directory's validation does not know (`UNKNOWN_KEY`); main's and `latest`'s
 # manifests keep them.
 UNLISTED = ("documentationUrl", "privacyPolicyUrl", "supportUrl", "termsOfServiceUrl")
+# The skills claude.ai's directory's copy leaves out. Its review refused every version that carried the implicits
+# skill (0.11.24 to 0.11.27) as needing a person's approval, flagging the skill as a command that downloads and runs
+# something, and accepted 0.11.23, the same plugin without it. Claude Code still gets the skill from `latest`, and
+# every other copy carries it. A folder here that main no longer has fails the build, so a renamed skill cannot ship.
+DIRECTORY_LEAVES_OUT = ("skills/implicits/",)
 COPIES = {
     "latest": Copy(FILES + MARKETPLACE_FILES + GROK_FILES + OTHER_APP_FILES, uv=True),
-    "directory": Copy(DIRECTORY_FILES, skills_only=True, uv=True, unlisted=UNLISTED),
+    "directory": Copy(DIRECTORY_FILES, skills_only=True, uv=True, unlisted=UNLISTED, leaves_out=DIRECTORY_LEAVES_OUT),
     "codex": Copy((), codex_zip=True),
 }
 DIRECTORIES = ("skills/",)
@@ -239,6 +249,31 @@ def unlisted(tree: dict[str, tuple[str, bytes]], keys: tuple[str, ...]) -> tuple
     return {**tree, MANIFEST: (mode, text.encode("utf-8"))}, errors
 
 
+def unlisted_skills(text: str, folders: tuple[str, ...]) -> tuple[str, list[str]]:
+    """The README without the line listing each left-out skill (`- [**Name**](<folder>SKILL.md): ...`), and what
+    fails the build: a line that is not there exactly once."""
+    errors = []
+    for folder in folders:
+        text, found = re.subn(rf"^- \[[^\]\n]*\]\({re.escape(folder)}SKILL\.md\)[^\n]*\n", "", text, flags=re.M)
+        if found != 1:
+            errors.append(f"{README}: the line listing {folder}SKILL.md is there {found} times, not once")
+    return text, errors
+
+
+def left_out_errors(tree: dict[str, tuple[str, bytes]], folders: tuple[str, ...]) -> list[str]:
+    """Each file of the tree that names or links into a folder the copy leaves out: a link that would dangle."""
+    found = []
+    for path, (_mode, data) in sorted(tree.items()):
+        if not folders or path.lower().endswith(tuple(IMAGES)):
+            continue
+        text = data.decode("utf-8", errors="replace")
+        targets = [posixpath.normpath(posixpath.join(posixpath.dirname(path), match["target"])) + "/"
+                   for match in LINK.finditer(text)]
+        found += [f"{path}: names {folder}, which this copy leaves out" for folder in folders
+                  if folder in text or any(target.startswith(folder) for target in targets)]
+    return found
+
+
 def published_errors(tree: dict[str, tuple[str, bytes]]) -> list[str]:
     """What no copy may hold, each of them checked the same: a text file that is not UTF-8, names our install
     script or switches a sandbox off (`plugin_zip.text_errors`), and a download piped to a shell (`pipes_to_shell`)."""
@@ -314,13 +349,15 @@ def rule_errors(tree: dict[str, tuple[str, bytes]]) -> list[str]:
 
 def build(root: Path, copy: str) -> tuple[dict[str, tuple[str, bytes]], list[str], dict]:
     """A copy's tree as path -> (git mode, bytes), what breaks the directory's rules, and the manifest."""
-    files, skills_only, uv, leaves_out, codex_zip = COPIES[copy]
+    files, skills_only, uv, unlisted_keys, leaves_out, codex_zip = COPIES[copy]
     if codex_zip:
         return codex(root)
     entries = tracked(root)
     chosen = {path: entry for path, entry in entries.items()
-              if path in files or path.startswith(DIRECTORIES)}
+              if (path in files or path.startswith(DIRECTORIES)) and not path.startswith(leaves_out)}
     errors = [f"{path} is not tracked" for path in files if path not in chosen]
+    errors += [f"{folder} is not tracked, so this copy cannot leave it out" for folder in leaves_out
+               if not any(path.startswith(folder) for path in entries)]
     if README not in entries:
         return {}, errors + [f"{README} is not tracked"], {}
     blobs = read_blobs(root, sorted({blob for _, blob in [*chosen.values(), entries[README]]}))
@@ -338,13 +375,15 @@ def build(root: Path, copy: str) -> tuple[dict[str, tuple[str, bytes]], list[str
         return tree, errors + [f"{MANIFEST}: `repository` must be the plugin's https://github.com/ URL"], manifest
     url = repository.removesuffix("/").removesuffix(".git")
     head = git(root, "rev-parse", "HEAD").decode().strip()
+    text, unlisting = unlisted_skills(text, leaves_out)
+    errors += unlisting
     text = readme_for_tree(text, set(tree), set(entries), url, head, errors)
     tree[README] = ("100644", text.encode("utf-8"))
     if uv:
         tree, substituting = by_uv(tree)
         errors += substituting
-    tree, leaving = unlisted(tree, leaves_out)
-    errors += leaving + published_errors(tree)
+    tree, leaving = unlisted(tree, unlisted_keys)
+    errors += leaving + left_out_errors(tree, leaves_out) + published_errors(tree)
     return tree, errors + rule_errors(tree) + (type_errors(tree) if skills_only else []), manifest
 
 
