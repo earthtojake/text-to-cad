@@ -2,7 +2,7 @@
   "name": "@cad/web",
   "private": true,
   "type": "module",
-  "version": "0.11.28",
+  "version": "0.11.29",
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
