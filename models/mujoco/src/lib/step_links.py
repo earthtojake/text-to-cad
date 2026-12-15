@@ -69,7 +69,8 @@ def leaves(tree: Any) -> list[Leaf]:
     found: list[Leaf] = []
 
     def walk(node: Any, parent: Any, path: tuple[str, ...]) -> None:
-        world = parent * node.location
+        # An empty node (no shape of its own) has no location in build123d 0.15: it places nothing.
+        world = parent if node.is_empty else parent * node.location
         children = list(node.children)
         here = path + (node.label or "",)
         if not children:
