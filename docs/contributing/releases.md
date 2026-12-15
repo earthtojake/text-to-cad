@@ -591,29 +591,23 @@ plugin. A release whose plugin did not change adds no commit.
   the second alone, and never reads `codex.mcp.json`
   ([apps/mcp/README.md](../../apps/mcp/README.md), "Which config Codex reads").
 - **`claude-plugin`**, which claude.ai's directory listing tracks: Claude's manifest (naming no MCP
-  server and no hooks) and icon, `skills/` but for the implicits skill, `LICENSE` and `README.md`, and
-  nothing another app reads. From an organization it has not verified, as ours is, the directory
-  refuses an MCP server that runs on the user's computer, and every file type but Markdown, text, JSON, YAML and PNG, JPEG,
+  server and no hooks) and icon, `skills/`, `LICENSE` and `README.md`, and nothing another app
+  reads. From an organization it has not verified, as ours is, the directory refuses an MCP server
+  that runs on the user's computer, and every file type but Markdown, text, JSON, YAML and PNG, JPEG,
   GIF, WebP or ICO images. So `--check`, and with it the release's "Check the plugin trees" step, fails on any
   other file in this copy (`type_error`): a program or anything starting with `#!`, text that is not
   UTF-8 or holds a NUL byte, a `hooks.json`, `.mcp.json`, `.lsp.json` or `monitors.json`, a package
   manager's configuration, or anything in `.claude-plugin/` but `plugin.json` and images. No skill
-  is left out to pass these rules, so a skill ships no script: what one would script is a `cad` command.
-  The implicits skill is left out for another reason: the directory's review refused every version
-  that carried it (0.11.24 to 0.11.27) as needing a person's approval, flagging the skill as a
-  command that downloads and runs something, and accepted 0.11.23, the same plugin without it.
-  Claude Code still gets the skill from `latest`, and every other copy carries it.
-  `DIRECTORY_LEAVES_OUT` names the folder, which must be on `main` (a renamed skill fails the build
-  rather than ship), and nothing the copy keeps may link into it. Its README also leaves out the
-  donation badge's line (`DIRECTORY_UNLINKS`): the directory shows the README as the listing's
-  description, and its review still held 0.11.28, without the implicits skill, for a person's approval.
+  is left out to pass, so a skill ships no script: what one would script is a `cad` command. Its
+  README leaves out the donation badge's line (`DIRECTORY_UNLINKS`): the directory shows the README
+  as the listing's description.
 - **`codex-plugin`**, for Codex's plugin directory: exactly the files of the ZIP a person uploads to
   OpenAI's portal, from the one function that builds that ZIP (`plugin_zip.build`), so the branch
   and the ZIP cannot differ.
 
 A store's copy (`claude-plugin`, `codex-plugin` and the ZIP) is delivered and updated by its store.
-Every copy holds each skill it carries byte for byte as `main` has it, so the same Setup block,
-which installs cad by uv's line, `uv tool install cad`. No copy names our install script or pipes a download to a shell
+Every copy holds `main`'s skills byte for byte, so the same Setup block, which installs cad by uv's
+line, `uv tool install cad`. No copy names our install script or pipes a download to a shell
 (`plugin_zip.text_errors` and `plugin_branch.PIPE_TO_SHELL` fail the build): the directory flags
 `curl ... | sh` as an install-time risk. Nor does one tell anyone to switch a sandbox off or widen it
 whole, or to approve a run that reaches a socket (`plugin_zip.SANDBOX_OFF`), which the directory refuses: a
@@ -625,10 +619,9 @@ build when what it replaces is not there exactly once:
 
 | | `latest` | `codex-plugin` and the OpenAI ZIP | `claude-plugin` |
 | --- | --- | --- | --- |
-| Skills | as `main` | as `main` | as `main`, without `skills/implicits/` |
+| Skills | as `main` | as `main` | as `main` |
 | Codex's server line | as `main`: `uvx ... cad@<VERSION> mcp` in `codex.mcp.json` | the same, in `.mcp.json` | none: no MCP config |
 | README's install section | uv's line and one paragraph, in place of the Quickstart's one-liners | no README | the same as `latest` |
-| README's list of skills | as `main` | no README | without the implicits skill's line |
 | README's badges | as `main` | no README | without the donation badge's line |
 | `.claude-plugin/plugin.json` | as `main` | not shipped | without `documentationUrl`, `privacyPolicyUrl`, `supportUrl` and `termsOfServiceUrl`, which the directory's validation does not know; the README links the same pages |
 
