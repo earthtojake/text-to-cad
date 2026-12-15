@@ -42,7 +42,8 @@ const ROBOT_CAPABILITIES = Object.freeze({ iconKind: ENTRY_ICON_KIND.ROBOT });
 const MESH_ICONS = Object.freeze({
   [RENDER_FORMAT.STL]: ENTRY_ICON_KIND.STL_MESH,
   [RENDER_FORMAT.THREE_MF]: ENTRY_ICON_KIND.THREE_MF_MESH,
-  [RENDER_FORMAT.GLB]: ENTRY_ICON_KIND.GLB_MESH
+  [RENDER_FORMAT.GLB]: ENTRY_ICON_KIND.GLB_MESH,
+  [RENDER_FORMAT.BLEND]: ENTRY_ICON_KIND.GLB_MESH
 });
 const VIEW_CAPABILITIES = Object.freeze({
   // An engine document (`packages/ui/src/renderers/xbf`), which a STEP opens as: one icon.

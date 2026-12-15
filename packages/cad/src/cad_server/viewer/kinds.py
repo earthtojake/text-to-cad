@@ -16,7 +16,7 @@ a document of that kind, and the same id under another kind is a 404 that names 
 * ``kicad_sch``: ``plot`` (every sheet of the schematic a page of layers, and its index), ``source``.
 * ``urdf``, ``srdf``: ``structure`` (the robot resolved for the page), ``parts/<digest>``
   (a primitive's mesh), ``source``.
-* ``stl``, ``glb``, ``3mf``: ``source``, which the page parses itself.
+* ``stl``, ``glb``, ``3mf``, ``blend``: ``source``, which the page parses itself.
 * ``gsl``: ``source``, the model's text.
 """
 from __future__ import annotations
@@ -48,6 +48,8 @@ EXPORTS = {"model": [*_SOLID, "xbf"], "step": [*_SOLID, "xbf"], "xbf": [*_SOLID,
 EXPORTS["kicad_sch"] = ["pdf", "svg", "netlist", "bom"]
 # A GSL model is a field: a mesh of it is written by its own operation (``cad gsl export``), with values for its names.
 EXPORTS["gsl"] = []
+# A Blender file is read by the page alone (core's ``lib/blend``): nothing here writes another file from it.
+EXPORTS["blend"] = []
 
 
 def file_kind(path) -> str | None:

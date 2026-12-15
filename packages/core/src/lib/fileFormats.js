@@ -12,6 +12,8 @@ export const RENDER_FORMAT = Object.freeze({
   STL: TYPES.stl.wire,
   THREE_MF: TYPES.threemf.wire,
   GLB: TYPES.glb.wire,
+  // A Blender file, read into a GLB on the page (`blend/blendGlb.js`) and drawn as one.
+  BLEND: TYPES.blend.wire,
   DXF: TYPES.dxf.wire,
   URDF: TYPES.urdf.wire,
   SRDF: TYPES.srdf.wire,

@@ -116,6 +116,18 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
       "decorator": true
     },
     {
+      "id": "blend",
+      "title": "Blender",
+      "wire": "blend",
+      "extensions": [
+        ".blend"
+      ],
+      "mime": "application/x-blender",
+      "view": "mesh",
+      "operations": [],
+      "decorator": false
+    },
+    {
       "id": "threemf",
       "title": "3MF",
       "wire": "3mf",
