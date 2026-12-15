@@ -41,6 +41,7 @@ What those answers gave so far:
 | `blender` | all of Blender as a Python module, `bpy` | one helper, `cad.blender.load`: a GLB cad wrote, in Blender's scene, with each node's object by its name and its clips to play. The framing, the lights and the render are `bpy`'s own, in the script. No document type and no command |
 | `mujoco` | a compiler, a simulator, `MjSpec`, MuJoCo Studio | a document as an `MjSpec`, a part's collision chosen by its label path, a spec saved as a folder that travels, and one operation on a file that is no document type, `cad mujoco check`. No reader, no viewer and no still of an MJCF: Studio shows one |
 | `orcaslicer` | a slicer's command line, which writes a G-code that names its printer-screen thumbnails and holds none (its app draws them from its 3D view) | one operation on a file that is no document type, `cad orcaslicer thumbnails`: a picture written into a G-code at the sizes and in the formats it names, QOI included, which Pillow cannot write. The slice is OrcaSlicer's own command line |
+| `xcaf_pmi` | `xcaf-pmi`, Paul Fremantle's AP242 writer, a command line | nothing but the command: `cad run xcaf-pmi ...` makes its environment and runs it there, a second STEP writer a person asks for. No document type and no helper |
 
 An integration that makes or checks a document type is added with that type: the type's guide has a
 [walkthrough](adding-a-document-type.md#walkthrough-a-type-and-its-integration-together-kicad) of
