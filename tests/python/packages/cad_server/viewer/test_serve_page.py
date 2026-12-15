@@ -10,6 +10,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from cad_server.viewer import http_app
@@ -29,6 +30,9 @@ class Response:
 
     def send_plain(self, status, text):
         self.sent.append((status, text.encode("utf-8"), "text/plain; charset=utf-8"))
+
+    def stream_file(self, file_path, stat_result, content_type="", extra_headers=()):
+        self.sent.append(("stream", file_path, content_type))
 
 
 class ServePageTest(unittest.TestCase):
@@ -76,6 +80,18 @@ class ServePageTest(unittest.TestCase):
 
     def test_a_page_that_is_not_there_is_not_served(self):
         self.assertFalse(self.app._serve_page(Response(), str(Path(self.folder.name) / "gone.html")))
+
+    def test_the_home_and_every_html_page_are_served_with_the_base(self):
+        for path in ("/", "/index.html", "/6f1c2a4e-1b2c-5d3e-8f4a-000000000001"):
+            with self.subTest(path=path), mock.patch.dict(
+                os.environ, {"CAD_VIEWER_URL": "https://cad.example.com/cad-viewer"}, clear=False
+            ):
+                response = Response()
+                self.app._serve_dist(SimpleNamespace(path=path), response)
+            self.assertEqual(len(response.sent), 1)
+            status, body, content_type = response.sent[0]
+            self.assertEqual((status, content_type), (200, "text/html; charset=utf-8"))
+            self.assertIn(b'<head><base href="/cad-viewer/">', body)
 
 
 if __name__ == "__main__":

@@ -83,6 +83,18 @@ class PageUrlTest(unittest.TestCase):
                                  f'{ENGINE}/{IDENT}?token={self.link}')
 
 
+class FreshLinkTest(unittest.TestCase):
+    def test_a_page_link_is_issued_at_a_person_s_own_engine_and_not_behind_a_proxy(self):
+        app = engine_app.EngineApp.__new__(engine_app.EngineApp)
+        app.token = 'm' * 43
+        with unset():
+            fresh = app.fresh_link()
+            self.assertEqual(fresh['link'], app.link())
+            self.assertEqual(fresh['expires'], engine_app.LINK_EXPIRES)
+        with at(PUBLIC):
+            self.assertEqual(app.fresh_link(), {}, 'the proxy admits the person, and the page keeps its bare address')
+
+
 class BuildLinkTest(unittest.TestCase):
     """A build's ``view:`` line, a handle's ``.url`` and a shape handed over (``Models.url``), and the
     engine's ``serve`` answer, which its own clients read the engine at (``own``)."""

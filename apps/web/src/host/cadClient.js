@@ -8,11 +8,14 @@ import { viewerBase } from "./basePath.js";
  * current when it is shown, and a build's feed reads the catalog itself when the build settles.
  * The CAD app polls nothing; this is the web's alone.
  *
- * The client's `origin` is the path the page is served under, not an address: the server's root on a
- * person's machine, `/cad-viewer` behind a deployment's own proxy (the page's own `<base href>`,
- * `basePath.js`). The client joins every address it asks for onto it, so a proxy forwards what the
- * page asks instead of rewriting the bundle. A caller that names one keeps it.
+ * The client's `origin` is the absolute address the page is served at: its origin plus the path a
+ * deployment's own proxy mounts the viewer under (`basePath.js`, the page's own `<base href>`).
+ * Absolute, so joining it to a URL that already carries it is a no-op: resources join again what
+ * the catalog has already rebased.
  */
 export function createWebCadClient({ document: page = globalThis.document, ...options } = {}) {
-  return createCadClient({ origin: viewerBase(page), ...options, shouldPoll: () => page.visibilityState !== "hidden" });
+  const base = viewerBase(page);
+  const at = page?.baseURI || globalThis.location?.href || "";
+  const origin = base === "/" ? "" : at ? new URL(base, at).href.replace(/\/+$/u, "") : base.replace(/\/+$/u, "");
+  return createCadClient({ origin, ...options, shouldPoll: () => page.visibilityState !== "hidden" });
 }

@@ -533,12 +533,18 @@ class CadApp:
         if not (file_path == self.dist_dir or file_path.startswith(self.dist_dir + os.sep)):
             response.send_plain(403, "Forbidden")
             return
-        if self._serve_file(response, file_path, content_type_for_static_asset(file_path)):
+        index_html = os.path.join(self.dist_dir, "index.html")
+        content_type = content_type_for_static_asset(file_path)
+        if (content_type or "").startswith("text/html"):
+            # Every HTML page (the home's `/index.html`, too) carries the viewer's `<base>`, not the
+            # fallback alone; `_serve_file` would stream it as built and the home would ask the root.
+            if self._serve_page(response, file_path):
+                return
+        elif self._serve_file(response, file_path, content_type):
             return
         if request_path.startswith("/assets/"):
             response.send_plain(404, "Not found")
             return
-        index_html = os.path.join(self.dist_dir, "index.html")
         if self._serve_page(response, index_html):
             return
         response.send_plain(404, "Not found")

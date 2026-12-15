@@ -308,7 +308,11 @@ class EngineApp:
         return link_of(self.token)
 
     def fresh_link(self):
-        """``GET /api/v1/local/link``: a link for the page's own address (``link``), and when it expires."""
+        """``GET /api/v1/local/link``: a link for the page's own address (``link``), and when it expires.
+        Behind ``CAD_VIEWER_URL`` nothing is issued: the deployment's proxy admits the person, and the
+        page keeps and copies its bare address."""
+        if viewer_url() is not None:
+            return {}
         link = self.link()
         return {'link': link, 'expires': int(link.partition('.')[0])}
 

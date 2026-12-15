@@ -74,8 +74,9 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
    */
   openInBrowser?: (document: string) => void;
   /**
-   * The engine's own HTTP origin (the launch's `engine`), where a launch named one: Copy link's
-   * address, `<origin>/<id>?token=<fresh link>`, the link asked for through the tunnel. Never the tunnel's.
+   * Where Copy link's address starts: the engine's HTTP origin, with any deployment sub-path the
+   * launch's page names (`/cad-viewer` behind `CAD_VIEWER_URL`). The link comes from `client.link()`
+   * through the tunnel; where the server issues none, the bare page address is copied.
    */
   engineOrigin?: string;
 }) {

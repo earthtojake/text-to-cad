@@ -90,9 +90,9 @@ the person by its own login and sends the server the token (`engines/token`; rea
 rotation needs no restart) as a Bearer header, on loopback. The setting changes nothing else: the server
 listens where it did, the token is the same, and it admits the same credentials; only `cad viewer
 --api-only --json` prints the token, as before. Whatever your proxy forwards, whoever it admits can do
-what a link can, so let through only what you mean to offer. A page's own **Copy link** and the link it
-keeps in its address are still made from the page's origin and `GET /api/v1/local/link`: a proxy that
-forwards that route hands its caller a link.
+what a link can, so let through only what you mean to offer. Behind the setting, `GET /api/v1/local/link`
+issues no link (`{}`): a page's own **Copy link** and the address it keeps carry no token, only its bare
+address under the deployment's origin and sub-path.
 
 **The credentials are the boundary.** Whoever holds the token, a link, or a session cookie can read any CAD file on your machine by its path, list
 folders, export, and use every Viewer action. So keep links private: treat a
