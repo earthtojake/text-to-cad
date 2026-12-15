@@ -89,6 +89,7 @@ jobs:
       routing: ${{ steps.select.outputs.routing }}
       installer: ${{ steps.select.outputs.installer }}
       api: ${{ steps.select.outputs.api }}
+      fab: ${{ steps.select.outputs.fab }}
       packages: ${{ steps.select.outputs.packages }}
       packages_tests: ${{ steps.select.outputs.packages_tests }}
       linux_shards: ${{ steps.select.outputs.linux_shards }}
@@ -875,6 +876,32 @@ jobs:
       - name: Run the API Worker's tests
         run: scripts/test/test-api-worker.sh
 
+  # fab (packages/fab), the optional command line for manufacturing vendors: recorded responses
+  # and saved pages, no vendor reached. The runner's own Chrome runs the browser runtime's tests.
+  fab:
+    name: fab
+    needs: changes
+    if: needs.changes.outputs.fab == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up dependencies
+        timeout-minutes: 10
+        uses: ./.github/actions/setup-deps
+        with:
+          python: "false"
+          playwright: "false"
+          npm: packages/fab
+
+      - name: Run fab's type check, build and tests
+        run: scripts/test/test-fab.sh
+
   # ---- integration: what ships, and the viewer it serves -----------------------------------------
 
   # The tree as it ships: the production bundle from clean, the published-tree contract, the
@@ -999,6 +1026,7 @@ jobs:
       - js-mcp
       - docs
       - api
+      - fab
       - packaging
       - viewer-e2e
     if: always()

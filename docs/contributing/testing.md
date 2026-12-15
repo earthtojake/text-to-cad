@@ -61,6 +61,7 @@ two it leaves out.
    | The bundled viewer through the real backend | end to end | `tests/browser/viewer-e2e.mjs`, the one file there | `viewer-e2e` |
    | The version feed, the telemetry receiver | Node test | `apps/api/src/*.test.mjs` | `static` |
    | The API's Worker entry | Vitest in workerd | `apps/api/test/*.test.mjs` | `api` |
+   | fab: a vendor adapter, the command line, the browser runtime | Vitest, on recorded responses and saved pages | `packages/fab/test/**/*.test.ts` | `fab` |
 
    `test_ci_workspace_selection.py` lists the names and extensions each runner collects, and fails a
    test file that none does.
@@ -191,6 +192,7 @@ In the table, the packages are `packages/cad`, `packages/aliases` and `scripts/b
 | unit | `js-web` | the UI; `apps/web` and what its Markdown links to | The viewer client's type check and units |
 | unit | `js-mcp` | the UI; `apps/mcp` | The CAD app's type check, units and one-file build |
 | unit | `api` | `apps/api` | The API Worker's entry, its Vitest suite in workerd with every binding local and in memory |
+| unit | `fab` | `packages/fab` | fab's type check, build and Vitest suite, on recorded vendor responses and saved pages: no vendor is reached |
 | unit | `docs` | `apps/docs`; `docs/install.md` and `docs/migrations`, which the site shows as they are; `scripts/brand`; the one-line installers, which the site serves | Lint, the Next build, which resolves every link of the documentation, icon verification |
 | platform | `packages (Windows I/3)` | as `packages (Linux)` | The same suites on Windows |
 | platform | `routing (macOS)` | the packages; the router's unit files | Those files on the third C library (the router's copper is held to one digest on all three) |

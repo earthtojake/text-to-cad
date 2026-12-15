@@ -14,6 +14,7 @@ before a change. Keep it that short. Detail belongs in the document a row below 
 | `packages/cad/` | The one Python distribution, `cad`: the library (`src/cad`), the server and the `cad` command (`src/cad_server`, with the plugin's install in the agent apps in `plugin/`), and the stdio transport agent apps start (`src/cad_mcp`) |
 | `packages/aliases/` | The distribution's earlier names (`cad-server`, `cad-mcp`, `cadgen`): wheels of metadata that require `cad` |
 | `packages/core/`, `packages/ui/` | Shared JavaScript: `@cad/core` (no React) and `@cad/ui` (the viewer's components) |
+| `packages/fab/` | fab, an optional command line of its own (TypeScript) that asks manufacturing vendors for capabilities, quotes and catalog parts. The plugin does not install it and nothing else here imports it |
 | `apps/web/` | The viewer's React client, which the server serves |
 | `apps/mcp/` | The CAD app the Codex app shows as tabs |
 | `apps/docs/`, `apps/api/` | The site, texttocad.dev (the homepage, and the documentation under `/docs`: a page per skill, the references generated from the code, and `docs/`'s install and migration guides shown as they are), and `api.texttocad.dev` (the version feed, analytics, a failed install's one report and the feedback people send from the viewer and the CAD app) |
@@ -35,6 +36,7 @@ Read the one document for what you are changing, then the link it gives you. Not
 | An environment variable | Prefer not to add one: an option carries one call's input and a setting a person's choice. A variable is for what a process must know before it starts |
 | The viewer or shared JS | [apps/web](apps/web/README.md), [packages/ui](packages/ui/README.md) (its [design system](packages/ui/docs/design-system.md) binds the tokens, the two scales, the components and touch; its [viewer layout](packages/ui/docs/viewer-ux.md), what goes where and why, and the patterns), [packages/core](packages/core/README.md) |
 | The CAD app | [apps/mcp](apps/mcp/README.md) |
+| fab or a vendor adapter | [packages/fab](packages/fab/README.md), then [its vendor contract](packages/fab/docs/VENDORS.md) |
 | The docs site or the API | [apps/docs](apps/docs/README.md), [apps/api](apps/api/README.md) |
 | A test or a CI job | [Testing](docs/contributing/testing.md) |
 | Install, update or plugin distribution, an agent app's row | [Decisions](docs/contributing/decisions.md), [docs/install.md](docs/install.md); for an app, [Test In Agent Apps](CONTRIBUTING.md#test-in-agent-apps) |
@@ -130,6 +132,7 @@ Run the smallest check that covers the change, then the broader one before hand-
 | Python | `scripts/test/test-python.sh <test files>`; `--select cadgen\|viewer\|skills\|all` for a suite |
 | Shared JS or the viewer | `npm run build:packages`, then `scripts/test/test-js.sh --select core\|ui\|web\|mcp\|all` |
 | What the bundlers consume | `scripts/bundle/bundle.sh --check` |
+| fab | `scripts/test/test-fab.sh` |
 | The docs site, the API | `npm --prefix apps/docs run check`, `npm --prefix apps/api test` and `run test:worker` |
 | A skill's behaviour | `scripts/bench/skill_ab.py` ([Writing a skill](docs/contributing/writing-a-skill.md#test-a-large-change-ab)) |
 | The JS, API, Python and policy suites in one run | `scripts/test/test.sh` (CI runs more: [Testing](docs/contributing/testing.md#ci)) |

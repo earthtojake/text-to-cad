@@ -112,6 +112,9 @@ where those files ship, so these scripts are what produces them.
 - `test-api-worker.sh` — `npm --prefix apps/api run test:worker`: the API's Worker entry in workerd, through
   Vitest with every binding local and in memory: no account or network. Needs the workspace installed
   (`npm ci --workspace apps/api`). Called by `test.yml`'s `api` job; the API's deploy runs it too.
+- `test-fab.sh` — fab's type check, build and Vitest suite (`packages/fab`), on recorded vendor
+  responses and saved pages: no vendor is reached. Needs the workspace installed
+  (`npm ci --workspace @cad/fab`). Called by `test.yml`'s `fab` job.
 - `test-installed.sh` — builds the `cad` wheel and its aliases' (or accepts
   `--wheels DIR` to test the exact artifacts already built), installs them together into a
   scratch venv and exercises them from outside the repo, including `cad mcp` serving the
