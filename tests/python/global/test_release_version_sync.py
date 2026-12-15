@@ -201,7 +201,8 @@ class VersionSyncMirrorTests(unittest.TestCase):
             self.assertEqual(1, stale.returncode, stale.stdout + stale.stderr)
             released = repo_path("VERSION").read_text(encoding="utf-8").strip()
             self.assertIn(f"skills/ names cad=={released}; expected 9.9.9", stale.stderr)
-            for manifest in (".claude-plugin/plugin.json", ".muse-plugin/marketplace.json", ".kimi-plugin/plugin.json"):
+            for manifest in (".claude-plugin/plugin.json", ".muse-plugin/marketplace.json", ".kimi-plugin/plugin.json",
+                            ".minimax-plugin/plugin.json"):
                 self.assertIn(f"{manifest} names version {released}; expected 9.9.9", stale.stderr)
             self.assertIn(f"codex.mcp.json names cad@{released}; expected 9.9.9", stale.stderr)
             # A command pinned to a version fails whatever the version.

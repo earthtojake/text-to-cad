@@ -19,6 +19,7 @@ export const jsonTargets = [
   { path: "gemini-extension.json", fields: [["version"]] },
   { path: ".antigravity-plugin/plugin.json", fields: [["version"]] },
   { path: ".kimi-plugin/plugin.json", fields: [["version"]] },
+  { path: ".minimax-plugin/plugin.json", fields: [["version"]] },
   { path: ".devin-plugin/plugin.json", fields: [["version"]] },
   { path: ".muse-plugin/plugin.json", fields: [["version"]] },
   { path: ".claude-plugin/marketplace.json", fields: [["version"]], pluginEntries: ["text-to-cad"] },
