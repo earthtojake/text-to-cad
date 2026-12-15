@@ -360,10 +360,12 @@ class BuildTest(EngineCase):
 
     def test_a_build123d_warning_in_a_wrapped_call_names_the_model_s_line(self) -> None:
         # build123d's ``clean`` warns at its caller (``stacklevel=2``), which, for a call the memo
-        # wraps, is the memo's frame: the warning names the model's file and line instead.
+        # wraps, is the memo's frame: the warning names the model's file and line instead. It warns
+        # of a kernel failure; any other error is raised.
         import warnings
 
         from build123d.topology import shape_core
+        from nanocct.Standard import Standard_Failure
 
         self.write(text="""
             import build123d as bd
@@ -378,7 +380,7 @@ class BuildTest(EngineCase):
 
         class Refusing(shape_core.ShapeUpgrade_UnifySameDomain):
             def Build(self) -> None:  # noqa: N802 - OCCT's name
-                raise RuntimeError("refused")
+                raise Standard_Failure("refused")
 
         with mock.patch.object(shape_core, "ShapeUpgrade_UnifySameDomain", Refusing), \
                 warnings.catch_warnings(record=True) as caught:

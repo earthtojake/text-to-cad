@@ -409,6 +409,9 @@ _MAKER_TARGETS = (
     ("nanocct.ShapeFix", "ShapeFix_Shape", "Perform", (), False, ("SetPrecision", "SetMinTolerance", "SetMaxTolerance")),
     ("nanocct.ShapeUpgrade", "ShapeUpgrade_UnifySameDomain", "Build", (), False,
      ("SetLinearTolerance", "SetAngularTolerance", "AllowInternalEdges", "SetSafeInputMode", "KeepShape")),
+    # The kernel's add-on of OCCT's unify, which build123d runs (and its conversion hands models):
+    # OCCT's, with two of its defects worked around, and no setter but ``AllowInternalEdges``.
+    ("nanocct.AddOns.ShapeClean", "ShapeUpgrade_UnifySameDomain", "Build", (), False, ("AllowInternalEdges",)),
     ("nanocct.BRepFilletAPI", "BRepFilletAPI_MakeFillet", "Build", (), True, ("Add", "SetParams", "SetContinuity")),
     ("nanocct.BRepBuilderAPI", "BRepBuilderAPI_Transform", None, (1,), True, ()),
     ("nanocct.BRepBuilderAPI", "BRepBuilderAPI_GTransform", None, (1,), True, ()),
@@ -509,8 +512,8 @@ def install() -> bool:
         unify = shape_core.ShapeUpgrade_UnifySameDomain
         if not getattr(unify, "__kernel_one_place__", False):
             shape_core.ShapeUpgrade_UnifySameDomain = _one_place(unify)
-        # After the history's patches, which read these modules' classes: build123d keeps
-        # the classes it imported, and a model importing one now is handed its subclass.
+        # After the history's classes are placed, which these subclass: build123d keeps the
+        # (history's) classes it imported, and a model importing one now is handed the memo's.
         for module_name, class_name, perform, idle, builds, setters in _MAKER_TARGETS:
             module = importlib.import_module(module_name)
             original = getattr(module, class_name)
@@ -4145,8 +4148,11 @@ def wrap_function(label: str, function: Callable[..., Any]) -> Callable[..., Any
 # The makers that change the shape they are given in place: ``ShapeFix_Shape`` fixes the
 # sub-shapes it is handed (their tolerances, p-curves, flags). Given a shape a placement
 # shares (``_sharing``), it is given a copy of it instead (``_unshared``), so it never
-# changes the shape's other placements. The others build what they make anew: a transform,
-# a copy, a fillet, and a unify in its safe input mode, on unless a model turns it off.
+# changes the shape's other placements. The copy is given in ``__new__``: the kernel's binding
+# makes a ``Standard_Transient`` (a fix, OCCT's unify) there, of the arguments the class is
+# called with, and every other maker in ``__init__``, which is handed the same copy. The others
+# build what they make anew: a transform, a copy, a fillet, and a unify in its safe input mode,
+# on unless a model turns it off.
 _IN_PLACE = frozenset({"ShapeFix_Shape"})
 # OCCT's unify (``ShapeUpgrade_UnifySameDomain``: build123d runs it on every boolean's result and
 # in ``clean``, and a model may run its own) chains the edges it merges by their vertices' TShapes,
@@ -4172,19 +4178,19 @@ def _placed_twice(handle: Any) -> bool:
 
 
 def _one_place(cls: type) -> type:
-    """``ShapeUpgrade_UnifySameDomain`` whose ``Build``, failing on a shape holding one TShape at
-    two places, is made again on a copy of it whose every sub-shape stands at one place
-    (``_apart``), with the same settings: a subclass, so every other method is the class's own.
-    What build123d's booleans and ``clean`` run, and what a model's own unify is made of."""
+    """A unify (OCCT's ``ShapeUpgrade_UnifySameDomain`` or the kernel's add-on of that name,
+    which build123d runs) whose ``Build``, failing on a shape holding one TShape at two places,
+    is made again: another of ``cls``, given a copy of the shape whose every sub-shape stands at
+    one place (``_apart``) and the same flags and settings, which then answers ``Shape`` and
+    ``History`` -- made anew, as the add-on cannot be given another shape. A subclass, so every
+    other method is the class's own. What build123d's booleans and ``clean`` run, and what a
+    model's own unify is made of."""
     class UnifySameDomain(cls):
         def __init__(self, *args: Any) -> None:
             super().__init__(*args)
             self.__dict__["_kernel_given"] = args
             self.__dict__["_kernel_settings"] = []
-
-        def Initialize(self, *args: Any) -> Any:  # noqa: N802 - OCCT's name
-            self.__dict__["_kernel_given"] = args
-            return super().Initialize(*args)
+            self.__dict__["_kernel_again"] = None
 
         def Build(self, *args: Any) -> Any:  # noqa: N802 - OCCT's name
             try:
@@ -4196,11 +4202,29 @@ def _one_place(cls: type) -> type:
                 apart = _apart(given[0]) if given and not any(name.startswith("Keep") for name, _ in settings) else None
                 if apart is None or apart is given[0]:
                     raise
-                flags = tuple(given[1:4]) + (True, True, False)[len(given[1:4]):]  # OCCT's defaults
-                super().Initialize(apart, *flags)
+                again = cls(apart, *given[1:])
                 for name, values in settings:
-                    getattr(super(), name)(*values)
-                return super().Build(*args)
+                    getattr(again, name)(*values)
+                answer = again.Build(*args)
+                self.__dict__["_kernel_again"] = again
+                return answer
+
+        def Shape(self) -> Any:  # noqa: N802 - OCCT's name
+            again = self.__dict__.get("_kernel_again")
+            return super().Shape() if again is None else again.Shape()
+
+        def History(self) -> Any:  # noqa: N802 - OCCT's name
+            again = self.__dict__.get("_kernel_again")
+            return super().History() if again is None else again.History()
+
+    if hasattr(cls, "Initialize"):  # OCCT's: given its shape after it is made
+        def initialize(self: Any, *args: Any) -> Any:
+            self.__dict__["_kernel_given"] = args
+            self.__dict__["_kernel_again"] = None
+            return cls.Initialize(self, *args)
+
+        initialize.__name__ = "Initialize"
+        UnifySameDomain.Initialize = initialize
 
     def setting(name: str) -> Any:
         def set_(self: Any, *values: Any) -> Any:
@@ -4261,9 +4285,15 @@ def _maker_class(cls: type, perform: str | None, idle: tuple[int, ...], builds: 
     outside a model's run, and one operation inside it (``_Maker``)."""
     own = frozenset((*setters, perform, "Shape"))
 
-    def __init__(self: Any, *args: Any, **kwargs: Any) -> None:
+    def __new__(made: type, *args: Any, **kwargs: Any) -> Any:
         if cls.__name__ in _IN_PLACE:
             args = _unshared(args)
+        self = cls.__new__(made, *args, **kwargs)
+        self.__dict__["_kernel_args"] = args
+        return self
+
+    def __init__(self: Any, *args: Any, **kwargs: Any) -> None:
+        args = self.__dict__.pop("_kernel_args", args)  # as ``__new__`` was given them
         maker = _Maker.open(cls, args, kwargs)
         self.__dict__["_kernel_maker"] = maker
         if maker is not None and perform is None:
@@ -4309,8 +4339,8 @@ def _maker_class(cls: type, perform: str | None, idle: tuple[int, ...], builds: 
         return object.__getattribute__(self, name)
 
     namespace: dict[str, Any] = {name: setter(name) for name in setters if hasattr(cls, name)}
-    namespace.update(__init__=__init__, Shape=Shape, __getattribute__=__getattribute__, __kernel_memo__=True,
-                     __kernel_memo_class__=cls, __doc__=cls.__doc__, __module__=cls.__module__,
+    namespace.update(__new__=__new__, __init__=__init__, Shape=Shape, __getattribute__=__getattribute__,
+                     __kernel_memo__=True, __kernel_memo_class__=cls, __doc__=cls.__doc__, __module__=cls.__module__,
                      __qualname__=cls.__qualname__)
     if perform is not None:
         namespace[perform] = running
@@ -4533,7 +4563,8 @@ class _Maker:
         inputs = [_Given(value) for value in self.args if isinstance(value, TopoDS_Shape)]
         parts = tuple(_maker_value(value, state, None) for value in self.args)
         calls = tuple((name, tuple(_maker_value(value, state, base) for value in args)) for name, args in self.calls)
-        return _intern((self.cls.__name__, (parts, calls), (), ())), inputs
+        # By its module too: OCCT's unify and the add-on share a name.
+        return _intern((f"{self.cls.__module__}.{self.cls.__name__}", (parts, calls), (), ())), inputs
 
 
 class _Given:

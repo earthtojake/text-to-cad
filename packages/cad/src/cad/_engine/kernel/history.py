@@ -5,12 +5,14 @@ A feature (``trace``) is one build123d call, and inside it build123d runs OCCT
 makers -- a boolean and the clean that unifies what it left, a prism, a fillet, a wire, a
 face and the fixes it gets -- each of which knows, of the shapes it was given, which of
 its results it modified or generated from each of their faces, edges and vertices. This
-module patches those makers once per process (``install``, called by
-``memo.install``): a maker's constructor and the methods that hand it shapes
-(``Add``, ``SetArguments``, ``Init`` ...) note the shapes as its inputs, and the methods
-that hand back what it made (``Shape``, ``Face``, ``Result`` ...) note its result, in a
-list that exists only while a feature call is open (``recording``). A maker run by a
-build123d call nested inside the feature's belongs to the feature.
+module hands build123d and a model a subclass of each of those makers in its place, once per
+process (``install``, called by ``memo.install``): its constructor and the methods that hand
+it shapes (``Add``, ``SetArguments``, ``Init`` ...) note the shapes as its inputs, and the
+methods that hand back what it made (``Shape``, ``Face``, ``Result`` ...) note its result,
+in a list that exists only while a feature call is open (``recording``). A maker run by a
+build123d call nested inside the feature's belongs to the feature. A subclass, placed where
+build123d's modules and the kernel's hold the class (``_place``), because the kernel's
+binding never calls an ``__init__`` set on its own class.
 
 Right after the call, ``compose`` follows every element of the feature's inputs through
 those makers, in the order their results were taken: an element a maker still holds is
@@ -46,7 +48,6 @@ points, a text) has nothing to report and is not patched.
 from __future__ import annotations
 
 import bisect
-import functools
 import itertools
 import threading
 from collections.abc import Mapping
@@ -55,7 +56,7 @@ from typing import Any, Callable, Iterator
 
 from nanocct.TopAbs import TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX, TopAbs_WIRE
 from nanocct.TopExp import TopExp
-from nanocct.TopoDS import TopoDS_Shape
+from nanocct.TopoDS import TopoDS_Iterator, TopoDS_Shape
 from nanocct.NCollection import (
     NCollection_IndexedMap,
     NCollection_List,
@@ -425,8 +426,8 @@ _GENERATOR = _Adapter(_made, generator=True)
 _COPY = _Adapter(_copied)
 _WIRE = _Adapter(lambda maker: None)  # composed by its own rule (_wire_copies)
 
-# (module, class, adapter): the makers build123d 0.14.0's topology modules construct that
-# are given shapes. A class OCP no longer has is an error: the table is this version's.
+# (module, class, adapter): the makers build123d's topology modules construct that are given
+# shapes. A class the kernel no longer has is an error: the table is this version's.
 _ADAPTERS = (
     ("nanocct.BRepAlgoAPI", "BRepAlgoAPI_Cut", _MAKER),
     ("nanocct.BRepAlgoAPI", "BRepAlgoAPI_Fuse", _MAKER),
@@ -468,78 +469,90 @@ _ADAPTERS = (
     ("nanocct.LocOpe", "LocOpe_DPrism", _Adapter(_tapered, generator=True)),
 )
 # The methods that hand a maker shapes after it is constructed, and those that hand back
-# what it made; each patched where the class has it.
+# what it made; each overridden where the class has it.
 _SETTERS = ("Add", "AddWire", "AddVertex", "SetArguments", "SetTools", "Init", "Initialize", "Load")
 _FINISHERS = ("Shape", "Face", "Edge", "Wire", "Vertex", "Solid", "Shell", "Result", "SewedShape")
+# Where ``install`` placed a recording class: (a module's namespace, the name, the class it held,
+# the recording class), for ``uninstall``.
+_PLACED: list[tuple[dict, str, type, type]] = []
 
 
 def install() -> bool:
-    """Patch the makers of :data:`_ADAPTERS`, once per process. Returns installed-now."""
+    """Make each maker of :data:`_ADAPTERS` a recording class (``_recording``) and place it
+    wherever a loaded module holds the maker by its name (``_place``): build123d's modules, which
+    imported it, and the kernel's, where a model's code and a later import find it. Once per
+    process. Returns installed-now."""
     global _installed
     if _installed:
         return False
     import importlib
 
+    made: dict[str, list[tuple[type, type]]] = {}
     for module_name, class_name, adapter in _ADAPTERS:
         cls = getattr(importlib.import_module(module_name), class_name)
-        _patch(cls, "__init__", _initializer(cls.__init__, adapter))
-        for name in _SETTERS:
-            original = cls.__dict__.get(name) or getattr(cls, name, None)
-            if original is not None:
-                _patch(cls, name, _setter(original, adapter))
-        for name in _FINISHERS:
-            original = cls.__dict__.get(name) or getattr(cls, name, None)
-            if original is not None:
-                _patch(cls, name, _finisher(original))
+        if not getattr(cls, "__kernel_history__", False):
+            made.setdefault(class_name, []).append((cls, _recording(cls, adapter)))
+    _place(made)
     _installed = True
     return True
 
 
 def uninstall() -> bool:
-    """Restore every method ``install`` replaced. Returns uninstalled-now."""
+    """Put back every class ``install`` placed. Returns uninstalled-now."""
     global _installed
     if not _installed:
         return False
-    import importlib
-
-    for module_name, class_name, _adapter in _ADAPTERS:
-        cls = getattr(importlib.import_module(module_name), class_name)
-        for name in ("__init__", *_SETTERS, *_FINISHERS):
-            patched = cls.__dict__.get(name)
-            if patched is not None and getattr(patched, "__kernel_history__", False):
-                setattr(cls, name, patched.__wrapped__)
+    for names, name, original, recording in reversed(_PLACED):
+        if names.get(name) is recording:
+            names[name] = original
+    _PLACED.clear()
     _installed = False
     return True
 
 
-def _patch(cls: type, name: str, wrapper: Any) -> None:
-    current = cls.__dict__.get(name)
-    if current is not None and getattr(current, "__kernel_history__", False):
-        return
-    setattr(cls, name, wrapper)
+def _place(made: dict[str, list[tuple[type, type]]]) -> None:
+    """In every loaded module whose namespace holds one of ``made``'s classes by its name, its
+    recording class instead. A module's namespace is read past its own attribute lookup, so a
+    module loaded lazily stays unloaded."""
+    import sys
+
+    for module in list(sys.modules.values()):
+        try:
+            names = object.__getattribute__(module, "__dict__")
+        except (AttributeError, TypeError):
+            continue
+        if not isinstance(names, dict):
+            continue
+        for name, pairs in made.items():
+            held = names.get(name)
+            for original, recording in pairs:
+                if held is original:
+                    names[name] = recording
+                    _PLACED.append((names, name, original, recording))
 
 
-def _initializer(original: Any, adapter: _Adapter) -> Any:
-    if getattr(original, "__kernel_history__", False):
-        original = original.__wrapped__
-
-    @functools.wraps(original)
+def _recording(cls: type, adapter: _Adapter) -> type:
+    """``cls`` whose constructor and setters (``_SETTERS``) note the shapes it is given, and
+    whose finishers (``_FINISHERS``) note what it made, while a feature records (``recording``);
+    at any other time ``cls`` itself. A subclass, not a patch of ``cls``: nanobind's class
+    calls its own constructor past an ``__init__`` set on it, where a subclass's ``__init__``
+    is called. It is called with the arguments the instance was made of, also for a
+    ``Standard_Transient``, which nanobind makes in ``__new__`` and whose ``__init__`` does
+    nothing more."""
     def __init__(self: Any, *args: Any, **kwargs: Any) -> None:
-        original(self, *args, **kwargs)
+        cls.__init__(self, *args, **kwargs)
         record = _record(self, adapter)
         if record is not None:
             _note_inputs(record, (*args, *kwargs.values()))
 
-    __init__.__kernel_history__ = True
-    __init__.__wrapped__ = original
-    return __init__
+    namespace: dict[str, Any] = {name: _setter(getattr(cls, name), adapter) for name in _SETTERS if hasattr(cls, name)}
+    namespace.update({name: _finisher(getattr(cls, name)) for name in _FINISHERS if hasattr(cls, name)})
+    namespace.update(__init__=__init__, __kernel_history__=True, __doc__=cls.__doc__, __module__=cls.__module__,
+                     __qualname__=cls.__qualname__)
+    return type(cls.__name__, (cls,), namespace)
 
 
 def _setter(original: Any, adapter: _Adapter) -> Any:
-    if getattr(original, "__kernel_history__", False):
-        original = original.__wrapped__
-
-    @functools.wraps(original)
     def setter(self: Any, *args: Any, **kwargs: Any) -> Any:
         answer = original(self, *args, **kwargs)
         record = _record(self, adapter)
@@ -547,16 +560,11 @@ def _setter(original: Any, adapter: _Adapter) -> Any:
             _note_inputs(record, (*args, *kwargs.values()))
         return answer
 
-    setter.__kernel_history__ = True
-    setter.__wrapped__ = original
+    setter.__name__ = getattr(original, "__name__", "setter")
     return setter
 
 
 def _finisher(original: Any) -> Any:
-    if getattr(original, "__kernel_history__", False):
-        original = original.__wrapped__
-
-    @functools.wraps(original)
     def finisher(self: Any, *args: Any, **kwargs: Any) -> Any:
         answer = original(self, *args, **kwargs)
         index = getattr(_LOCAL, "index", None)
@@ -567,8 +575,7 @@ def _finisher(original: Any) -> Any:
                 record.order = next(_ORDER)
         return answer
 
-    finisher.__kernel_history__ = True
-    finisher.__wrapped__ = original
+    finisher.__name__ = getattr(original, "__name__", "finisher")
     return finisher
 
 
@@ -608,15 +615,24 @@ def _then(first: str, second: str) -> str:
 
 
 def _held(shape: Any) -> set:
-    """The TShapes a shape is made of whole: itself and every compound, solid, shell and
-    face it holds -- what one maker's result can reach another's, or a feature's, as. A
-    face, a wire, an edge or a vertex holds none of those but itself."""
+    """The TShapes a shape is made of whole: itself, every compound, solid, shell and face it
+    holds, and whatever a compound of it holds directly -- what one maker's result can reach
+    another's, or a feature's, as. build123d hands back the pieces of a boolean's compound in a
+    compound of its own (``make_composite``), so a compound of wires or edges reaches the one it
+    was made of only by its pieces. A face, a wire, an edge or a vertex holds none of those but
+    itself."""
     found = {shape.TShape()}
     if int(shape.ShapeType()) in _FACE_AND_BELOW:
         return found
     for kind in (TopAbs_COMPOUND, TopAbs_SOLID, TopAbs_SHELL, TopAbs_FACE):
         held = _map(shape, kind)
         found.update(held.FindKey(index).TShape() for index in range(1, held.Extent() + 1))
+        if kind == TopAbs_COMPOUND:
+            for index in range(1, held.Extent() + 1):
+                pieces = TopoDS_Iterator(held.FindKey(index), False, False)
+                while pieces.More():
+                    found.add(pieces.Value().TShape())
+                    pieces.Next()
     return found
 
 

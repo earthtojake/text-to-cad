@@ -73,3 +73,23 @@ A child model or a `@memo` function names what its `return` statement makes in i
 calls it, and a replay cannot follow the caller. So marking a helper that returns a
 construction unassigned (`return body - holes`) renames those elements once; marking one
 that returns an assigned name (`return body`) renames nothing.
+
+**Seeing the kernel's makers.** The engine sees what an OCCT maker is given and makes by handing
+build123d and the model a subclass of it in its place, never by patching the class: the kernel's
+binding (nanocct, on nanobind) calls a class's own constructor past an `__init__` set on it, and
+makes a `Standard_Transient` (a fix, OCCT's unify) in `__new__`, of the arguments the class is
+called with, where every other maker is made in `__init__`. Naming's subclass (`kernel/history.py`,
+`_recording`) notes each maker's inputs and result while a feature records; it is placed, once per
+process, wherever a loaded module holds the class by its name -- build123d's modules, which imported
+it, and the kernel's, where a model's code and a later import find it (`_place`). The memo's
+(`kernel/memo.py`, `_maker_class`) subclasses it, in the kernel's modules alone (build123d's own
+calls are operations at build123d's level), and gives a maker that changes its input in place its
+copy (**Placements**) in `__new__`, which `__init__` is handed too. A unify that fails on a shape
+placed twice is made again as a second unify on a copy, which answers for it (`_one_place`): the
+kernel's add-on unify cannot be given another shape once made. A model meets the unify it names:
+`nanocct.ShapeUpgrade`'s is OCCT's, with every setter; `nanocct.AddOns.ShapeClean`'s is the add-on
+build123d runs, OCCT's with two defects worked around and no setter but `AllowInternalEdges`; each
+is a `unify` feature and an operation. build123d records what some of its operations did
+(`ShapeHistory`, for `Select.LAST` and `NEW`): its booleans, `clean`, fillets and a few more, by
+shape, not the prisms, revolutions, faces and sweeps names follow nor any ordinal, so naming reads
+the makers themselves.
