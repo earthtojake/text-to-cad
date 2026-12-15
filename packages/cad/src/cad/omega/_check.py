@@ -232,7 +232,7 @@ def _judge(findings, measured: dict, half: float, where: str) -> None:
     if measured["non_manifold_edges"]:
         findings.add("error", "non_manifold", f"{measured['non_manifold_edges']} edges are shared by three or more "
                      "triangles: the mesh is no single solid there (bodies touching along an edge, or a mesher "
-                     "fault)", path=where, hint=SEAMS)
+                     "fault)", path=where, hint="thicken the pinched wall or round the crevice. " + SEAMS)
     if measured["volume_mm3"] <= 0:
         findings.add("error", "inside_out", f"the triangles enclose {measured['volume_mm3']:.6g} mm3: their faces "
                      "point inward", path=where)
