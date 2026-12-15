@@ -817,8 +817,8 @@ def said(name: str, args: argparse.Namespace, answer: dict[str, Any], as_json: b
         return 0
     if name == "inspect":
         query = getattr(args, "query", None) or (None if getattr(args, "ref", None) is not None else "summary")
-        engine_verbs.inspect_said(answer, query if "summary" in answer or "mesh" in answer else None, as_json,
-                                  rebuild=False)
+        print(engine_verbs.inspect_text(answer, query if "summary" in answer or "mesh" in answer else None, as_json,
+                                        rebuild=False))
         return 0
     if as_json:
         print(json.dumps(answer), flush=True)

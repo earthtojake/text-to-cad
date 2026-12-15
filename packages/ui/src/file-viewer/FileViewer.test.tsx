@@ -478,7 +478,7 @@ it("opens Settings from the logo where the host has no home (a view that shows o
   expect([logo.getAttribute('aria-label'), logo.hasAttribute('data-navbar-settings'), screen.queryByRole('link', { name: 'Home' })]).toEqual(['Settings', false, null]);
   await user.click(logo);
   const dialog = await screen.findByRole('dialog', { name: 'Settings' });
-  expect(within(dialog).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Privacy', 'About']);
+  expect(within(dialog).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Privacy', 'Help', 'About']);
   // A setting turns without closing the dialog.
   await user.click(within(dialog).getByRole('tab', { name: 'Privacy' }));
   await user.click(within(dialog).getByRole('switch', { name: 'Share anonymous usage data' }));
@@ -669,7 +669,7 @@ it('Settings, the navbar\'s cog, holds the person\'s settings the file viewer is
   // The view reads in the language the host names (`environment.locale`): Settings too.
   await user.click(navbar()!.querySelector<HTMLElement>('[data-navbar-settings]')!);
   const dialog = await screen.findByRole('dialog', { name: '設定' });
-  expect(within(dialog).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['外観', '言語', 'プライバシー', 'コミュニティ', '情報']);
+  expect(within(dialog).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['外観', '言語', 'プライバシー', 'コミュニティ', 'ヘルプ', '情報']);
   expect([...dialog.querySelectorAll('[data-setting]')].map(row => row.getAttribute('data-setting'))).toEqual(['theme', 'background', 'grid']);
   await user.click(within(dialog.querySelector<HTMLElement>('[data-setting="theme"]')!).getByRole('button', { name: 'ダーク' }));
   await user.click(within(dialog.querySelector<HTMLElement>('[data-setting="background"]')!).getByRole('button', { name: 'ライト' }));

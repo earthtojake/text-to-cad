@@ -19,9 +19,12 @@ def bracket():
 ```
 
 **Declaring.** `param(name, default, *, min=None, max=None, step=None, unit=None)` (`parameters.py`) is
-`cad.xbf.param`, the standard library alone, so `import cad` imports no kernel. It returns `default`
-unchanged, a plain `int` or `float`: the memo's keys, what a body retains and the closure see a number like
-any other. An `int` default makes an integer parameter, whose bounds, step and values are whole numbers; a
+`cad.xbf.param`, the standard library alone, so `import cad` imports no kernel. It returns `default` as a
+plain `int` or `float`, in a plain run as in a build: the memo's keys, what a body retains and the closure see
+a number like any other. A number of a subclass of either (a wrapper an editor puts around a script's literals,
+`numpy.float64`, an `IntEnum`), as a default or a bound, is taken as the plain number it holds, read by
+`int`'s or `float`'s own conversion (never the subclass's), and checked and recorded as that number. An `int`
+default makes an integer parameter, whose bounds, step and values are whole numbers; a
 `float` default a float one. Refused by name: a `bool`, a number that is not finite, anything else; a name that
 is not `[a-z][a-z0-9_]*`; an option outside `min`, `max`, `step` and `unit` (law 15); `min` not below `max`, a
 default outside them, a `step` not above zero, a unit other than `mm` or `deg`; and a call whose caller is not a

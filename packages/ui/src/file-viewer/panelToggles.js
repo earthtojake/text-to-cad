@@ -36,9 +36,6 @@ export const PanelTogglesContext = createContext(/** @type {((toggles: PanelTogg
  */
 export const PanelFrameContext = createContext(/** @type {(() => void) | null} */ (null));
 
-/** The toggle's key, as its tooltip shows it: ⌘\ on a Mac (the host's `environment.platform`), Ctrl+\ elsewhere. */
-export const panelShortcut = platform => (platform === "darwin" ? "⌘\\" : "Ctrl+\\");
-
 /**
  * Says the panel's toggle to the navbar while the frame is mounted, again whenever it changes, and none once it goes.
  * `toggles` should be memoised by its caller: a new object says them again. `early`: said before the frame's first

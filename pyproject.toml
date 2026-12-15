@@ -38,14 +38,14 @@ dev = [
   # The viewer's launch smoke test drives a headless Chromium through Python Playwright
   # (scripts/test/test-viewer-launch.sh). Pinned
   # exactly: each Playwright release fetches its own browser build.
-  "playwright==1.65.2",
+  "playwright==1.65.3",
   # The wheels and sdists the packaging checks and the release build (scripts/release/check-wheel-contents.sh,
   # scripts/test/test-installed.sh).
   "build",
   # The server's Windows dependency (cad.exe's launcher stub), which the tests of the cad command read on every
   # system.
   "distlib",
-  "pyrefly==1.5.0",
+  "pyrefly==1.5.2",
   # A WebSocket client another project wrote to RFC 6455, which the viewer's event socket is tested against beside
   # the test's own (tests/python/packages/cad/viewer/test_event_socket.py). Never a dependency of cad, whose socket is
   # the standard library's.

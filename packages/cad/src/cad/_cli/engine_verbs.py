@@ -454,6 +454,24 @@ def answered(runner: Callable[[argparse.Namespace, str], int], args: argparse.Na
         return write(Failure(f"{type(error).__name__}: {error}", "internal_error"), prog=prog, as_json=True)
 
 
+def _answer(say: Callable[[], object], prog: str) -> int:
+    """A verb's answer written to stdout by ``say``, and 0; or, where the write failed, the status
+    ``cad._cli._output_failed`` gives a command whose own output failed, as ``document_types._verdict``
+    writes a check's. Its reader gone, as Windows says it (EINVAL) or as a pipe does (EPIPE), in one write
+    larger than the buffer or unbuffered, leaves nothing in the stream for a flush to fail on, so only the
+    writer knows whose write it was: never a crash, nor an engine not reached (``answered``). ``say`` only
+    writes: what it says is made before, so an error of that is never taken for the output's."""
+    try:
+        say()
+    except OSError as error:
+        if isinstance(error, BlockingIOError):
+            raise
+        from cad._cli import _output_failed
+
+        return _output_failed(error, sys.stdout, prog)
+    return 0
+
+
 def found_here() -> None:
     """What the engine's verbs (``cad._engine.api``) ask of this command, set as it starts: where a handle's
     file is (``api.LOCATE``, ``_located``: the library's files, every one a page opened, then where a build said it wrote one), what a
@@ -559,13 +577,12 @@ def _export(args: argparse.Namespace, prog: str) -> int:
         raise Failed(str(error)) from None
     told_state(args.source, "exporting")
     if args.json:
-        print(json.dumps({"ok": True, "source": str(key(args.source)),
-                          "files": [{"path": str(row.path), "kind": row.kind, "bytes": row.bytes, "seconds": row.seconds,
-                                     "written": row.written, **({"robot": row.robot} if row.robot else {})}
-                                    for row in written]}))
-        return 0
-    _said.written(written)
-    return 0
+        text = json.dumps({"ok": True, "source": str(key(args.source)),
+                           "files": [{"path": str(row.path), "kind": row.kind, "bytes": row.bytes, "seconds": row.seconds,
+                                      "written": row.written, **({"robot": row.robot} if row.robot else {})}
+                                     for row in written]})
+        return _answer(lambda: print(text), prog)
+    return _answer(lambda: _said.written(written), prog)
 
 
 def inspect_parser(prog: str = "cad inspect") -> argparse.ArgumentParser:
@@ -595,40 +612,38 @@ def _inspect(args: argparse.Namespace, prog: str) -> int:
     except api.EngineError as error:
         raise Failed(str(error)) from None
     told_state(args.document, "inspecting")
-    inspect_said(found, query, args.json)
-    return 0
+    text = inspect_text(found, query, args.json)
+    return _answer(lambda: print(text), prog)
 
 
-def inspect_said(found: dict[str, Any], query: str | None, as_json: bool, *, rebuild: bool = True) -> None:
+def inspect_text(found: dict[str, Any], query: str | None, as_json: bool, *, rebuild: bool = True) -> str:
     """What ``cad inspect`` prints of what it found (``api.inspect``'s answer, for ``query``): the JSON, or of a
     summary its words and the document's build closure, then, with ``rebuild``, how to build it again from the
     files of this computer's the closure names (``_rebuild``: not said of a document that is on the remote)."""
     if "mesh" in found and not as_json:
         mesh = found["mesh"]
-        print(plain(f"{mesh['path']}  a mesh (GLB)"))
-        print(f"nodes       {mesh['nodes']}")
-        print(f"meshes      {mesh['meshes']}")
         rows = [plain(f"{row['name']}  {_said.number(row['duration'])} s") for row in mesh["animations"]]
-        print("animations" + "".join(f"\n  {row}" for row in rows) if rows else "animations  none")
-        print("closure     none: a mesh carries none, only an .xbf does")
+        lines = [plain(f"{mesh['path']}  a mesh (GLB)"), f"nodes       {mesh['nodes']}",
+                 f"meshes      {mesh['meshes']}",
+                 "animations" + "".join(f"\n  {row}" for row in rows) if rows else "animations  none",
+                 "closure     none: a mesh carries none, only an .xbf does"]
     elif query in ("summary", "structure") and not as_json:
-        print(summary_text(found["summary"]))
+        lines = [summary_text(found["summary"])]
         path = Path(str(found["summary"]["state"].get("path") or ""))
         if found["closure"] is None and path.suffix.lower() in (".step", ".stp"):
-            print("closure     none: a STEP file carries none, only an .xbf does (a model's .xbf, inspected, has one)")
+            lines.append("closure     none: a STEP file carries none, only an .xbf does (a model's .xbf, inspected, "
+                         "has one)")
         elif found["closure"] is None:
-            print("closure     none: no build of cad's wrote this document")
+            lines.append("closure     none: no build of cad's wrote this document")
         else:
-            print("closure")
-            print(json.dumps(found["closure"], indent=2))
-            if rebuild:
-                _rebuild(found["closure"], path)
+            lines += ["closure", json.dumps(found["closure"], indent=2), *(_rebuild(found["closure"], path) if rebuild else ())]
     else:
-        print(json.dumps(found, indent=2))
+        lines = [json.dumps(found, indent=2)]
+    return "\n".join(lines)
 
 
-def _rebuild(closure: dict, path: Path) -> None:
-    """What ``cad inspect`` prints after an ``.xbf``'s closure: how to build that document again
+def _rebuild(closure: dict, path: Path) -> list[str]:
+    """The lines ``cad inspect`` prints after an ``.xbf``'s closure: how to build that document again
     (``previous.recipe``), the files it reads each by its path here and whether it is there with
     the bytes the build recorded, which a person or an agent checks before running anything. Only
     the files in its project are read (``sharing.source_root``, as a push's source is judged;
@@ -639,23 +654,23 @@ def _rebuild(closure: dict, path: Path) -> None:
     from cad._share import sharing
 
     if path.suffix.lower() != ".xbf":
-        return
+        return []
     try:
         within = sharing.source_root(str(path), closure) or str(path.parent)
     except sharing.Unsharable:
         within = str(path.parent)
     found = previous.recipe(closure, path.parent, within)
     if found is None:
-        return
-    print(f"rebuild     {found['build']}" if found["build"] is not None else
-          f"rebuild     none here: its script lies outside {within} (its function {found['function']})")
+        return []
+    lines = [f"rebuild     {found['build']}" if found["build"] is not None else
+             f"rebuild     none here: its script lies outside {within} (its function {found['function']})"]
     for entry in found["files"]:
         here = previous.bytes_digest(entry["path"])
         state = ("missing" if here is None else "unrecorded" if entry["sha256"] is None
                  else "as built" if here == entry["sha256"] else "changed since")
-        print(f"  {state:<11} {entry['path']}")
-    for row in found["outside"]:
-        print(f"  {'outside':<11} {row['recorded']}  (outside {within}: not read)")
+        lines.append(f"  {state:<11} {entry['path']}")
+    lines += [f"  {'outside':<11} {row['recorded']}  (outside {within}: not read)" for row in found["outside"]]
+    return lines
 
 
 # Precision::Confusion: a joint value below it is the kernel's zero, and reads as one.
@@ -838,7 +853,7 @@ def plain(text: str) -> str:
     return text.translate(_CONTROLS)
 
 
-def _status(args: argparse.Namespace, _prog: str) -> int:
+def _status(args: argparse.Namespace, prog: str) -> int:
     """``cad status``: what runs -- the viewer (its page's address, process, release, how long it has run) and each
     script's worker the record lists (``engine.live.LiveModels.models``: its script, state, memory, how long since it
     was used, whether a page watches it), and each document's reader (``readers.listed``: its file, the same). Read
@@ -882,14 +897,13 @@ def _status(args: argparse.Namespace, _prog: str) -> int:
 
     refused = record_refusal() or locked  # no worker or reader can start: said beside the count
     if args.json:
-        print(json.dumps({"viewer": viewer, "workers": workers, "cap": record.worker_cap(), "readers": readers,
-                          "readerCap": record.reader_cap(), "record": refused, "account": account,
-                          "sharing": shared}, indent=2))
+        text = json.dumps({"viewer": viewer, "workers": workers, "cap": record.worker_cap(), "readers": readers,
+                           "readerCap": record.reader_cap(), "record": refused, "account": account,
+                           "sharing": shared}, indent=2)
     else:
-        print(status_text(viewer, workers, record.worker_cap(), readers, record.reader_cap(), refused))
-        print(account_text(account, why))
-        print(sharing_text(shared))
-    return 0
+        text = "\n".join([status_text(viewer, workers, record.worker_cap(), readers, record.reader_cap(), refused),
+                          account_text(account, why), sharing_text(shared)])
+    return _answer(lambda: print(text), prog)
 
 
 # What ``cad status`` calls a member whose state says it is idle but that does not greet at its door.

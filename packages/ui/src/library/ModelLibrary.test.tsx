@@ -1707,7 +1707,7 @@ it("ends its sidebar in its places, nothing pinned under them: the host's links 
     expect([navbarCog()!.getAttribute('aria-label'), navbarCog()!.getAttribute('aria-haspopup')]).toEqual(['Settings', 'dialog']);
     // The cog opens Settings: the person's settings, then About's version, Send feedback and GitHub.
     const dialog = await settings();
-    expect(dialogRows(dialog)[0]).toEqual(['Appearance', 'Privacy', 'About']);
+    expect(dialogRows(dialog)[0]).toEqual(['Appearance', 'Privacy', 'Help', 'About']);
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Dark' })); });
     await act(async () => { fireEvent.click(within(dialog).getByRole('tab', { name: 'About' })); });
     expect(dialogRows(dialog)[1]).toEqual(['version', 'feedback', 'github']);
@@ -1737,7 +1737,7 @@ it("has nothing pinned under the places in the peek and in a phone's sheet eithe
     fireEvent.click(phone.toggle());
     const sheet = await waitFor(() => { const found = document.querySelector<HTMLElement>('[data-panel-sheet]'); expect(found).not.toBeNull(); return found!; });
     expect([sheet.querySelector('[data-app-foot], [data-app-settings]'), navbarCog(), navbarMore() !== null]).toEqual([null, null, true]);
-    expect(dialogRows(await settings())[0]).toEqual(['Appearance', 'Privacy', 'About']);
+    expect(dialogRows(await settings())[0]).toEqual(['Appearance', 'Privacy', 'Help', 'About']);
   } finally { phone.restore(); cleanup(); }
 });
 

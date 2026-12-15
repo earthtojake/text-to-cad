@@ -633,7 +633,9 @@ passes on), and the host's `background`, `navigationGizmo` and `showGrid`. It is
 view's Background, Navigation and Show grid, each where the host hands it) and **Language** (`language`); **Privacy**
 (the host's switches, `appSettings` whose `section` is `"privacy"` or absent) and **Community** (Show Donate button,
 Show Discord button, each where the host links to it and hands `community`); **Updates** (`appSettings` whose
-`section` is `"updates"`) and **About**: the version, "v<version>" with a link to its release notes
+`section` is `"updates"`), **Help** (the viewer's controls, each with its key for the host's platform or its gesture on
+a phone, no host's but its first row, the documentation, `links.docs`: `viewerLinks` fills in the viewer's page, and
+`docs: ""` offers none) and **About**: the version, "v<version>" with a link to its release notes
 (`links.release`), where the host sends
 reports (`feedback`), **Send feedback**, which opens the feedback dialog over Settings (Feedback, below); then
 **GitHub** (`links.github`). A section with no rows is left out; a search finds rows across every section. A change

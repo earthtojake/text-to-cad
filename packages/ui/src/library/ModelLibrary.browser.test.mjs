@@ -337,7 +337,7 @@ test("the sidebar ends in its places, nothing pinned under them; Settings is the
     assert.deepEqual([Math.round(card.width), Math.round(card.height), Math.round(card.x + card.width / 2), Math.round(card.y + card.height / 2)],
       [960, Math.round(420 * 0.85), 720, 210], `the card is centred, 85% of the window at most 60rem by 44rem: ${JSON.stringify(card)}`);
     assert.deepEqual([await cog.getAttribute("aria-expanded"), await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))], ["true", "Search settings"]);
-    assert.deepEqual(await dialog.getByRole("tab").allTextContents(), ["Appearance", "Privacy", "About"]);
+    assert.deepEqual(await dialog.getByRole("tab").allTextContents(), ["Appearance", "Privacy", "Help", "About"]);
     // A setting that shows: Theme's Dark darkens the page and the card itself, at once, the card staying open.
     assert.equal(await page.evaluate(() => document.documentElement.classList.contains("dark")), false);
     const light = (await style(dialog, "backgroundColor"))[0];

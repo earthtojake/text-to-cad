@@ -499,11 +499,12 @@ and the home, in both hosts, and by the logo where the host has no home.
 - **The card**: 85% of the window each way, at most 60rem by 44rem, centred over the page dimmed; a phone's is the whole
   window. Its header is the title and an X over a hairline. No footer: a change is made, and kept, as it is made.
 - **At its left** (a quarter of its width), a search, then the sections, each a glyph and a name, a hairline between
-  their groups and a soft fill on the one shown: Appearance and Language; Privacy and Community; Updates and About. On
+  their groups and a soft fill on the one shown: Appearance and Language; Privacy and Community; Updates, Help and About. On
   a phone the sections are a row under the search.
 - **At its right**, the section's name and its rows, a hairline between them, under sub-headings where a section has
   more than one kind of row. A row is a label, one muted sentence saying what it does, and ONE control: a switch, a
-  segmented control, a dropdown, a link out, or a button that opens a dialog of its own (Send feedback's).
+  segmented control, a dropdown, a link out, or a button that opens a dialog of its own (Send feedback's). Help's
+  rows set nothing: each shows a key or a gesture, on a keycap, where a control would be.
 
   | Section | Rows |
   |---|---|
@@ -512,11 +513,16 @@ and the home, in both hosts, and by the logo where the host has no home.
   | Privacy | Telemetry; Share by link (where the engine says) |
   | Community | Show Donate button, Show Discord button, each where the host links to it |
   | Updates | Automatic updates (only where cad updates itself: a global install, the check on; never in the CAD app) |
+  | Help | Documentation (the viewer's page, where the host links to it). Mouse: Orbit, Pan, Zoom, View menu. Tools: Select, Measure and each drawing tool, with its letter. View: the zoom's keys, Projection, the panel, its search, Settings. Edit: Undo, Redo, Copy, Delete. On a phone, Touch alone: Orbit, Pan and zoom, Select, View menu |
   | About | Version and its Release notes; Send feedback (the [feedback dialog](#feedback), over Settings); GitHub (the source). Send feedback is where the host sends reports, GitHub where it links to it |
 
 - A row is there only where the host keeps that setting, and a section with no row is left out. A share's page has no
   engine: Theme is its tab's, Language this browser's, and the Model view's rows hold for the page alone.
-- **The search** narrows every section to the rows whose label or sentence holds its words, each under its section's
+- **Help** is the viewer's controls, the same list over every file: a key does something only in a view that has
+  what it is for. Each key is read from the table that binds it (`lib/shortcuts.js`), for the host's platform, so the
+  list and a tooltip cannot say different keys. Why here and not a panel of its own: it is read rarely, it is
+  sections of short rows, and Settings' search then finds a control by its name or its key ("orbit", "Ctrl+Z").
+- **The search** narrows every section to the rows whose label, sentence or key holds its words, each under its section's
   name; Enter takes the first row's control, and Escape in it empties it before it closes the dialog.
 - **Keys**: the dialog holds the focus until it closes, and gives it back to what opened it; Escape closes it. The
   sections are one Tab stop, ↑ and ↓ (← and → on a phone), Home and End showing the section reached. It opens on its

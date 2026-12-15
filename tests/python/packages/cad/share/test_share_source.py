@@ -13,7 +13,6 @@ rules), its home folder this test's own; the build records are this test's makin
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import os
 import re
@@ -21,7 +20,6 @@ import shutil
 import tempfile
 import threading
 import unittest
-from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -412,13 +410,10 @@ class SourceTest(unittest.TestCase):
             self.assertEqual(checked["differs"], [{"path": "data.json", "why": "missing"}, *(
                 {"path": row["recorded"], "why": "outside"} for row in found["outside"])])
             # cad inspect's recipe: the same rule from the document's folder.
-            said = io.StringIO()
-            with redirect_stdout(said):
-                _finishes(self, lambda: cli._rebuild(record, xbf))
+            lines = _finishes(self, lambda: cli._rebuild(record, xbf))
             # The code edited since its run: by their times, of what lies inside.
             _finishes(self, lambda: sharing.edited(str(xbf), 0.0, home=str(self.home)))
         self.assertEqual([path for path in opened if not path.startswith(str(folder))], [])
-        lines = said.getvalue().splitlines()
         self.assertTrue(lines[0].startswith("rebuild     cad build "), lines)
         self.assertIn(f"  missing     {inside}", lines)  # a pipe is no file to read
         self.assertIn("  outside     /dev/zero", [line.split("  (")[0] for line in lines])

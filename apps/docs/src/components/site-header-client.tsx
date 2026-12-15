@@ -102,6 +102,7 @@ export function SiteHeaderClient({
             Sign in
           </a>
           {/* The one link in the page's own colour: the header has no button. */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- `/` is the server's to answer: signed in, it is the account's home */}
           <a
             href={GET_STARTED}
             className="rounded-md px-2.5 py-1.5 text-sm font-medium text-foreground transition hover:bg-accent max-sm:hidden"

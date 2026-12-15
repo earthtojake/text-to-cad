@@ -577,20 +577,37 @@ class CommandCrashTest(unittest.TestCase):
     def test_an_answer_whose_write_leaves_nothing_to_flush_on_a_closed_output_stops_quietly_and_reports_nothing(
             self) -> None:
         import signal
+        from types import SimpleNamespace
 
+        from cad._engine import api, client
         from cad.results import CheckResult
         from cad import _cli as cli
+        from cad._cli import engine_verbs
         from cad._cli.from_function import emit
         from cad._cli.document_types import _verdict
 
         closed = 128 + signal.SIGPIPE if hasattr(signal, "SIGPIPE") else 1
-        # A check's answer (`cad dfm --json`: `_verdict`) and a study's (`cad fea`: `emit`) on a stdout
+        # A check's answer (`cad dfm --json`: `_verdict`), a study's (`cad fea`: `emit`) and the engine verbs'
+        # (`cad status`, `cad inspect`, `cad export`, with `--json` and without) on a stdout
         # whose reader left, as Windows says it (EINVAL or EPIPE), where there is no `poll` to ask: written unbuffered
         # (`-u`, PYTHONUNBUFFERED), or in one write larger than the stream's buffer, it leaves nothing in the buffer
         # for a flush to fail on. No traceback, nothing reported, and the status of a reader gone.
         answer = CheckResult(ok=True, path=Path("part.step"), summary="x" * 300_000)
+        files = [SimpleNamespace(path=Path(f"part-{index}.stl"), kind="stl", bytes=1024, seconds=0.5, written=True,
+                                 robot=None) for index in range(10_000)]
+        for module, name, value in ((client, "sweep", lambda **_: {"removed": [], "stopped": []}),
+                                    (client, "request", lambda *_, **__: {"ok": True, "workers": ["x" * 300_000]}),
+                                    (engine_verbs, "status_text", lambda *_: "x" * 300_000),
+                                    (api, "inspect", lambda *_, **__: {"summary": "x" * 300_000}),
+                                    (api, "export", lambda *_, **__: files)):
+            self.enterContext(mock.patch.object(module, name, value))
         renderers = {"_verdict": lambda: _verdict(lambda: answer, prog="cad dfm", as_json=True, source="part.step"),
-                     "emit": lambda: emit(lambda: answer, prog="cad fea", as_json=False)}
+                     "emit": lambda: emit(lambda: answer, prog="cad fea", as_json=False),
+                     "status": lambda: engine_verbs.run("status", []),
+                     "status --json": lambda: engine_verbs.run("status", ["--json"]),
+                     "inspect --json": lambda: engine_verbs.run("inspect", ["part.step", "--json"]),
+                     "export --json": lambda: engine_verbs.run("export", ["part.step", "part.stl", "--json"]),
+                     "export": lambda: engine_verbs.run("export", ["part.step", "part.stl"])}
         for renderer, run in renderers.items():
             for gone in (_einval, lambda: BrokenPipeError(errno.EPIPE, "Broken pipe")):
                 for buffered in (False, True):

@@ -359,9 +359,9 @@ def _output_failed(error: OSError, stream: object, prog: str) -> int:
     takes it. Both streams then go to the null device: Python flushes them again as it exits, and would print that
     flush's own error.
     A command's answer that could not be written comes here from its writer (``cli_from_function.emit``,
-    ``document_types._verdict``), which alone knows whose write failed where nothing is left in the stream for a
-    flush to fail on -- written unbuffered (``-u``, ``PYTHONUNBUFFERED``) or in one write larger than its buffer --
-    and no ``poll`` can say (Windows)."""
+    ``document_types._verdict``, the engine verbs' ``engine_verbs._answer``), which alone knows whose write failed
+    where nothing is left in the stream for a flush to fail on -- written unbuffered (``-u``, ``PYTHONUNBUFFERED``)
+    or in one write larger than its buffer -- and no ``poll`` can say (Windows)."""
     import errno
     import signal
 

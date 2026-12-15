@@ -6,7 +6,8 @@ import { cn } from "@cad/ui/utils";
 import { ViewerElementContext, ViewerHostContext } from "../host/context.js";
 import { hasOpenPopup } from "../lib/popups.js";
 import { PANEL_SHEET_LEFT_CLASS, PanelPeekContext, usePanelPeek } from "./panelPeek.js";
-import { panelShortcut, sidebarLayout, toggleSidebar, usePanelToggles } from "./panelToggles.js";
+import { sidebarLayout, toggleSidebar, usePanelToggles } from "./panelToggles.js";
+import { pageShortcuts } from "../lib/shortcuts.js";
 import { usePhoneSheetPlace } from "./usePhoneSheetPlace.js";
 
 // The panel's frame: how ONE panel at a page's left shares the page, whatever it holds. A document's panel
@@ -21,7 +22,7 @@ import { usePhoneSheetPlace } from "./usePhoneSheetPlace.js";
 // - Collapsed, a mouse resting on the toggle peeks it over the page (`panelPeek.js`: the page's one peek where a file
 //   viewer holds it, else the frame's own), never kept; Escape puts it away, and only the toggle pins it.
 // - On a phone it is a sheet from the left under the navbar (`PanelSheet`), closed until its toggle opens it, kept nowhere.
-// - Its toggle is the navbar's (`usePanelToggles`), with its key (`panelShortcut`); whoever has the keyboard calls
+// - Its toggle is the navbar's (`usePanelToggles`), with its key (`lib/shortcuts.js`'s `pageShortcuts`); whoever has the keyboard calls
 //   `toggle` for that key.
 //
 // The surface the panel is drawn on is `PanelSurface.jsx`; what is in it is its owner's.
@@ -87,7 +88,7 @@ export function usePanelFrame({ has, mobile, hidden = false, frameWidth, choice,
   const panelOpen = mobile ? sheetOpen : mode === "open";
   const showToggle = has && !hidden;
   const toggles = useMemo(() => (!showToggle ? null : {
-    left: { open: panelOpen, label: t(panelOpen ? "flatPanel.hide" : "flatPanel.show"), shortcut: panelShortcut(platform), toggle,
+    left: { open: panelOpen, label: t(panelOpen ? "flatPanel.hide" : "flatPanel.show"), shortcut: pageShortcuts(platform).panel, toggle,
       // Whether it may peek, once the frame has measured its width (before, its mode is not yet known: not said).
       hover: mobile ? null : peek.toggleHandlers, peeking: peek.peeking, peekable: frameWidth > 0 ? peekable : undefined }
   }), [showToggle, panelOpen, platform, toggle, t, mobile, peek.toggleHandlers, peek.peeking, peekable, frameWidth > 0]);

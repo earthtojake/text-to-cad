@@ -114,7 +114,7 @@ function MenuButton({ group, disabled }) {
   </DropdownMenu>;
 }
 
-function EffectButton({ tool, mobile, open, onOpenChange }) {
+function EffectButton({ tool, mobile, open, onOpenChange, handedOff }) {
   const container = useRef(null);
   return <div ref={container} className="relative flex items-center" data-view-column-tool={tool.id}>
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -128,6 +128,7 @@ function EffectButton({ tool, mobile, open, onOpenChange }) {
       </PopoverTrigger>
       <PopoverContent container={container.current} side="left" align="center" sideOffset={8} collisionPadding={8}
         aria-label={tool.label} data-view-column-row={tool.id} data-escape-owner=""
+        onCloseAutoFocus={event => { if (handedOff()) event.preventDefault(); }}
         className={cn("pointer-events-auto flex w-max border-0 bg-transparent p-0 shadow-none data-[state=open]:animate-none data-[state=closed]:animate-none",
           mobile ? "max-w-[calc(100cqw-60px)]" : "max-w-[calc(100cqw-52px)]")}>
         <StripTouchProvider value={mobile}>{tool.row}</StripTouchProvider>
@@ -143,6 +144,10 @@ function EffectButton({ tool, mobile, open, onOpenChange }) {
 export default function DisplayColumn({ groups = [], tools = [], mobile = false, disabled = false }) {
   const { t } = useI18n();
   const [openEffect, setOpenEffect] = useState(null);
+  // An effect closed because another opened leaves focus with the one that opened, rather than taking it back
+  // to its own button; read when it closes, which is after the render that closed it.
+  const openNow = useRef(null);
+  openNow.current = openEffect;
   const shown = groups.filter(group => group?.options?.length);
   if (!shown.length && !tools.length) return null;
   return <div role="toolbar" aria-orientation="vertical" aria-label={t("toolbar.view")}
@@ -152,6 +157,7 @@ export default function DisplayColumn({ groups = [], tools = [], mobile = false,
       ? <MenuButton key={group.id} group={group} disabled={disabled} />
       : <CycleButton key={group.id} group={group} disabled={disabled} />))}
     {tools.map(tool => <EffectButton key={tool.id} tool={tool} mobile={mobile} open={openEffect === tool.id}
+      handedOff={() => openNow.current !== null}
       onOpenChange={open => {
         if (open) tool.onOpen();
         setOpenEffect(current => open ? tool.id : current === tool.id ? null : current);
