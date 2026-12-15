@@ -479,6 +479,33 @@ class PlacedPartsTest(NamingCase):
         self.assertTrue(all(name.startswith("f:unified.block") for name in names["faces"]), names["faces"])
 
 
+class MakerLifetimeTest(unittest.TestCase):
+    def test_a_boolean_s_result_keeps_its_history_and_not_the_boolean(self) -> None:
+        # build123d keeps a boolean's history on the shape it made; the kernel's binding ties
+        # that history to the boolean, its whole data with it, unless the recording class
+        # hands back a copy -- every shape the memo keeps would hold an operation.
+        import gc
+        import weakref
+
+        import build123d as bd
+        from build123d.topology import shape_core
+
+        memo.install()
+        made: list[weakref.ref] = []
+
+        class Seen(shape_core.BRepAlgoAPI_Cut):
+            def __init__(self, *args) -> None:
+                super().__init__(*args)
+                made.append(weakref.ref(self))
+
+        with mock.patch.object(shape_core, "BRepAlgoAPI_Cut", Seen):
+            part = bd.Box(10, 10, 10) - bd.Cylinder(2, 20)
+        gc.collect()
+        self.assertTrue(made)
+        self.assertEqual([ref for ref in made if ref() is not None], [])
+        self.assertTrue(part._history.wrapped.HasModified())
+
+
 class ImportedNamesTest(NamingCase):
     def parts(self, name: str, text: str = IMPORTS, **fields: str) -> list[dict[str, list[str]]]:
         found = []

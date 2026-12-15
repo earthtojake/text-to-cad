@@ -54,6 +54,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterator
 
+from nanocct.BRepTools import BRepTools_History
 from nanocct.TopAbs import TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX, TopAbs_WIRE
 from nanocct.TopExp import TopExp
 from nanocct.TopoDS import TopoDS_Iterator, TopoDS_Shape
@@ -547,6 +548,8 @@ def _recording(cls: type, adapter: _Adapter) -> type:
 
     namespace: dict[str, Any] = {name: _setter(getattr(cls, name), adapter) for name in _SETTERS if hasattr(cls, name)}
     namespace.update({name: _finisher(getattr(cls, name)) for name in _FINISHERS if hasattr(cls, name)})
+    if hasattr(cls, "History"):
+        namespace["History"] = _detached(cls.History)
     namespace.update(__init__=__init__, __kernel_history__=True, __doc__=cls.__doc__, __module__=cls.__module__,
                      __qualname__=cls.__qualname__)
     return type(cls.__name__, (cls,), namespace)
@@ -562,6 +565,22 @@ def _setter(original: Any, adapter: _Adapter) -> Any:
 
     setter.__name__ = getattr(original, "__name__", "setter")
     return setter
+
+
+def _detached(original: Any) -> Any:
+    """A maker's ``History`` as a copy of its own. The kernel's binding ties the history a
+    boolean hands back to the boolean, and build123d keeps that history on the shape it made
+    (``ShapeHistory``): the shape, and every memo entry that holds it, would keep the whole
+    operation and its data alive."""
+    def History(self: Any) -> Any:  # noqa: N802 - OCCT's name
+        found = original(self)
+        if found is None:
+            return None
+        copy = BRepTools_History()
+        copy.Merge(found)  # into an empty history: a copy of it
+        return copy
+
+    return History
 
 
 def _finisher(original: Any) -> Any:

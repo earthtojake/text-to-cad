@@ -81,7 +81,10 @@ makes a `Standard_Transient` (a fix, OCCT's unify) in `__new__`, of the argument
 called with, where every other maker is made in `__init__`. Naming's subclass (`kernel/history.py`,
 `_recording`) notes each maker's inputs and result while a feature records; it is placed, once per
 process, wherever a loaded module holds the class by its name -- build123d's modules, which imported
-it, and the kernel's, where a model's code and a later import find it (`_place`). The memo's
+it, and the kernel's, where a model's code and a later import find it (`_place`). Its `History` is
+a copy of the maker's (`_detached`): the binding ties the history a boolean hands back to the
+boolean, and build123d keeps that history on the shape it made, so every shape the memo keeps would
+hold its whole operation. The memo's
 (`kernel/memo.py`, `_maker_class`) subclasses it, in the kernel's modules alone (build123d's own
 calls are operations at build123d's level), and gives a maker that changes its input in place its
 copy (**Placements**) in `__new__`, which `__init__` is handed too. A unify that fails on a shape
