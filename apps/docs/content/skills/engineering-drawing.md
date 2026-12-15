@@ -77,8 +77,10 @@ A script asked for something it cannot draw correctly raises an error and writes
 
 ## The skill
 
-The skill is [`engineering-drawing`](repo:skills/engineering-drawing/SKILL.md). Its reference:
+The skill is [`engineering-drawing`](repo:skills/engineering-drawing/SKILL.md). Its references:
 
 - [The sheet API](repo:skills/engineering-drawing/references/sheet-api.md): every `Sheet` and `View` argument
+- [The assembly guide](repo:skills/engineering-drawing/references/assembly-guide.md): `@assembly_guide`,
+  `Guide` and `Step`, for build instructions drawn from an assembly's parts
 
 Related pages: [cad](/docs/cad) for the models a drawing documents, its [manufacturing checks](/docs/cad#manufacturing-checks) for checking a part before it goes to a shop, and [sendcutsend](/docs/sendcutsend) for pre-upload checks of cut and bent parts.
