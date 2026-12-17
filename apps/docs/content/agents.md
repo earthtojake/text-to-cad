@@ -16,7 +16,7 @@ The [install command](/docs/install) finds the apps on your computer and install
 | [Cursor](/docs/install#cursor) | the plugin: the skills | its browser |
 | [Gemini CLI](/docs/install#gemini-cli) | an extension: the skills | a link |
 | [Grok Build](/docs/install#grok-build) | the plugin: the skills | a link |
-| [Antigravity](/docs/install#antigravity), [Devin CLI](/docs/install#devin-cli), [Factory Droid](/docs/install#factory-droid), [GitHub Copilot CLI](/docs/install#github-copilot-cli), [Kimi Code](/docs/install#kimi-code), [Muse](/docs/install#muse), [Pi](/docs/install#pi), [Qwen Code](/docs/install#qwen-code) | the plugin: the skills | a link |
+| [Antigravity](/docs/install#antigravity), [Devin CLI](/docs/install#devin-cli), [Factory Droid](/docs/install#factory-droid), [GitHub Copilot CLI](/docs/install#github-copilot-cli), [Kimi Code](/docs/install#kimi-code), [MiniMax Code](/docs/install#minimax-code), [Muse](/docs/install#muse), [Pi](/docs/install#pi), [Qwen Code](/docs/install#qwen-code) | the plugin: the skills | a link |
 | [Other agents](/docs/install#other-agents) | the skills alone, copied into the agent's skills folder | a link |
 
 All of them run the same `cad` command and the same server on your computer, so a model built from one app is the model another app shows.
@@ -34,6 +34,6 @@ The [viewer](/docs/viewer) is the same in a Codex tab and in the browser.
 
 ## The agents the skills reach
 
-For an agent with no plugin command, the install command copies the skills into the agent's own skills folder. It does this for Amp, Cline, Goose, Hermes Agent, Kilo Code, Kiro CLI, OpenClaw, OpenCode, Roo Code, Trae and Windsurf, when they are installed. Kimi Code you install by hand. Zed and GitHub Copilot in VS Code are not supported yet. For any other agent, the [install page](/docs/install#other-agents) shows how to copy the skills yourself.
+For an agent with no plugin command, the install command copies the skills into the agent's own skills folder. It does this for Amp, Cline, Goose, Hermes Agent, Kilo Code, Kiro CLI, OpenClaw, OpenCode, Roo Code, Trae and Windsurf, when they are installed. Kimi Code and MiniMax Code you install by hand. Zed and GitHub Copilot in VS Code are not supported yet. For any other agent, the [install page](/docs/install#other-agents) shows how to copy the skills yourself.
 
 If your agent has no route yet, you can [request one](https://github.com/earthtojake/text-to-cad/issues/new?title=Plugin%20request%3A%20).

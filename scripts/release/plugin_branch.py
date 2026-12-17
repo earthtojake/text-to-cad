@@ -76,8 +76,8 @@ GROK_FILES = (".grok-plugin/plugin.json",)
 # The manifests of the apps that read their own: Antigravity, Kimi Code, Devin, and Muse's with its catalog.
 # Pi reads the skills/ folder by convention; Qwen Code converts gemini-extension.json; GitHub Copilot CLI reads
 # Claude's manifest and catalog.
-OTHER_APP_FILES = (".antigravity-plugin/plugin.json", ".kimi-plugin/plugin.json", ".devin-plugin/plugin.json",
-                   ".muse-plugin/plugin.json", ".muse-plugin/marketplace.json")
+OTHER_APP_FILES = (".antigravity-plugin/plugin.json", ".kimi-plugin/plugin.json", ".minimax-plugin/plugin.json",
+                   ".devin-plugin/plugin.json", ".muse-plugin/plugin.json", ".muse-plugin/marketplace.json")
 
 
 class Copy(NamedTuple):

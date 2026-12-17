@@ -36,13 +36,13 @@ irm https://www.texttocad.dev/install.ps1 | iex
 
 It installs uv if it is missing, then `cad`, the command text-to-cad runs on, then
 the plugin in each agent app it finds on your computer, with that app's own command
-(Kimi Code you install by hand), and turns on automatic updates.
+(Kimi Code and MiniMax Code you install by hand), and turns on automatic updates.
 
 Then ask your agent for a part or an assembly: it writes the model as a Python
 script, runs it to build the model and shows it in the viewer.
 
 It works in Claude Code, Codex, Cursor, Gemini CLI, Grok Build, Antigravity,
-Devin CLI, Factory Droid, GitHub Copilot CLI, Kimi Code, Muse, Pi, Qwen Code, Amp,
+Devin CLI, Factory Droid, GitHub Copilot CLI, Kimi Code, MiniMax Code, Muse, Pi, Qwen Code, Amp,
 Cline, Goose, Hermes Agent, Kilo Code, Kiro CLI, OpenClaw, OpenCode, Roo Code,
 Trae and Windsurf.
 
