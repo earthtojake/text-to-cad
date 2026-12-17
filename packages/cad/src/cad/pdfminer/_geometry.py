@@ -63,6 +63,7 @@ DASH_LONG = 9.0  # the longest a dash is, in gaps beside it: the long dash of a 
 ON_LINE = 0.01  # how far a point may lie from a line and be on it, mm
 OFF_SPAN = 0.05  # how far a line or an arrowhead's tip may lie from the line between two arrowheads and be on it, mm
 LINE_CELL = 5.0  # the side of the cells lines are kept by, mm
+LINE_CELLS = 1000  # the most cells a line is followed through: 5 m of it, and an A0 sheet is 1.5 m corner to corner
 ARROW_ANGLE = 45.0  # the widest tip of an arrowhead, degrees
 ARROW_NARROW = 5.0  # the narrowest tip of an arrowhead drawn as its two sides, degrees
 ARC_FLAT = 0.01  # how far the corners of a polyline may lie from a circle it is an arc of, mm
@@ -233,14 +234,19 @@ class _Grid:
 
 
 class _LineGrid:
-    """Lines kept by the cells they pass through, to find those near a point without looking at every one. Each is
-    kept in every cell it comes within ``reach`` of, so the one cell a point lies in has every line that near it."""
+    """The lines near each of some points, found without looking at every line for every point: each line is kept
+    in those points' cells it comes within ``reach`` of. One too long to follow (a file may state any coordinate)
+    is near every point."""
 
-    def __init__(self, lines: list[tuple[Point, Point]], cell: float, reach: float) -> None:
+    def __init__(self, lines: list[tuple[Point, Point]], points: list[Point], cell: float, reach: float) -> None:
         self.cell = cell
-        self.cells: dict[tuple[int, int], list[tuple[Point, Point]]] = {}
+        self.cells: dict[tuple[int, int], list[tuple[Point, Point]]] = {self._key(point): [] for point in points}
+        self.long: list[tuple[Point, Point]] = []
         for line in lines:
             (x0, y0), (x1, y1) = sorted(line)
+            if not (x1 - x0 + abs(y1 - y0)) / cell <= LINE_CELLS:  # nor is one whose length is no number
+                self.long.append(line)
+                continue
             for column in range(math.floor((x0 - reach) / cell), math.floor((x1 + reach) / cell) + 1):
                 low, high = y0, y1
                 if x1 - x0 > 1e-9:  # what of it lies in this column, and no farther than the reach beside it
@@ -249,11 +255,15 @@ class _LineGrid:
                     low, high = y0 + (y1 - y0) * (left - x0) / (x1 - x0), y0 + (y1 - y0) * (right - x0) / (x1 - x0)
                 low, high = min(low, high) - reach, max(low, high) + reach
                 for row in range(math.floor(low / cell), math.floor(high / cell) + 1):
-                    self.cells.setdefault((column, row), []).append(line)
+                    if (column, row) in self.cells:
+                        self.cells[column, row].append(line)
+
+    def _key(self, point: Point) -> tuple[int, int]:
+        return math.floor(point[0] / self.cell), math.floor(point[1] / self.cell)
 
     def near(self, point: Point) -> list[tuple[Point, Point]]:
-        """Every line within the reach of ``point``, and others of its cell."""
-        return self.cells.get((math.floor(point[0] / self.cell), math.floor(point[1] / self.cell)), [])
+        """Every line within the reach of ``point``, one of the points given, and others not far from it."""
+        return self.cells[self._key(point)] + self.long
 
 
 def _off_line(point: Point, start: Point, end: Point) -> float:
@@ -808,9 +818,15 @@ def _spans(arrows: list[_Arrow], pairs: list[tuple[_Arrow, _Arrow, float]], line
         return []
     # A line from head to head passes the middle of what lies between the heads: OFF_SPAN beside it at most, and
     # ON_LINE short of it where the heads all but touch.
-    grid = _LineGrid([(tuple(line["start"]), tuple(line["end"])) for line in lines], LINE_CELL, OFF_SPAN + ON_LINE)
-    spans: list[tuple[Point, Point, float]] = []
+    middles = []
     for one, other, length in apart:
+        part = (one.length + length - other.length) / 2 / length
+        middles.append((one.tip[0] + part * (other.tip[0] - one.tip[0]),
+                        one.tip[1] + part * (other.tip[1] - one.tip[1])))
+    grid = _LineGrid([(tuple(line["start"]), tuple(line["end"])) for line in lines], middles, LINE_CELL,
+                     OFF_SPAN + ON_LINE)
+    spans: list[tuple[Point, Point, float]] = []
+    for (one, other, length), middle in zip(apart, middles):
         dx, dy = (other.tip[0] - one.tip[0]) / length, (other.tip[1] - one.tip[1]) / length
 
         def along(point: Point) -> float:
@@ -821,8 +837,7 @@ def _spans(arrows: list[_Arrow], pairs: list[tuple[_Arrow, _Arrow, float]], line
             return (low <= one.length + ON_LINE and high >= length - other.length - ON_LINE
                     and max(_off_line(start, one.tip, other.tip), _off_line(end, one.tip, other.tip)) <= OFF_SPAN)
 
-        middle = (one.length + length - other.length) / 2
-        if not any(joins(*line) for line in grid.near((one.tip[0] + middle * dx, one.tip[1] + middle * dy))):
+        if not any(joins(*line) for line in grid.near(middle)):
             continue
         if any(1e-3 < along(arrow.tip) < length - 1e-3 and _off_line(arrow.tip, one.tip, other.tip) <= OFF_SPAN
                for arrow in arrows):

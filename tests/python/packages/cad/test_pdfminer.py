@@ -495,6 +495,12 @@ class Dimensions(ReadTest):
             with self.subTest(degrees=degrees):
                 self.assertEqual([80.0], [round(dim["measured"], 2) for dim in self.read(content).dims])
 
+    def test_a_line_far_longer_than_any_sheet_is_read_as_any_other(self) -> None:
+        # A file may state any coordinate: what reading one costs does not grow with it.
+        content = (f"{dimension((50, 40), (80, 40))} -900000000 60 m 900000000 60 l S "
+                   f"{arrow((50, 60), (-1, 0))} {arrow((90, 60), (1, 0))}")
+        self.assertEqual([30.0, 40.0], sorted(dim["measured"] for dim in self.read(content).dims))
+
     def test_a_points_mark_is_no_arrowhead(self) -> None:
         # A filled triangle 0.18 long, as one marks a feature's centre, shaped as an arrowhead is and a
         # seventeenth of its size, opposite a real one on a stroked line.
