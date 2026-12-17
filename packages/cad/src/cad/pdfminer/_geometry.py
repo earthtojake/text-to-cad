@@ -61,6 +61,8 @@ ARROW_SHORT = 0.5  # the shortest an arrowhead's long sides are, mm: a smaller f
 DASH_GAP = 3.0  # the longest gap between two dashes of one line, mm
 DASH_LONG = 9.0  # the longest a dash is, in gaps beside it: the long dash of a chain line is eight
 ON_LINE = 0.01  # how far a point may lie from a line and be on it, mm
+OFF_SPAN = 0.05  # how far a line or an arrowhead's tip may lie from the line between two arrowheads and be on it, mm
+LINE_CELL = 5.0  # the side of the cells lines are kept by, mm
 ARROW_ANGLE = 45.0  # the widest tip of an arrowhead, degrees
 ARROW_NARROW = 5.0  # the narrowest tip of an arrowhead drawn as its two sides, degrees
 ARC_FLAT = 0.01  # how far the corners of a polyline may lie from a circle it is an arc of, mm
@@ -228,6 +230,30 @@ class _Grid:
         x, y = math.floor(point[0] / self.cell), math.floor(point[1] / self.cell)
         return [other for dx in range(-span, span + 1) for dy in range(-span, span + 1)
                 for other in self.cells.get((x + dx, y + dy), ()) if math.dist(point, other) <= reach]
+
+
+class _LineGrid:
+    """Lines kept by the cells they pass through, to find those near a point without looking at every one. Each is
+    kept in every cell it comes within ``reach`` of, so the one cell a point lies in has every line that near it."""
+
+    def __init__(self, lines: list[tuple[Point, Point]], cell: float, reach: float) -> None:
+        self.cell = cell
+        self.cells: dict[tuple[int, int], list[tuple[Point, Point]]] = {}
+        for line in lines:
+            (x0, y0), (x1, y1) = sorted(line)
+            for column in range(math.floor((x0 - reach) / cell), math.floor((x1 + reach) / cell) + 1):
+                low, high = y0, y1
+                if x1 - x0 > 1e-9:  # what of it lies in this column, and no farther than the reach beside it
+                    left = max(x0, min(x1, column * cell - reach))
+                    right = max(x0, min(x1, (column + 1) * cell + reach))
+                    low, high = y0 + (y1 - y0) * (left - x0) / (x1 - x0), y0 + (y1 - y0) * (right - x0) / (x1 - x0)
+                low, high = min(low, high) - reach, max(low, high) + reach
+                for row in range(math.floor(low / cell), math.floor(high / cell) + 1):
+                    self.cells.setdefault((column, row), []).append(line)
+
+    def near(self, point: Point) -> list[tuple[Point, Point]]:
+        """Every line within the reach of ``point``, and others of its cell."""
+        return self.cells.get((math.floor(point[0] / self.cell), math.floor(point[1] / self.cell)), [])
 
 
 def _off_line(point: Point, start: Point, end: Point) -> float:
@@ -753,51 +779,57 @@ def _value(text: str) -> dict[str, Any] | None:
     return read
 
 
-def _pairs(arrows: list[_Arrow]) -> list[tuple[Point, Point, float]]:
-    """Every two arrowheads that end one dimension line: on one line, pointing opposite ways along it."""
+def _pairs(arrows: list[_Arrow]) -> list[tuple[_Arrow, _Arrow, float]]:
+    """Every two arrowheads that may end one dimension line: pointing opposite ways, and at least one of them along
+    the line between their tips. The other may be a few degrees off it (an arrowhead's sides are drawn to the
+    page's rounding), and which of the two comes first says nothing."""
     pairs = []
     for index, one in enumerate(arrows):
         for other in arrows[index + 1:]:
+            if one.axis[0] * other.axis[0] + one.axis[1] * other.axis[1] > -0.995:
+                continue
             length = math.dist(one.tip, other.tip)
-            if length < 1e-3 or one.axis[0] * other.axis[0] + one.axis[1] * other.axis[1] > -0.995:
+            if length < 1e-3:
                 continue
             dx, dy = (other.tip[0] - one.tip[0]) / length, (other.tip[1] - one.tip[1]) / length
-            if abs(one.axis[0] * dy - one.axis[1] * dx) < 0.05:
-                pairs.append((one.tip, other.tip, length))
+            if min(abs(arrow.axis[0] * dy - arrow.axis[1] * dx) for arrow in (one, other)) < 0.05:
+                pairs.append((one, other, length))
     return pairs
 
 
-def _spans(arrows: list[_Arrow], lines: list[dict[str, Any]]) -> list[tuple[Point, Point, float]]:
+def _spans(arrows: list[_Arrow], pairs: list[tuple[_Arrow, _Arrow, float]], lines: list[dict[str, Any]]
+           ) -> list[tuple[Point, Point, float]]:
     """The arrowhead pairs that are a dimension by the vectors alone: the two point apart, no other arrowhead's
     tip lies between them, and one stroked line runs on their line from one head to the other."""
-    spans = []
-    tips = [arrow.tip for arrow in arrows]
-    for index, one in enumerate(arrows):
-        for other in arrows[index + 1:]:
-            length = math.dist(one.tip, other.tip)
-            if length < 1e-3 or one.axis[0] * other.axis[0] + one.axis[1] * other.axis[1] > -0.995:
-                continue
-            dx, dy = (other.tip[0] - one.tip[0]) / length, (other.tip[1] - one.tip[1]) / length
-            if abs(one.axis[0] * dy - one.axis[1] * dx) >= 0.05 or one.axis[0] * dx + one.axis[1] * dy > 0:
-                continue  # not on one line, or pointing at each other
-            if one.length + other.length >= length:
-                continue
+    apart = [(one, other, length) for one, other, length in pairs
+             if one.length + other.length < length
+             and one.axis[0] * (other.tip[0] - one.tip[0]) + one.axis[1] * (other.tip[1] - one.tip[1]) <= 0]
+    if not apart:
+        return []
+    # A line from head to head passes the middle of what lies between the heads: OFF_SPAN beside it at most, and
+    # ON_LINE short of it where the heads all but touch.
+    grid = _LineGrid([(tuple(line["start"]), tuple(line["end"])) for line in lines], LINE_CELL, OFF_SPAN + ON_LINE)
+    spans: list[tuple[Point, Point, float]] = []
+    for one, other, length in apart:
+        dx, dy = (other.tip[0] - one.tip[0]) / length, (other.tip[1] - one.tip[1]) / length
 
-            def along(point: Point) -> float:
-                return (point[0] - one.tip[0]) * dx + (point[1] - one.tip[1]) * dy
+        def along(point: Point) -> float:
+            return (point[0] - one.tip[0]) * dx + (point[1] - one.tip[1]) * dy
 
-            if any(1e-3 < along(tip) < length - 1e-3 and _off_line(tip, one.tip, other.tip) <= 0.05 for tip in tips):
-                continue
-            for line in lines:
-                start, end = tuple(line["start"]), tuple(line["end"])
-                if max(_off_line(start, one.tip, other.tip), _off_line(end, one.tip, other.tip)) > 0.05:
-                    continue
-                low, high = sorted((along(start), along(end)))
-                if low <= one.length + ON_LINE and high >= length - other.length - ON_LINE:
-                    if not any(math.dist(one.tip, start) <= ON_LINE and math.dist(other.tip, end) <= ON_LINE
-                               for start, end, _length in spans):  # two heads at one point are one end
-                        spans.append((one.tip, other.tip, length))
-                    break
+        def joins(start: Point, end: Point) -> bool:
+            low, high = sorted((along(start), along(end)))
+            return (low <= one.length + ON_LINE and high >= length - other.length - ON_LINE
+                    and max(_off_line(start, one.tip, other.tip), _off_line(end, one.tip, other.tip)) <= OFF_SPAN)
+
+        middle = (one.length + length - other.length) / 2
+        if not any(joins(*line) for line in grid.near((one.tip[0] + middle * dx, one.tip[1] + middle * dy))):
+            continue
+        if any(1e-3 < along(arrow.tip) < length - 1e-3 and _off_line(arrow.tip, one.tip, other.tip) <= OFF_SPAN
+               for arrow in arrows):
+            continue
+        if not any(math.dist(one.tip, ends[0]) <= ON_LINE and math.dist(other.tip, ends[1]) <= ON_LINE
+                   for start, end, _length in spans for ends in ((start, end), (end, start))):
+            spans.append((one.tip, other.tip, length))  # two heads at one point are one end
     return spans
 
 
@@ -864,7 +896,8 @@ def describe(paths: list[Path], chars: list[Char], region: tuple[float, float, f
     texts = _strings(chars)
     lines = _join_dashes(lines, arcs, curves)
     arrows += _stroked_arrows(lines, arrows)
-    spans = _spans(arrows, lines)
+    facing = _pairs(arrows)
+    spans = _spans(arrows, facing, lines)
     if region is not None:
         lines = [line for line in lines if _inside(line["start"], region) and _inside(line["end"], region)]
         circles = [circle for circle in circles if _round_inside(circle["center"], circle["diameter"] / 2, region)]
@@ -872,7 +905,7 @@ def describe(paths: list[Path], chars: list[Char], region: tuple[float, float, f
         curves = [curve for curve in curves if all(_inside(point, region) for point in curve["points"])]
         texts = [text for text in texts if _inside(text["at"], region)]
         spans = [span for span in spans if _inside(_point(span[0]), region) and _inside(_point(span[1]), region)]
-    pairs = _pairs(arrows)
+    pairs = [(one.tip, other.tip, length) for one, other, length in facing]
     dims: list[dict[str, Any]] = []
     for string in texts:
         read = _value(string["text"])

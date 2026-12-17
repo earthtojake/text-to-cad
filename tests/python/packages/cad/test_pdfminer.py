@@ -474,6 +474,27 @@ class Dimensions(ReadTest):
             with self.subTest(content=content):
                 self.assertEqual((), self.read(content).dims)
 
+    def test_two_arrowheads_are_a_dimension_whichever_is_drawn_first(self) -> None:
+        # The head at 60 points 5 degrees off the line, as one whose sides a page's rounding turned does.
+        line, value = "0.13 w 50 40 m 60 40 l S", text(53, 41.5, "20")
+        square = arrow((50, 40), (-1, 0))
+        turned = arrow((60, 40), (math.cos(math.radians(5)), -math.sin(math.radians(5))))
+        for heads in (f"{square} {turned}", f"{turned} {square}"):
+            for named, content in ((None, f"{line} {heads}"), ("20", f"{line} {heads} {value}")):
+                with self.subTest(heads=heads, named=named):
+                    [dim] = self.read(content).dims
+                    self.assertEqual((named, [[50.0, 40.0], [60.0, 40.0]], 10.0),
+                                     (dim["text"], sorted(dim["between"]), dim["measured"]))
+
+    def test_a_dimension_line_is_found_at_any_angle_and_longer_than_its_dimension(self) -> None:
+        for degrees in (0, 37, 90, 143, 180, 270):
+            x, y = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+            start, end = (100 - 40 * x, 150 - 40 * y), (100 + 40 * x, 150 + 40 * y)
+            content = (f"0.13 w {100 - 70 * x:.5f} {150 - 70 * y:.5f} m {100 + 70 * x:.5f} {150 + 70 * y:.5f} l S "
+                       f"{arrow(start, (-x, -y))} {arrow(end, (x, y))}")
+            with self.subTest(degrees=degrees):
+                self.assertEqual([80.0], [round(dim["measured"], 2) for dim in self.read(content).dims])
+
     def test_a_points_mark_is_no_arrowhead(self) -> None:
         # A filled triangle 0.18 long, as one marks a feature's centre, shaped as an arrowhead is and a
         # seventeenth of its size, opposite a real one on a stroked line.
