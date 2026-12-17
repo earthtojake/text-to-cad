@@ -49,6 +49,9 @@ MIRRORS: dict[str, tuple[str, str]] = {
     "orcaslicer presets": ("cad.orcaslicer", "presets"),
     "orcaslicer complete": ("cad.orcaslicer", "complete"),
     "orcaslicer thumbnails": ("cad.orcaslicer", "thumbnails"),
+    # The pdfminer integration's reading of a drawing's PDF, which is no document type: run here, or where
+    # pdfminer.six is not installed, in cad[pdfminer]'s environment.
+    "pdfminer read": ("cad.pdfminer", "read"),
     "srdf validate": ("cad.srdf", "validate"),
     # KiCad's design rule check of a saved board: the document type's, run by the kicad integration's kicad-cli.
     "kicad_pcb drc": ("cad.kicad_pcb", "drc"),

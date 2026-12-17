@@ -73,15 +73,16 @@ class TheTableIsTheSource(unittest.TestCase):
         # An integration has operations of its own only on its tool's own files, which are no document type (files
         # cad checks or writes and never shows): a MuJoCo model's, which mujoco checks, OrcaSlicer's G-code, which
         # orcaslicer writes thumbnails into, and OrcaSlicer's presets, found by name, which orcaslicer lists and writes
-        # complete (deprecated). A name is a type's or an integration's, a
+        # complete (deprecated), and a drawing's PDF, which pdfminer reads. A name is a type's or an integration's, a
         # suffix one or the other's, and a type's file has its operations there alone: a GSL
         # model is a type, shown as a field, and omega is the tool behind its operations.
         self.assertEqual({"mujoco": (("check",), (".xml", ".mjcf")),
-                          "orcaslicer": (("thumbnails", "presets", "complete"), (".gcode",))},
+                          "orcaslicer": (("thumbnails", "presets", "complete"), (".gcode",)),
+                          "pdfminer": (("read",), (".pdf",))},
                          {name: (found.operation_names, found.files)
                           for name, found in registry.INTEGRATIONS.items() if found.operations})
-        self.assertEqual(("check", "presets", "complete", "thumbnails"), registry.INTEGRATION_OPERATIONS)
-        self.assertEqual(("check", "thumbnails"), registry.FILE_OPERATIONS)
+        self.assertEqual(("check", "presets", "complete", "thumbnails", "read"), registry.INTEGRATION_OPERATIONS)
+        self.assertEqual(("check", "thumbnails", "read"), registry.FILE_OPERATIONS)
         self.assertFalse(set(registry.INTEGRATIONS) & set(registry.DOCUMENT_TYPES))
         for found in registry.INTEGRATIONS.values():
             self.assertEqual(bool(set(found.operation_names) & set(registry.FILE_OPERATIONS)), bool(found.files))

@@ -50,6 +50,17 @@ cad mujoco check FILE [--strict] [--json]    a MuJoCo model's file (an MJCF: no 
                                              refuses or warns of, the model-health checks, what collides
                                              as what and the contact excludes; in cad[mujoco]'s
                                              environment (made first) where this one holds no mujoco
+cad pdfminer read FILE [--page N] [--region X0,Y0,X1,Y1] [--json]
+                                             a page of an engineering drawing's PDF (no document type,
+                                             an integration's operation), read back: its lines, its
+                                             circles and arcs fitted from the Beziers a PDF draws them
+                                             as, each with its stroke width, its texts, the values
+                                             that are dimensions with the two arrowheads each sits
+                                             between, and a warning for a page with no text layer or
+                                             no vectors; mm on the page, origin bottom left; --json is
+                                             the whole reading, the human lines its counts; in
+                                             cad[pdfminer]'s environment (made first) where this one
+                                             holds no pdfminer.six
 cad orcaslicer thumbnails FILE --image PNG [--size WxH/FORMAT ...] [--json]
                                              a picture written into an OrcaSlicer G-code as the
                                              thumbnails its printer's screen shows, at the sizes and
