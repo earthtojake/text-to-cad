@@ -12,8 +12,9 @@ So no string a package can print or return -- every string literal in its source
 anywhere outside that package, nor "plugin" but there and where the command needs the word: its own module, its name
 and one-line help in the command table, the settings section that keeps its switch, the command words where the
 server runs ``cad plugin update``, that switch and its record as ``cad doctor`` reports them, and the telemetry field
-that counts how that command's run went. Each of those is listed below, as exact strings wherever it can be. And
-nothing but the command imports the package.
+that counts how that command's run went. One "skill" is no word of ours: gsl's own command, ``gsl skill``, which
+prints its language's reference and which a GSL model's operation of that name passes on (``cad gsl skill``). Each
+of those is listed below, as exact strings wherever it can be. And nothing but the command imports the package.
 """
 
 from __future__ import annotations
@@ -49,6 +50,9 @@ NOT_MESSAGES = {
     # The ``update`` event's field that says how the command's run after an update went (``plugin``), a name the
     # receiver reads, never a message.
     "cad_server/analytics.py": {"plugin"},
+    # gsl's own command that prints its language's reference, ``gsl skill``: a GSL model's operation that passes it on
+    # is named for it (``Operation.command``), the tool's word and none of ours.
+    "cad/registry.py": {"skill", "gsl skill"},
 }
 # The command's own module: "plugin" anywhere in it (its name, help and lines), "skill" never.
 COMMAND = "cad_server/cli/plugin.py"

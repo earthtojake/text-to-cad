@@ -5,7 +5,7 @@ between releases (0.2.0 removed the ``map`` package for ``domain`` and the slide
 page written by hand goes on teaching a call the next release refuses, and nothing says so until an agent trips on it.
 So: every ``gsl`` block of the implicits skill's pages (``skills/implicits/**/*.md``) is compiled by the ``gsl`` of the
 ``omega`` extra, and a block it refuses fails here, naming the page, the block and gsl's words. The library itself is not copied into the page: an
-agent reads it with ``gsl skill``, which is the installed ``gsl``'s own.
+agent reads it with ``cad gsl skill``, which is the installed ``gsl``'s own ``gsl skill``.
 
 The test skips, by name, where omega-core is not installed (it has no Windows wheel): CI runs it in the job that
 installs the development environment, omega-core with it (``select_checks.HEAVY_POLICY``). Nothing but the pages is

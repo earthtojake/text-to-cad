@@ -360,7 +360,7 @@ def _type_members(entry: Any) -> list[dict[str, Any]]:
             maker = getattr(engine_model, entry.id)
             signature, doc = _runtime_signature(maker), _doc(maker.__doc__)
         members.append({"name": entry.id, "kind": "decorator", "signature": signature, "doc": doc})
-    names = [*(["read"] if entry.reader else []), *entry.operation_names, *(["edit"] if entry.edit else [])]
+    names = [*(["read"] if entry.reader else []), *entry.function_names, *(["edit"] if entry.edit else [])]
     names += sorted(set(getattr(owner, "__all__", ())) - set(names))
     for name in names:
         value = getattr(owner, name)

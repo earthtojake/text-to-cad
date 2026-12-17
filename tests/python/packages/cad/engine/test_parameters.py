@@ -4,6 +4,8 @@ has (own, shared, expression), the page's view of them, and what a Save checks a
 
 from __future__ import annotations
 
+import enum
+import json
 import os
 import runpy
 import shutil
@@ -12,6 +14,8 @@ import textwrap
 import unittest
 from pathlib import Path
 
+import numpy
+
 from tests.python.support.paths import add_sources
 
 add_sources()
@@ -19,7 +23,6 @@ add_sources()
 from cad import model  # noqa: E402
 from cad.engine import parameters  # noqa: E402
 from cad.engine.parameters import ParameterRefused  # noqa: E402
-
 SCRIPT = """\
 # -- é: a byte beyond ASCII before the numbers, so a column is a byte, not a character
 from cad import model
@@ -60,6 +63,46 @@ class DeclaringTest(unittest.TestCase):
                 self.assertIn("min, max, step, unit", str(caught.exception))
 
 
+    def test_a_number_of_an_int_or_float_subclass_is_taken_as_the_plain_number_it_holds(self) -> None:
+        # A plain run, no build: the script goes on with the plain number, the one a build records.
+        class Traced(float):
+            pass
+
+        class TracedInt(int):
+            pass
+
+        class NotANumber(float):
+            def __float__(self) -> float:
+                return float("nan")
+
+        class Lying(int):
+            def __int__(self) -> int:
+                return 99
+
+        class Holes(enum.IntEnum):
+            SIX = 6
+
+        taken = {
+            "a float's subclass": (Traced(2.5), 2.5, float),
+            "an int's subclass": (TracedInt(4), 4, int),
+            "an IntEnum": (Holes.SIX, 6, int),
+            "a float whose __float__ says NaN": (NotANumber(1.5), 1.5, float),
+            "an int whose __int__ says 99": (Lying(12), 12, int),
+            "numpy.float64": (numpy.float64(3.25), 3.25, float),
+        }
+        for what, (default, value, kind) in taken.items():
+            with self.subTest(what):
+                namespace: dict = {"default": default}
+                exec("from cad import model\nWALL = model.param('wall', default, min=0)\n", namespace)
+                self.assertEqual((namespace["WALL"], type(namespace["WALL"])), (value, kind))
+        for what, default in (("a float's subclass holding NaN", Traced(float("nan"))),
+                              ("a float's subclass holding infinity", Traced(float("inf")))):
+            with self.subTest(what), self.assertRaises(ValueError):
+                exec("from cad import model\nmodel.param('wall', default)\n", {"default": default})
+        with self.assertRaises(TypeError):  # a bool is still no number, nor is one as a bound
+            exec("from cad import model\nmodel.param('holes', 6, max=True)\n", {})
+
+
 class RecordingTest(unittest.TestCase):
     def setUp(self) -> None:
         self.folder = Path(tempfile.mkdtemp(prefix="parameters-")).resolve()
@@ -98,6 +141,39 @@ class RecordingTest(unittest.TestCase):
             self.script.write_text(SCRIPT + 'AGAIN = model.param("wall", 3.0)\n', encoding="utf-8")
             self.load()
         self.assertRegex(str(caught.exception), r"bracket\.py:5 and .*bracket\.py:9")
+
+    def test_a_default_of_a_numbers_subclass_is_recorded_as_the_plain_number_with_no_bytes(self) -> None:
+        # Such as a wrapper an editor puts around a script's literals; one whose own conversion says another
+        # number (NaN, 99) is recorded as the number it holds, so the record stays valid JSON and true.
+        self.script.write_text(textwrap.dedent("""\
+            from cad import model
+
+            class Traced(float): pass
+            class TracedInt(int): pass
+            class NotANumber(float):
+                def __float__(self): return float("nan")
+            class Lying(int):
+                def __int__(self): return 99
+
+            WHEELBASE = model.param("wheelbase", Traced(116.0 * 2), min=TracedInt(100))
+            ARMS = model.param("arms", TracedInt(4), max=TracedInt(8))
+            GAP = model.param("gap", NotANumber(1.5), max=NotANumber(3.0))
+            TEETH = model.param("teeth", Lying(12), min=Lying(6))
+            KINDS = {name: type(value) for name, value in
+                     (("wheelbase", WHEELBASE), ("arms", ARMS), ("gap", GAP), ("teeth", TEETH))}
+            """), encoding="utf-8")
+        declared = self.load()
+        recorded = {row.name: (row.value, type(row.value), row.kind, row.min, type(row.min), row.max,
+                               type(row.max), row.span, row.digest) for row in declared}
+        self.assertEqual(recorded, {"wheelbase": (232.0, float, "float", 100, int, None, type(None), None, None),
+                                    "arms": (4, int, "int", None, type(None), 8, int, None, None),
+                                    "gap": (1.5, float, "float", None, type(None), 3.0, float, None, None),
+                                    "teeth": (12, int, "int", 6, int, None, type(None), None, None)})
+        from cad.engine.ids import canonical
+
+        text = parameters.record(parameters.rows(declared, canonical(str(self.script))))
+        self.assertEqual([row["value"] for row in json.loads(text)], [232.0, 4, 1.5, 12])
+        self.assertNotIn("NaN", text)
 
     def test_a_model_lists_its_own_writable_and_the_rest_read_only_and_the_page_serves_them_so(self) -> None:
         rows = {row["name"]: row for row in self.rows()}

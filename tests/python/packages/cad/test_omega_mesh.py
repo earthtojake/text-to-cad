@@ -1,7 +1,7 @@
 """``cad gsl export`` and the one mesh behind it: a GSL model meshed on request, judged as ``cad gsl validate``
 judges one, and kept.
 
-A model is asked about through its field (``cad run gsl eval``, ``cad run gsl render``) and meshed only when a
+A model is asked about through its field (``cad gsl eval``, ``cad run gsl render``) and meshed only when a
 file is wanted. ``mesh`` is that step: omega's ``gsl eval`` meshes the model with the values given into a GLB, the
 mesh is held to the field before anyone is handed it, and a mesh that passed is kept by what made it, so the same
 model with the same values is never meshed twice.
