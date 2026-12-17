@@ -49,13 +49,15 @@ export function partHighlightSurfaceColor(THREE, baseColor, highlightColor, blen
 // (`partHighlightPaint`), so a mesh and a B-rep part light alike.
 const meanVertexColors = new WeakMap();
 function meanVertexColor(THREE, attribute) {
+  // An interleaved attribute (a GLB's COLOR_0 with a byte stride) has no `version`: its buffer has.
+  const version = attribute.isInterleavedBufferAttribute ? attribute.data.version : attribute.version;
   const cached = meanVertexColors.get(attribute);
-  if (cached?.version === attribute.version) return cached.color;
+  if (cached && cached.version === version) return cached.color;
   let r = 0, g = 0, b = 0;
   for (let at = 0; at < attribute.count; at += 1) { r += attribute.getX(at); g += attribute.getY(at); b += attribute.getZ(at); }
   const count = Math.max(attribute.count, 1);
   const color = new THREE.Color(r / count, g / count, b / count);
-  meanVertexColors.set(attribute, { version: attribute.version, color });
+  meanVertexColors.set(attribute, { version, color });
   return color;
 }
 
