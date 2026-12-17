@@ -34,7 +34,8 @@ the README installs by uv's line (`UV_INSTALL`, which the skills give with `--fo
 paragraph after them (`by_uv`, a strict substitution that fails the build when what it replaces is not there
 exactly once). main's README keeps its Quickstart. The directory's copy differs once more: its manifest leaves
 out the listing links the directory's validation does not know (`UNLISTED`, also strict); the README, which the
-directory shows as the listing's description, links the same pages.
+directory shows as the listing's description, links the same pages. Its README also leaves out the donation badge's
+line (`DIRECTORY_UNLINKS`, `unlinked`, also strict).
 
 The checks are claude.ai's file rules, the strictest of the directories
 (https://claude.com/docs/plugins/pre-submission-checklist.md): a tree that breaks
@@ -88,6 +89,8 @@ class Copy(NamedTuple):
     uv: bool = False
     # Keys of Claude's manifest the copy leaves out (`unlisted`).
     unlisted: tuple[str, ...] = ()
+    # Links whose README line the copy leaves out (`unlinked`).
+    unlinks: tuple[str, ...] = ()
     # Whether the copy is the Codex directory's ZIP's files (`plugin_zip.build`), not a choice of tracked files.
     codex_zip: bool = False
 
@@ -95,9 +98,13 @@ class Copy(NamedTuple):
 # The listing links claude.ai's directory's validation does not know (`UNKNOWN_KEY`); main's and `latest`'s
 # manifests keep them.
 UNLISTED = ("documentationUrl", "privacyPolicyUrl", "supportUrl", "termsOfServiceUrl")
+# The README lines claude.ai's directory's copy leaves out, by the link each holds: the donation badge. The directory
+# shows the README as the listing's description. A link here that main's README no longer holds on exactly one line
+# fails the build.
+DIRECTORY_UNLINKS = ("https://ko-fi.com/earthtojake",)
 COPIES = {
     "latest": Copy(FILES + MARKETPLACE_FILES + GROK_FILES + OTHER_APP_FILES, uv=True),
-    "directory": Copy(DIRECTORY_FILES, skills_only=True, uv=True, unlisted=UNLISTED),
+    "directory": Copy(DIRECTORY_FILES, skills_only=True, uv=True, unlisted=UNLISTED, unlinks=DIRECTORY_UNLINKS),
     "codex": Copy((), codex_zip=True),
 }
 DIRECTORIES = ("skills/",)
@@ -239,6 +246,17 @@ def unlisted(tree: dict[str, tuple[str, bytes]], keys: tuple[str, ...]) -> tuple
     return {**tree, MANIFEST: (mode, text.encode("utf-8"))}, errors
 
 
+def unlinked(text: str, links: tuple[str, ...]) -> tuple[str, list[str]]:
+    """The README without the line holding each link (`](<link>)`), and what fails the build: a link that is not
+    on exactly one line."""
+    errors = []
+    for link in links:
+        text, found = re.subn(rf"^[^\n]*\]\({re.escape(link)}\)[^\n]*\n", "", text, flags=re.M)
+        if found != 1:
+            errors.append(f"{README}: the line linking {link} is there {found} times, not once")
+    return text, errors
+
+
 def published_errors(tree: dict[str, tuple[str, bytes]]) -> list[str]:
     """What no copy may hold, each of them checked the same: a text file that is not UTF-8, names our install
     script or switches a sandbox off (`plugin_zip.text_errors`), and a download piped to a shell (`pipes_to_shell`)."""
@@ -314,7 +332,7 @@ def rule_errors(tree: dict[str, tuple[str, bytes]]) -> list[str]:
 
 def build(root: Path, copy: str) -> tuple[dict[str, tuple[str, bytes]], list[str], dict]:
     """A copy's tree as path -> (git mode, bytes), what breaks the directory's rules, and the manifest."""
-    files, skills_only, uv, leaves_out, codex_zip = COPIES[copy]
+    files, skills_only, uv, leaves_out, unlinks, codex_zip = COPIES[copy]
     if codex_zip:
         return codex(root)
     entries = tracked(root)
@@ -338,6 +356,8 @@ def build(root: Path, copy: str) -> tuple[dict[str, tuple[str, bytes]], list[str
         return tree, errors + [f"{MANIFEST}: `repository` must be the plugin's https://github.com/ URL"], manifest
     url = repository.removesuffix("/").removesuffix(".git")
     head = git(root, "rev-parse", "HEAD").decode().strip()
+    text, unlinking = unlinked(text, unlinks)
+    errors += unlinking
     text = readme_for_tree(text, set(tree), set(entries), url, head, errors)
     tree[README] = ("100644", text.encode("utf-8"))
     if uv:

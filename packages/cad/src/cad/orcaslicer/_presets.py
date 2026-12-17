@@ -1,9 +1,11 @@
-"""OrcaSlicer's presets read where OrcaSlicer keeps them, each merged with every parent.
+"""OrcaSlicer's presets read where OrcaSlicer keeps them, each merged with every parent and include.
 
-OrcaSlicer stores a preset as its differences from a parent (``inherits``), and its command line neither fills
-the parent's settings in nor reads compatibility conditions: it slices with defaults, or refuses the process as
-incompatible. What is here finds the presets (``roots``, ``index``), the one file a name means (``locate``) and a
-preset merged with every parent (``merged``). It reads JSON files and nothing else. The standard library alone.
+OrcaSlicer stores a preset as its differences from a parent (``inherits``), and Bambu presets can also
+``include`` template presets whose settings sit between the parent and the preset's own. Its command line
+neither fills those settings in nor reads compatibility conditions: it slices with defaults, or refuses the
+process as incompatible. What is here finds the presets (``roots``, ``index``), the one file a name means
+(``locate``) and a preset merged with every parent and include (``merged``). It reads JSON files and nothing
+else. The standard library alone.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from pathlib import Path
 from cad._internal.refused import ArgumentRefused
 
 KINDS = ("machine", "process", "filament")
-# The longest parent chain followed: a preset whose parents go on past it is refused, never looped over.
+# The deepest parent/include nesting followed: a preset whose chain goes on past it is refused, never looped over.
 _DEEPEST = 20
 
 #: Each preset's files by ``(kind, name)``, several where vendors ship a preset of one name.
@@ -111,20 +113,54 @@ def locate(found: Index, kind: str, ref: str, printer: tuple[str, Path] | None =
 
 
 def merged(found: Index, kind: str, ref: str, printer: tuple[str, Path] | None = None) -> tuple[dict, str]:
-    """The preset merged with every parent, and the selectable system preset it comes from."""
+    """The preset merged with every parent and include, and the selectable system preset it comes from.
+
+    Bambu Studio builds a preset from its ``inherits`` parent first, then each ``include`` preset in order,
+    then the preset's own keys; a parent or an include can itself inherit and include. An include that
+    cannot be found is refused: slicing without it can keep another printer's G-code, with no error.
+    """
     path = locate(found, kind, ref, printer)
-    chain = [read(path)]
-    while chain[-1].get("inherits"):
-        parents = found.get((kind, chain[-1]["inherits"]))
-        if not parents or len(chain) > _DEEPEST:
-            raise ArgumentRefused(f"Can't resolve parent {chain[-1]['inherits']!r} of {kind} preset "
-                                  f"{chain[0].get('name')!r}.")
-        # A parent of the same name can exist under several vendors: take the one nearest the child.
-        path = max(parents, key=lambda parent: shared_path_depth(parent, path))
-        chain.append(read(path))
+    layers: list[dict] = []
+
+    def nearest(name: str, beside: Path) -> Path | None:
+        candidates = found.get((kind, name))
+        if not candidates:
+            return None
+        # A preset of the same name can exist under several vendors: take the one nearest the preset naming it.
+        return max(candidates, key=lambda candidate: shared_path_depth(candidate, beside))
+
+    def expand(preset_path: Path, depth: int, active: tuple[Path, ...]) -> dict:
+        preset = read(preset_path)
+        if depth > _DEEPEST or preset_path in active:
+            raise ArgumentRefused(f"Can't resolve {kind} preset {preset.get('name')!r}: its parents and "
+                                  "includes do not end.")
+        active = (*active, preset_path)
+        parent = preset.get("inherits")
+        if parent:
+            parent_path = nearest(parent, preset_path) if isinstance(parent, str) else None
+            if parent_path is None or parent_path in active or depth >= _DEEPEST:
+                raise ArgumentRefused(f"Can't resolve parent {parent!r} of {kind} preset "
+                                      f"{preset.get('name')!r}.")
+            expand(parent_path, depth + 1, active)
+        includes = preset.get("include") or []
+        if not isinstance(includes, list):
+            raise ArgumentRefused(f"Can't resolve include {includes!r} of {kind} preset "
+                                  f"{preset.get('name')!r}.")
+        for include in includes:
+            include_path = nearest(include, preset_path) if isinstance(include, str) else None
+            if include_path is None or include_path in active or depth >= _DEEPEST:
+                raise ArgumentRefused(f"Can't resolve include {include!r} of {kind} preset "
+                                      f"{preset.get('name')!r}.")
+            expand(include_path, depth + 1, active)
+        layers.append(preset)
+        return preset
+
+    first = expand(path, 0, ())
     whole: dict = {}
-    for layer in reversed(chain):
+    for layer in layers:
         whole.update(layer)
-    system = next((layer["name"] for layer in chain
-                   if layer.get("from") == "system" and layer.get("instantiation") == "true"), chain[0]["name"])
+    # The includes are in: a complete preset must not ask the slicer to apply them again.
+    whole.pop("include", None)
+    system = next((layer["name"] for layer in reversed(layers)
+                   if layer.get("from") == "system" and layer.get("instantiation") == "true"), first["name"])
     return whole, system

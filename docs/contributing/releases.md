@@ -598,7 +598,9 @@ plugin. A release whose plugin did not change adds no commit.
   other file in this copy (`type_error`): a program or anything starting with `#!`, text that is not
   UTF-8 or holds a NUL byte, a `hooks.json`, `.mcp.json`, `.lsp.json` or `monitors.json`, a package
   manager's configuration, or anything in `.claude-plugin/` but `plugin.json` and images. No skill
-  is left out to pass, so a skill ships no script: what one would script is a `cad` command.
+  is left out to pass, so a skill ships no script: what one would script is a `cad` command. Its
+  README leaves out the donation badge's line (`DIRECTORY_UNLINKS`): the directory shows the README
+  as the listing's description.
 - **`codex-plugin`**, for Codex's plugin directory: exactly the files of the ZIP a person uploads to
   OpenAI's portal, from the one function that builds that ZIP (`plugin_zip.build`), so the branch
   and the ZIP cannot differ.
@@ -620,6 +622,7 @@ build when what it replaces is not there exactly once:
 | Skills | as `main` | as `main` | as `main` |
 | Codex's server line | as `main`: `uvx ... cad@<VERSION> mcp` in `codex.mcp.json` | the same, in `.mcp.json` | none: no MCP config |
 | README's install section | uv's line and one paragraph, in place of the Quickstart's one-liners | no README | the same as `latest` |
+| README's badges | as `main` | no README | without the donation badge's line |
 | `.claude-plugin/plugin.json` | as `main` | not shipped | without `documentationUrl`, `privacyPolicyUrl`, `supportUrl` and `termsOfServiceUrl`, which the directory's validation does not know; the README links the same pages |
 
 **Installs always work from `main`; `latest` is the preferred install.** A command that names no

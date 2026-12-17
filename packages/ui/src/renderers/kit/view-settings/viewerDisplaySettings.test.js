@@ -9,7 +9,8 @@ import {
 
 test('the viewer offers the display modes in their intended order: Preview is no display mode, and Grid a switch', () => {
   assert.deepEqual(DISPLAY_MODE_OPTIONS.map(({ value, label }) => [value, label]), [
-    ['solid', 'Solid'], ['shaded', 'Shaded'], ['parts', 'Parts'], ['xray', 'X-ray'], ['hidden-line', 'Hidden line'], ['wireframe', 'Wireframe']
+    ['solid', 'Solid'], ['shaded', 'Shaded'], ['parts', 'Parts'], ['xray', 'X-ray'], ['hidden-line', 'Hidden line'], ['wireframe', 'Wireframe'],
+    ['scribble', 'Scribble']
   ]);
 });
 

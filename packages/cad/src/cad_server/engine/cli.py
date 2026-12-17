@@ -431,6 +431,23 @@ def answered(runner: Callable[[argparse.Namespace, str], int], args: argparse.Na
         return write(Failure(f"{type(error).__name__}: {error}", "internal_error"), prog=prog, as_json=True)
 
 
+def _answer(say: Callable[[], object], prog: str) -> int:
+    """A verb's answer written to stdout by ``say``, and 0; or, where the write failed, the status
+    ``cad_server.cli._output_failed`` gives a command whose own output failed, as ``document_types._verdict``
+    writes a check's. Its reader gone, as Windows says it (EINVAL) or as a pipe does (EPIPE), in one write
+    larger than the buffer or unbuffered, leaves nothing in the stream for a flush to fail on, so only the
+    writer knows whose write it was: never a crash, nor an engine not reached (``answered``)."""
+    try:
+        say()
+    except OSError as error:
+        if isinstance(error, BlockingIOError):
+            raise
+        from cad_server.cli import _output_failed
+
+        return _output_failed(error, sys.stdout, prog)
+    return 0
+
+
 def told_state(source: Any, doing: str) -> None:
     """A model document read by its id, said once on stderr once a verb has read it, when its last
     run failed, so the previous good build is read: from what the engine reports of it
@@ -483,13 +500,12 @@ def _export(args: argparse.Namespace, prog: str) -> int:
         raise Failed(str(error)) from None
     told_state(args.source, "exporting")
     if args.json:
-        print(json.dumps({"ok": True, "source": str(key(args.source)),
-                          "files": [{"path": str(row.path), "kind": row.kind, "bytes": row.bytes, "seconds": row.seconds,
-                                     "written": row.written, **({"robot": row.robot} if row.robot else {})}
-                                    for row in written]}))
-        return 0
-    _said.written(written, args.destinations)
-    return 0
+        text = json.dumps({"ok": True, "source": str(key(args.source)),
+                           "files": [{"path": str(row.path), "kind": row.kind, "bytes": row.bytes, "seconds": row.seconds,
+                                      "written": row.written, **({"robot": row.robot} if row.robot else {})}
+                                     for row in written]})
+        return _answer(lambda: print(text), prog)
+    return _answer(lambda: _said.written(written, args.destinations), prog)
 
 
 def _serve(args: argparse.Namespace, prog: str) -> int:
@@ -531,26 +547,24 @@ def _inspect(args: argparse.Namespace, prog: str) -> int:
     told_state(args.document, "inspecting")
     if "mesh" in found and not args.json:
         mesh = found["mesh"]
-        print(plain(f"{mesh['name']}  a mesh (GLB)"))
-        print(f"nodes       {mesh['nodes']}")
-        print(f"meshes      {mesh['meshes']}")
         rows = [plain(f"{row['name']}  {_said.number(row['duration'])} s") for row in mesh["animations"]]
-        print("animations" + "".join(f"\n  {row}" for row in rows) if rows else "animations  none")
-        print("closure     none: a mesh carries none, only an .xbf does")
+        lines = [plain(f"{mesh['name']}  a mesh (GLB)"), f"nodes       {mesh['nodes']}",
+                 f"meshes      {mesh['meshes']}",
+                 "animations" + "".join(f"\n  {row}" for row in rows) if rows else "animations  none",
+                 "closure     none: a mesh carries none, only an .xbf does"]
     elif query in ("summary", "structure") and not args.json:
-        print(summary_text(found["summary"]))
+        lines = [summary_text(found["summary"])]
         path = Path(str(found["summary"]["state"].get("path") or ""))
         if found["closure"] is None and path.suffix.lower() in (".step", ".stp"):
-            print("closure     none: a STEP file carries none, only an .xbf does (a model's document, inspected by its "
-                  "id, has one)")
+            lines.append("closure     none: a STEP file carries none, only an .xbf does (a model's document, inspected "
+                         "by its id, has one)")
         elif found["closure"] is None:
-            print("closure     none: no build of cad's wrote this document")
+            lines.append("closure     none: no build of cad's wrote this document")
         else:
-            print("closure")
-            print(json.dumps(found["closure"], indent=2))
+            lines += ["closure", json.dumps(found["closure"], indent=2)]
     else:
-        print(json.dumps(found, indent=2))
-    return 0
+        lines = [json.dumps(found, indent=2)]
+    return _answer(lambda: print("\n".join(lines)), prog)
 
 
 # Precision::Confusion: a joint value below it is the kernel's zero, and reads as one.
@@ -734,20 +748,17 @@ def plain(text: str) -> str:
     return text.translate(_CONTROLS)
 
 
-def _status(args: argparse.Namespace, _prog: str) -> int:
+def _status(args: argparse.Namespace, prog: str) -> int:
     from cad.engine.client import NOT_RUNNING, request, sweep
 
     swept = sweep(stop=False)
     _told_swept(swept)
     answer = request({"op": "status"}, start=False)
     if answer is None:
-        print("null" if args.json else NOT_RUNNING)
-        return 0
-    if args.json:
-        print(json.dumps(answer, indent=2))
+        text = "null" if args.json else NOT_RUNNING
     else:
-        print(status_text(answer))
-    return 0
+        text = json.dumps(answer, indent=2) if args.json else status_text(answer)
+    return _answer(lambda: print(text), prog)
 
 
 def _told_swept(swept: dict[str, list[str]]) -> None:
