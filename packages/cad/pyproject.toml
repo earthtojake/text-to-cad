@@ -120,7 +120,7 @@ calculix = [
 # family dies on a ModuleNotFoundError. Meshes are read by the library's own readers (a 3MF and a GLB
 # written as an STL first), so trimesh's 3MF loader and lxml, which it alone needs, are not ours.
 trimesh = [
-  "trimesh>=5.2.2,<6",
+  "trimesh>=5.2.5,<6",
   "rtree>=1.2,<2",
   "scipy>=1.17.1,<2",
   # Shared printing checks use the same smallest enclosing circle for mesh and B-rep footprints.
