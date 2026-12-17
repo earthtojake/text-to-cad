@@ -253,7 +253,7 @@ where those files ship, so these scripts are what produces them.
   (`docs/contributing/releases.md`, "The install branches"). The `codex` copy is the files of
   `plugin_zip.py`'s ZIP, from the same build. Called by
   `release-publish.yml`, whose `tag-release` job first pushes the `latest` copy to `latest`, the
-  `directory` copy to `claude-plugin` and the `codex` copy to `codex-plugin`, together;
+  `directory` copy to `claude-plugin` (unless its `PAUSE_CLAUDE_PLUGIN` is `"true"`) and the `codex` copy to `codex-plugin`, together;
   tested by `tests/python/global/test_plugin_branch.py`.
 - `publish-github-release.sh [--target REF] [--dry-run] [--publish]` — creates and
   pushes the `v<VERSION>` tag and the GitHub Release (a draft unless
