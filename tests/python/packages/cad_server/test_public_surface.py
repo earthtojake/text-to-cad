@@ -139,6 +139,9 @@ UNCLASSIFIED = {
     "run",
     # The CAD app an agent app starts: MCP on stdin and stdout, which no function's signature describes.
     "mcp",
+    # A GSL model's reference and field queries: gsl's own command lines, every word passed on as it is.
+    "gsl skill",
+    "gsl eval",
 }
 
 HEAVY = ("OCP", "build123d", "ezdxf", "shapely")

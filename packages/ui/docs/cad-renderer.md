@@ -1818,7 +1818,7 @@ filters and prompt-reference actions. It does not inspect model source, and neve
 initiates a source build. A complete previous version stays visible until its replacement
 is ready.
 
-Display selects one of six modes — Solid, Shaded, Parts, X-ray, Hidden line, Wireframe — and
+Display selects one of seven modes — Solid, Shaded, Parts, X-ray, Hidden line, Wireframe, Scribble — and
 the Grid switch; a mode has no settings of its own. Render is Preview's alone, its settings
 Preview's settings panel; it resolves to perspective, and the shared camera defaults to
 orthographic. The schema and menu behavior are specified in [Display modes](render-mode.md).

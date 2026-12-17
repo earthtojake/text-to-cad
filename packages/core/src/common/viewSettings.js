@@ -2,7 +2,7 @@ import { DEFAULT_PART_COLOR_SETTINGS, normalizeExplodedViewSettings, validateDis
 import { DEFAULT_STEP_CLIP_SETTINGS, normalizeStepClipSettings } from "../lib/viewer/clipPlane.js";
 import { AXIS_COLORS, GRID_COLORS } from "../lib/viewportTheme.js";
 
-/** @typedef {"solid" | "shaded" | "parts" | "xray" | "hidden-line" | "wireframe"} ViewMode */
+/** @typedef {"solid" | "shaded" | "parts" | "xray" | "hidden-line" | "wireframe" | "scribble"} ViewMode */
 /** @typedef {ViewMode | "render"} ViewLook */
 /** @typedef {{colorMode?: "original" | "single" | "by-part", color?: string, colors?: string[]}} ViewParts */
 /** @typedef {{enabled?: boolean, axis?: "x" | "y" | "z", at?: number, invert?: boolean, partColors?: boolean}} ViewClip */
@@ -30,7 +30,7 @@ import { AXIS_COLORS, GRID_COLORS } from "../lib/viewportTheme.js";
  * }} PreviewSettings
  */
 /** @typedef {{enabled: boolean, projection: "orthographic" | "perspective", focalLength: number}} ViewCamera */
-/** @typedef {{enabled: boolean, style: "shaded" | "hidden" | "off", colorMode: "original" | "single" | "by-part", color: string, colors: string[], opacity: number}} ViewSurfaces */
+/** @typedef {{enabled: boolean, style: "shaded" | "hidden" | "off", scribble: boolean, colorMode: "original" | "single" | "by-part", color: string, colors: string[], opacity: number}} ViewSurfaces */
 /** @typedef {{enabled: boolean, visibility: "visible" | "all", color: string}} ViewEdges */
 /** @typedef {{enabled: boolean, quality: "preview" | "final", exposure: number, rotation: number, size: number, fill: number}} ViewLighting */
 /** @typedef {{enabled: boolean, color: string, opacity: number}} ViewPaint */
@@ -55,9 +55,11 @@ import { AXIS_COLORS, GRID_COLORS } from "../lib/viewportTheme.js";
 
 // A file's display modes, in the order its Display menu lists them. Solid is shaded with the
 // model's CAD edges; Shaded the same surfaces without them; Parts is Solid with each part its own
-// colour; X-ray, Hidden line and Wireframe are made of the edges. Preview's photographic look
-// (Render) is none of them: it is asked for on its own, drawn with Preview's own settings.
-export const VIEW_MODE_VALUES = Object.freeze(["solid", "shaded", "parts", "xray", "hidden-line", "wireframe"]);
+// colour; X-ray, Hidden line and Wireframe are made of the edges; Scribble is the shaded
+// surfaces redrawn as a sketch, its lines found in the picture, not the CAD edges
+// (`lib/viewer/scribble.js`). Preview's photographic look (Render) is none of them: it is asked
+// for on its own, drawn with Preview's own settings.
+export const VIEW_MODE_VALUES = Object.freeze(["solid", "shaded", "parts", "xray", "hidden-line", "wireframe", "scribble"]);
 export const VIEW_SETTINGS_KEYS = Object.freeze(["mode", "grid", "appearance", "camera", "clip", "exploded"]);
 export const VIEW_CAMERA_KEYS = Object.freeze(["projection", "focalLength"]);
 // Preview's settings, in the order its panel lists them, and each group's fields.
@@ -361,7 +363,7 @@ export function resolveViewSettings(input = {}, {
       projection: lit ? "perspective" : saved.camera?.projection ?? "orthographic",
       focalLength: saved.camera?.focalLength ?? 50
     },
-    surfaces: { enabled: true, style, ...parts, colors: [...parts.colors], opacity: mode === "xray" ? 0.22 : 1 },
+    surfaces: { enabled: true, style, scribble: mode === "scribble", ...parts, colors: [...parts.colors], opacity: mode === "xray" ? 0.22 : 1 },
     edges,
     lighting: { enabled: lit, ...studio.lighting },
     background: { enabled: lit, ...studio.background },

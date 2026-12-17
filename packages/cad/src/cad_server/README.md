@@ -90,11 +90,12 @@ cad_server/
   meshes it with omega-core's `gsl` and judges the mesh against the field, since `gsl` exits 0 on one it got
   wrong (or judges the STL `--mesh` gives), in the environment of `cad[omega]` where this one lacks it; `cad gsl
   export MODEL.gsl OUT.{glb,stl,3mf} [--define NAME=NUMBER] [--depth N]` writes that mesh once it passes, and
-  `cad gsl snapshot MODEL.gsl OUT.png` draws it as a GLB's still, both from the mesh kept by what made it; `cad
-  run gsl ...` is `gsl` as it is.
-- **Integrations**, for the files that are no document type, a tool's own or ones its tool reads: `cad mujoco check MODEL.xml`, `cad
-  orcaslicer thumbnails PLATE.gcode --image PICTURE.png` and `cad pdfminer read SHEET.pdf`, a page of a
-  drawing read back as data (`cli/integrations.py`). `cad orcaslicer
+  `cad gsl snapshot MODEL.gsl OUT.png` draws it as a GLB's still, both from the mesh kept by what made it. `cad
+  gsl skill [NAME] [--grep TEXT]` and `cad gsl eval ASK.json` are `gsl skill` and `gsl eval` as they are, every
+  word passed on and gsl's exit code the command's, run where `validate` runs; `cad run gsl ...` is all of `gsl`.
+- **Integrations**, for the files that are no document type, a tool's own or ones its tool reads: `cad mujoco
+  check MODEL.xml`, `cad orcaslicer thumbnails PLATE.gcode --image PICTURE.png` and `cad pdfminer read
+  SHEET.pdf`, a page of a drawing read back as data (`cli/integrations.py`). `cad orcaslicer
   presets|complete` are deprecated: unlisted, still run, and say so.
 - **The server**: `cad server start` starts it, detached, and says so; `cad server stop` stops it;
   `cad server status` says whether it runs, its release, its workers and what they build.

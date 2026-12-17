@@ -126,7 +126,7 @@ src/
     workspace/      a viewer file's catalog entry and document load
     harness/, shell-harness/  surfaces the browser suites drive
   primitives/       shared controls: buttons, menus, the value dropdown, sheets, tooltips, tree rows
-  lib/              browser helpers
+  lib/              browser helpers, and the viewer's keys as one table (shortcuts.js)
   loading/          the one loading indicator: a step line over a thin bar
   styles/           canonical tokens and component CSS
   assets/           lightweight UI assets

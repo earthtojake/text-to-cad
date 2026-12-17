@@ -38,7 +38,8 @@ guide records what the types so far needed, and is no template for the next.
       objects is that integration's. `tests/python/packages/cad_server/test_core_imports.py` holds
       both.
 - [ ] **Its operations.** Every operation it lists must run, as a function (`cad.<id>.<operation>`)
-      and as a command (`cad <id> <operation>`). `export`, `snapshot` and `inspect` of a file the
+      and as a command (`cad <id> <operation>`), but one that is its tool's own command line passed on
+      (`Operation.command`: `cad gsl skill`, the one exception to law 28), a command alone. `export`, `snapshot` and `inspect` of a file the
       engine reads are the engine's verbs; a check is the type's own function, named for what it
       checks (`validate`, `drc`, `erc`; a 3D type's `dfm` is the one manufacturing check every 3D type
       shares), answering `cad.results.CheckResult` (findings with a severity, a code and a location). A
