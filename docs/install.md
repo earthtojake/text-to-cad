@@ -313,6 +313,16 @@ To update:
 muse plugins update text-to-cad
 ```
 
+### Oh My Pi
+
+```bash
+omp plugin marketplace add earthtojake/text-to-cad
+omp plugin install text-to-cad@earthtojake
+```
+
+To update: `omp plugin marketplace update earthtojake`, then
+`omp plugin upgrade text-to-cad@earthtojake`.
+
 ### Pi
 
 ```bash
@@ -502,6 +512,7 @@ Remove the plugin from each app with that app's own command:
 | Devin CLI | `devin plugins remove text-to-cad` |
 | Factory Droid | `droid plugin uninstall text-to-cad@text-to-cad`, then `droid plugin marketplace remove text-to-cad` |
 | GitHub Copilot CLI | `copilot plugin uninstall text-to-cad`, then `copilot plugin marketplace remove earthtojake` |
+| Oh My Pi | `omp plugin uninstall text-to-cad@earthtojake`, then `omp plugin marketplace remove earthtojake` |
 | Pi | `pi remove git:github.com/earthtojake/text-to-cad@latest` |
 | Qwen Code | `qwen extensions uninstall text-to-cad` |
 | Kimi Code, Muse | remove text-to-cad in the app's plugin manager |

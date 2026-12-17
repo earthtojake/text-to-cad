@@ -630,8 +630,8 @@ branch installs `main` as it is, so `main` keeps every manifest, the MCP config 
 catalogs at its root, its catalogs list the plugin at `./`, and nothing on `main` points an
 installer at another branch. Development installs (`scripts/install/dev_install.py`) rely on that
 too. The documented commands name `latest` where the app can name a branch, because it is the plugin
-alone and never ahead of PyPI; Devin, Antigravity and Factory Droid have no branch syntax and
-install `main` (Droid appends a `#ref` to the catalog's name).
+alone and never ahead of PyPI; Devin, Antigravity, Factory Droid and Oh My Pi have no branch syntax
+and install `main` (Droid appends a `#ref` to the catalog's name).
 `tests/python/global/test_plugin_manifests.py` holds both halves of the rule;
 `test_plugin_branch.py` and `test_plugin_zip.py` build and check every copy on every pull request,
 as `plugin_branch.py --check` does before each release, the directory's against claude.ai's file

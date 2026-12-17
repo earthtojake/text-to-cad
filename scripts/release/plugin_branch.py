@@ -75,7 +75,7 @@ MARKETPLACE_FILES = (CATALOG, ".codex-plugin/plugin.json", ".codex-plugin/logo.p
 GROK_FILES = (".grok-plugin/plugin.json",)
 # The manifests of the apps that read their own: Antigravity, Kimi Code, Devin, and Muse's with its catalog.
 # Pi reads the skills/ folder by convention; Qwen Code converts gemini-extension.json; GitHub Copilot CLI reads
-# Claude's manifest and catalog.
+# Claude's manifest and catalog, and Oh My Pi, from main, the same.
 OTHER_APP_FILES = (".antigravity-plugin/plugin.json", ".kimi-plugin/plugin.json", ".devin-plugin/plugin.json",
                    ".muse-plugin/plugin.json", ".muse-plugin/marketplace.json")
 
