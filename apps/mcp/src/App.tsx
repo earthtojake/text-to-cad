@@ -116,8 +116,8 @@ function withPage(pages: Pages, launch: Launch): Pages {
 
 /**
  * The page of what the view shows: the one its launch named, else (a file the person opened from the
- * home, which no launch named) the web viewer's home with the same link, where that file leads
- * the library. Null where no launch carried a page.
+ * home, which no launch named) the web viewer's home at that page's origin and sub-path with the same
+ * link, where that file leads the library. Null where no launch carried a page.
  */
 export function pageOf(pages: Pages, model: string | null): string | null {
   const known = pages.get(model ?? '');
@@ -127,7 +127,7 @@ export function pageOf(pages: Pages, model: string | null): string | null {
   try {
     const page = new URL(any);
     const token = page.searchParams.get('token');
-    return `${page.origin}/${token ? `?${new URLSearchParams({ token })}` : ''}`;
+    return `${pageBase(any) ?? page.origin}/${token ? `?${new URLSearchParams({ token })}` : ''}`;
   } catch {
     return null;
   }
@@ -158,6 +158,20 @@ async function openBrowserPage({ tunnel, direct, bridge, model, page }: {
 function originOf(url: unknown): string | null {
   if (typeof url !== 'string' || !url) return null;
   try { return new URL(url).origin; } catch { return null; }
+}
+
+/**
+ * The address Copy link starts from: the page's origin with any deployment sub-path, and no
+ * document id (`/cad-viewer/<id>` gives `https://host/cad-viewer`, `/cad-viewer/` gives
+ * `https://host/cad-viewer`, `/` gives its origin). Null where the URL is not one.
+ */
+function pageBase(url: unknown): string | null {
+  if (typeof url !== 'string' || !url) return null;
+  try {
+    const page = new URL(url);
+    const mount = page.pathname.replace(/\/+$/, '').replace(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, '');
+    return `${page.origin}${mount}`;
+  } catch { return null; }
 }
 
 /** A view a newer one replaced: its last frame, and where to look now. */
@@ -316,10 +330,13 @@ export default function App({ bridge, server, launch: initial, presentation = 't
   // The document's page in the browser, the file menu's Open in › Browser, where a launch carried a
   // page; never in the file handler, which shows its file alone.
   const browsable = !alone && pages.size > 0;
-  // The engine's own HTTP origin, from the launches (their `engine`, else a page they carried): what
-  // Copy link's address starts with, never the tunnel's.
-  const engineOrigin = useMemo(() => originOf(showing.launch.engine) ?? originOf(initial.engine)
-    ?? originOf(pages.values().next().value), [showing.launch, initial, pages]);
+  // The engine's own HTTP origin and any deployment sub-path, from the launches (their `browser`
+  // page, inside which the link lives, else their `engine`, else any carried page): what Copy link's
+  // address starts with, never the tunnel's. Behind CAD_VIEWER_URL the page carries no link and no
+  // `engine`, so the page's origin with its sub-path is the address Copy link starts from.
+  const engineOrigin = useMemo(() => pageBase(showing.launch.browser) ?? pageBase(initial.browser)
+    ?? pageBase(pages.values().next().value)
+    ?? originOf(showing.launch.engine) ?? originOf(initial.engine), [showing.launch, initial, pages]);
   const openInBrowser = useMemo(() => browsable ? (model: string) => {
     const page = pageOf(pages, model);
     if (page) void openBrowserPage({ tunnel, direct: Boolean(direct), bridge, model, page });
