@@ -600,6 +600,31 @@ class AppTableTests(PluginRuns):
         self.assertIn("GitHub Copilot CLI: failed: the earthtojake catalog is another source's (someone/else)",
                       theirs.stdout)
 
+    def test_oh_my_pi_adds_our_catalog_only_where_it_has_none(self) -> None:
+        # Its `marketplace add` fails for a catalog it has, and its `upgrade` installs from the catalog's cached copy:
+        # the catalog is fetched again first.
+        self.programs("omp")
+        listed = ["plugin", "marketplace", "list"]
+        fetched = ["plugin", "marketplace", "update", "earthtojake"]
+        upgrade = ["plugin", "upgrade", "text-to-cad@earthtojake", "--scope", "user"]
+        install = ["plugin", "install", "text-to-cad@earthtojake", "--scope", "user", "--force"]
+        fresh = self.run_install()
+        self.assertEqual(self.calls("omp"), [listed, ["plugin", "marketplace", "add", "earthtojake/text-to-cad"], install])
+        self.assertIn("Oh My Pi: installed\n", fresh.stdout)
+        again = self.run_install()
+        self.assertEqual(self.calls("omp"), [listed, fetched, upgrade])
+        self.assertIn("Oh My Pi: updated\n", again.stdout)
+        # Uninstalled, or never in, the catalog kept.
+        self.write(".omp/stand-in.json", {"catalogs": {"earthtojake": "earthtojake/text-to-cad"}, "plugins": []})
+        kept = self.run_install()
+        self.assertEqual(self.calls("omp"), [listed, fetched, upgrade, install])
+        self.assertIn("Oh My Pi: installed\n", kept.stdout)
+        # A catalog of that name from somewhere else is left alone.
+        self.write(".omp/stand-in.json", {"catalogs": {"earthtojake": "someone/else"}, "plugins": []})
+        theirs = self.run_install()
+        self.assertEqual(self.calls("omp"), [listed])
+        self.assertIn("Oh My Pi: failed: the earthtojake catalog is another source's (someone/else)", theirs.stdout)
+
     def test_an_app_nobody_is_signed_in_to_is_skipped_with_what_it_said_not_failed(self) -> None:
         # Devin CLI manages plugins only for a person signed in: nothing a run does changes that, so the run does not
         # count it as failed (and so try it again and again), and says what the app said to do.
