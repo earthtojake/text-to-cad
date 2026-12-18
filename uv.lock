@@ -101,8 +101,8 @@ wheels = [
 
 [[package]]
 name = "build123d"
-version = "0.14.1.dev94+gfce780c8c"
-source = { git = "https://github.com/gumyr/build123d.git?rev=fce780c8c02d4a55754805d61336dc5242b8220c#fce780c8c02d4a55754805d61336dc5242b8220c" }
+version = "0.15.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anytree" },
     { name = "bd-materials" },
@@ -122,6 +122,10 @@ dependencies = [
     { name = "trianglesolver" },
     { name = "typing-extensions" },
     { name = "webcolors" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/f5/c4/d09953e9ae2b51185881831d99ab6ec38eaacc81515de8264048695e065a/build123d-0.15.0.tar.gz", hash = "sha256:15d00162c7f9801bb419599e683dc3299309152c9e383ee6e227733d136e87bc", size = 26306995, upload-time = "2026-12-18T20:25:18.528Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2e/3f/93270c0945fde40a6a36e7f6205eecc98d6d1b149ef9732642c65ed7df47/build123d-0.15.0-py3-none-any.whl", hash = "sha256:0dbcebd8a3bcaf2a8b5fe093fdad9017c214c45a1a46d96a975a408f56ff6748", size = 579411, upload-time = "2026-12-18T20:25:16.585Z" },
 ]
 
 [[package]]
@@ -180,7 +184,7 @@ trimesh = [
 requires-dist = [
     { name = "bd-materials", marker = "extra == 'build123d'", specifier = ">=0.2.5,<0.3" },
     { name = "bpy", marker = "python_full_version == '3.13.*' and ((platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'blender') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'blender') or (sys_platform == 'win32' and extra == 'blender'))", specifier = "==5.2.3" },
-    { name = "build123d", marker = "extra == 'build123d'", git = "https://github.com/gumyr/build123d.git?rev=fce780c8c02d4a55754805d61336dc5242b8220c" },
+    { name = "build123d", marker = "extra == 'build123d'", specifier = ">=0.15.0,<0.16" },
     { name = "cad-ccx", marker = "extra == 'calculix'", specifier = "==2.23.0" },
     { name = "coacd", marker = "platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'coacd' or (platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra == 'coacd' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'coacd'", specifier = ">=1.0.14,<1.1" },
     { name = "ezdxf", marker = "extra == 'build123d'" },
