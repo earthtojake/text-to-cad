@@ -5,11 +5,11 @@ import { guardedOrbitControls } from './orbitControlsPointers.js';
 import { turntableOrbitControls } from './turntable.js';
 
 // The orbit as the viewer builds it (`useViewerRuntime.js`), driven by real pointer events: a
-// turntable that goes over the top. jsdom has PointerEvent but no pointer capture.
-if (!HTMLElement.prototype.setPointerCapture) {
-  HTMLElement.prototype.setPointerCapture = () => {};
-  HTMLElement.prototype.releasePointerCapture = () => {};
-}
+// turntable that goes over the top. jsdom either has no pointer capture or (from 31.3) counts only
+// its own mouse, id 1, as active, and these presses stand for pointers the browser knows: capture
+// always succeeds here.
+HTMLElement.prototype.setPointerCapture = () => {};
+HTMLElement.prototype.releasePointerCapture = () => {};
 
 const Turntable = turntableOrbitControls(guardedOrbitControls(OrbitControls));
 const mounted: InstanceType<typeof OrbitControls>[] = [];
