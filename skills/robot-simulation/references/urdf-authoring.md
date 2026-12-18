@@ -91,5 +91,6 @@ file, which the block names.
 
 Where a transform, an axis, a unit or a mass has no source, do not write a precise-looking number.
 Keep what the existing file has, ask for the dimension or the CAD, or write an approximation that
-says it is one (a frame-only placeholder link, a constant named as assumed, an assumptions line),
-and report the file as valid in structure and provisional in space.
+says it is one (a constant named as assumed, an assumptions line, or a frame-only placeholder link
+where the [placeholder policy](guardrails.md#placeholder-policy) allows one), and report the file as
+valid in structure and provisional in space.
