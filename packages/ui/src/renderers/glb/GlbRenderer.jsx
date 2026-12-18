@@ -29,14 +29,35 @@ const NO_REFERENCES = Object.freeze([]);
 const EXPLODE_OFF = Object.freeze({ exploded: { enabled: false, amount: 0 } });
 const CLIP_OFF = Object.freeze({ clip: { enabled: false, axis: "x", invert: false } });
 
+const NAMES_SAID = 3;
+
+/**
+ * What a `.blend` holds that only Blender draws (`useGlbScene`'s `left`): the objects drawn without their modifiers, and
+ * those not drawn. A warning the person can put away and work on under; null where the whole file is drawn.
+ */
+function blendLeftAlert(left, t, locale) {
+  if (!left) return null;
+  const said = names => names.length > NAMES_SAID
+    ? t("alert.blend.more", { names: names.slice(0, NAMES_SAID).join(", "), count: names.length - NAMES_SAID })
+    : new Intl.ListFormat(locale).format(names);
+  const missing = [...left.shapes, ...left.linked];
+  const sentences = [
+    left.modifiers.length ? t("alert.blend.modifiers", { names: said(left.modifiers) }) : "",
+    missing.length ? t("alert.blend.shapes", { names: said(missing) }) : "",
+    left.images ? t("alert.blend.images") : ""
+  ].filter(Boolean);
+  return sentences.length ? { severity: "warning", blocking: false, reportable: false, summary: t("alert.blend.summary"),
+    title: t("alert.blend.title"), message: sentences.join(" "), recovery: t("alert.blend.recovery") } : null;
+}
+
 function GlbSurface({ view, data }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const document = useWorkspaceDocument({ view, data });
   const loaded = useGlbScene({ entry: document.entry, resources: document.client.resources });
   const scene = loaded.scene;
   const loadAlert = useMemo(() => workspaceLoadAlert({
     catalogError: document.catalogError, error: loaded.error, modelKey: document.modelKey, hasScene: Boolean(scene), t
-  }), [document.catalogError, loaded.error, document.modelKey, scene, t]);
+  }) || blendLeftAlert(loaded.left, t, locale), [document.catalogError, loaded.error, loaded.left, document.modelKey, scene, t, locale]);
 
   const shellRef = useRef(null);
   const sceneRef = useRef(scene);
@@ -102,7 +123,9 @@ function GlbSurface({ view, data }) {
   const shell = useRendererShell({
     view, services: document.services, resource: document.resource, modelKey: document.modelKey, revisionKey: loaded.revision,
     features, toolModes: GLB_TOOL_MODES, tool: tools.tool, previewable: true, preview, scene, sceneEffects: true,
-    load: { busy: loaded.busy && !scene, updating: loaded.busy && Boolean(scene), progress: loaded.progress, alert: loadAlert },
+    load: { busy: loaded.busy && !scene, updating: loaded.busy && Boolean(scene), progress: loaded.progress, alert: loadAlert,
+      // No snapshot command draws a `.blend`, so its prompt goes without the view.
+      replayUnavailable: loaded.left ? t("alert.blend.promptView") : "" },
     animation: routine, live, escape, deleteSelection: measure.removeSelected, rendererState: visibility.rendererState
   });
   shellRef.current = shell;

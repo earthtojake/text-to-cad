@@ -251,6 +251,20 @@ export async function loadRenderGlbDocument(url, { signal, resources } = {}) {
   return buildGlbDocumentFromBuffer(buffer, { resources, sourceUrl: url, signal });
 }
 
+/**
+ * A `.blend` as the same document a GLB is: its saved meshes, turned into a GLB here with no Blender
+ * (`blend/blendGlb.js`, loaded with the first such file). `left` says what the file holds that is not drawn.
+ */
+export async function loadRenderBlendDocument(url, { signal, resources } = {}) {
+  const [buffer, { blendToGlb }] = await Promise.all([
+    loadRenderArrayBuffer(url, { signal, resources }), import("./blend/blendGlb.js")
+  ]);
+  assertNotGitLfsPointer(buffer, url, "Blender file");
+  const { glb, left } = await blendToGlb(buffer);
+  const document = await buildGlbDocumentFromBuffer(glb, { resources, sourceUrl: url, signal });
+  return { document, left };
+}
+
 export async function loadRenderStl(url, { signal, resources } = {}) {
   const cacheKey = cadResourceCacheKey(resources, url);
   const meshData = await loadCached(stlCache, cacheKey, async () => {

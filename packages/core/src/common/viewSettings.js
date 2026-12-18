@@ -301,7 +301,7 @@ export function viewFeaturesForKind(kind, { parts = 0, explodeParts = 0 } = {}) 
   if (normalized === "xbf") return parts > 1 ? XBF_VIEW_FEATURES : XBF_PART_VIEW_FEATURES;
   return {
     modes: parts > 1 ? ["solid", "parts"] : ["solid"],
-    settings: normalized === "glb" && explodeParts > 1 ? ["clip", "exploded"] : ["clip"]
+    settings: (normalized === "glb" || normalized === "blend") && explodeParts > 1 ? ["clip", "exploded"] : ["clip"]
   };
 }
 
