@@ -66,6 +66,11 @@ A few of build123d's own calls behave differently from 0.14. The ones the models
   `frame=SweepFrame.FRENET`; the old keyword still works and warns.
 - **A fillet that leaves a vertex tolerance past a tenth of its radius is refused** (`ValueError: Failed creating a
   fillet ...`): 0.14 returned it, a blend later operations could crash on. Use a larger radius or leave that edge sharp.
+- **Inertia and moments weigh a part by its material**: with a material, `matrix_of_inertia`,
+  `principal_properties` and `static_moments` are in grams and millimetres (a 10 mm aluminium cube's moment of
+  inertia is 45, where 0.14 gave 16,667), and an assembly's `center()` is weighted by density when every part has a
+  material. They raise `ValueError` when only some parts of an assembly have one. Shapes without a material are
+  unchanged.
 - **An empty `Compound` has no `location`**: an assembly node read from a STEP that holds no shape of its own raises
   `ValueError: An empty Compound has no location`. Test `node.is_empty` first; it places its children where its
   parent is.

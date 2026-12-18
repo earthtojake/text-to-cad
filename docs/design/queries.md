@@ -27,7 +27,9 @@ and the edit from 67.1 s to 16.4 s.
 
 A query of a shape no operation of the worker made (one made before the build, or
 past the engine), or with an argument no key names (a progress range), runs as before
-and keeps nothing; with `CAD_ENGINE_MEMO=0` every query runs. A query is only what is a
+and keeps nothing; so do the inertia, the moments, the radius of gyration and an assembly's
+`center` of a shape any part of which has a material, which build123d weighs by its density
+and which no geometry key says; with `CAD_ENGINE_MEMO=0` every query runs. A query is only what is a
 function of its key: the minimum distance is, but which of several equally near points
 an analysis hands back follows the order it visits the shapes' pairs in, which a mesh the
 shapes hold can change -- so `closest_points` is no query, and an analysis the memo

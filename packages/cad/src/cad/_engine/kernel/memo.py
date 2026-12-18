@@ -1883,16 +1883,37 @@ _QUERY_TARGETS: tuple[tuple[str, str], ...] = (
 # The answers one shape's record keeps, the oldest dropped past them: a model asking one
 # shape about many points keeps the last of them.
 _ANSWERS_HELD = 1 << 10
+# The queries build123d weighs by the density of each part's material, its own or the nearest
+# ancestor's (``Shape._mass_properties``): a material is no part of the geometry a query is keyed
+# by, and a model may set one after the shape is made, so where any part of the shape has one they
+# run as asked (``_weighed``). Without one they answer by geometry alone, as the others do.
+_BY_DENSITY = frozenset({"Shape.matrix_of_inertia", "Shape.principal_properties", "Shape.static_moments",
+                         "Shape.radius_of_gyration", "Compound.center"})
+
+
+def _weighed(shape: Any) -> bool:
+    """Whether a material weighs any part of ``shape``: its own, an ancestor's or a descendant's.
+    Reads ``_material`` (``material`` would store an ancestor's on the shape it is asked of)."""
+    node = shape
+    while node is not None:
+        if getattr(node, "_material", None) is not None:
+            return True
+        node = getattr(node, "parent", None)
+    return any(getattr(each, "_material", None) is not None for each in getattr(shape, "descendants", ()))
 
 
 def _query(label: str, function: Any) -> Any:
     """build123d's ``label`` (``Class.attribute``) as a query: inside a run, keyed by the class
     it is asked of, the memo keys of the shapes it reads and its other arguments (``_ask``)."""
+    by_density = label in _BY_DENSITY
+
     @functools.wraps(function)
     def query(self: Any, *args: Any, **kwargs: Any) -> Any:
         state = getattr(_LOCAL, "run", None)
         if state is None:
             return function(self, *args, **kwargs)
+        if by_density and _weighed(self):
+            return _queried(state, lambda: function(self, *args, **kwargs))
         return _ask(state, (label, type(self).__qualname__), (self, *args), kwargs,
                     lambda: function(self, *args, **kwargs))
 

@@ -684,6 +684,34 @@ class QueryTest(MemoCase):
         self.assertEqual(other.tally["queries_answered"], 3, "another argument is another key")
         self.assertEqual(tuple(boxed), tuple(part.center(CenterOf.BOUNDING_BOX)))
 
+    def test_inertia_and_an_assembly_s_centre_follow_a_material_set_after_the_shape(self) -> None:
+        # build123d weighs them by each part's density: the same geometry with another material
+        # is another answer, though no key of its geometry changed.
+        from build123d import Axis, Compound, Pos
+
+        def part(material):
+            made = self._part(3.0)
+            if material:
+                made.material = material
+            return made.matrix_of_inertia[0][0], made.static_moments[0], made.principal_properties[0][1], made
+
+        def assembly(heavy):
+            light, other = self._part(3.0), Pos(30, 0, 0) * self._part(3.0)
+            whole = Compound(children=[light, other])
+            light.material, other.material = "aluminum", heavy
+            return tuple(whole.center()), whole.radius_of_gyration(Axis.Z), whole
+
+        (*bare, _), _, cold = _run(part, None)
+        self.assertEqual(cold.tally["queries_run"], 3)
+        (*weighed, made), _, _ = _run(part, "aluminum")
+        self.assertEqual(weighed, [made.matrix_of_inertia[0][0], made.static_moments[0], made.principal_properties[0][1]])
+        self.assertNotEqual(weighed[0], bare[0])
+        (*again, _), _, warm = _run(part, None)
+        self.assertEqual((again, warm.tally["queries_answered"]), (bare, 3), "no material: answered by geometry")
+        _run(assembly, "aluminum")
+        (centre, gyration, whole), _, _ = _run(assembly, "mild_steel")
+        self.assertEqual((centre, gyration), (tuple(whole.center()), whole.radius_of_gyration(Axis.Z)))
+
     def test_a_volume_of_a_shape_made_past_the_memo_is_measured_every_time(self) -> None:
         part = self._part(3.0)
         for _ in range(2):
