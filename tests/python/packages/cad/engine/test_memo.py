@@ -456,6 +456,28 @@ class CastTest(MemoCase):
         self.assertTrue(visor2.wrapped.TShape() == visor.wrapped.TShape())
         self.assertTrue(rounded2.wrapped.TShape() == rounded.wrapped.TShape())
 
+    def test_the_makers_build123d_0_15_added_are_keyed(self) -> None:
+        # A face's and a shell's multi-section sweep, and a solid with its holes filled: hits, as the solid's sweep is.
+        import build123d as bd
+
+        def model():
+            path = bd.Edge.make_line((0, 0, 0), (0, 0, 20))
+            face = bd.Face.sweep_multi([bd.Edge.make_line((-5, 0, 0), (5, 0, 0)),
+                                        bd.Pos(0, 0, 20) * bd.Edge.make_line((-2, 0, 0), (2, 0, 0))], path)
+            shell = bd.Shell.sweep_multi([bd.Wire.make_polygon([(-5, 0, 0), (0, 3, 0), (5, 0, 0)], close=False),
+                                          bd.Pos(0, 0, 20) * bd.Wire.make_polygon([(-2, 0, 0), (0, 1, 0), (2, 0, 0)],
+                                                                                 close=False)], path)
+            drilled = (bd.Solid.make_box(10, 10, 10) - bd.Pos(5, 5, 0) * bd.Solid.make_cylinder(2, 20)).solid()
+            return face, shell, drilled.without_holes()
+
+        (face, shell, filled), cold, run = _run(model)
+        self.assertEqual((cold["unkeyable"], cold["errors"], run.tally["uncached"]), (0, 0, 0))
+        (face2, shell2, filled2), hot, run = _run(model)
+        self.assertEqual((hot["misses"], hot["unkeyable"], run.tally["uncached"]), (0, 0, 0))
+        for first, again in ((face, face2), (shell, shell2), (filled, filled2)):
+            self.assertTrue(again.wrapped.TShape() == first.wrapped.TShape())
+        self.assertAlmostEqual(filled.volume, 1000.0, places=6)
+
     def test_a_text_fused_with_another_sketch_is_keyed(self) -> None:
         # The fuse hands its first face -- one of the text's compound -- the sketch's own
         # attributes, topo_parent None among them: the root holding the face names it.

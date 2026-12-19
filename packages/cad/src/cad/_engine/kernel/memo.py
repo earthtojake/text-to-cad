@@ -209,9 +209,9 @@ __all__ = ["BUILD123D", "CAPACITY", "RUNS_KEPT", "UnsupportedBuild123d", "clear"
 
 # The build123d line this layer's tables are written for: what it patches and reads by position are that
 # line's, and a minor release is free to rename or reorder them (``cad[build123d]`` pins it, a test holds
-# the two together). Any other line is refused before anything is patched (``_supported``). Until the line is
-# released, build123d's main says the version after the last release (``0.14.1.dev94``): a development build of
-# a patch past the line before is this line's.
+# the two together). Any other line is refused before anything is patched (``_supported``). Before a line is
+# released, build123d's main says the version after the last release (``0.14.1.dev94`` before 0.15.0): a
+# development build of a patch past the line before is this line's.
 BUILD123D = (0, 15)
 
 
@@ -273,7 +273,7 @@ def enabled() -> bool:
 
 # --- what is patched ----------------------------------------------------------------------
 #
-# (class, attribute, op label), enumerated from build123d 0.14.0's topology modules.
+# (class, attribute, op label), enumerated from build123d 0.15.0's topology modules.
 # A classmethod's label is prefixed with the class it is called on; ``_bool_op``'s
 # label is the boolean it runs (cut, fuse, common, section, split), as is that of
 # ``_bool_op_list``, the boolean an intersection runs, which hands back its pieces; a
@@ -312,6 +312,7 @@ _INSTANCE_TARGETS = (
     ("Face", "uv_face", "uv_face"),  # a property: the face's outline in its surface's parameters, a planar face
     ("Face", "project_to_shape", "project_to_shape"),
     ("Face", "without_holes", "without_holes"),
+    ("Solid", "without_holes", "without_holes"),
     ("Mixin1D", "offset_2d", "offset_2d"),
     ("Mixin1D", "perpendicular_line", "perpendicular_line"),
     ("Mixin1D", "project", "project"),
@@ -345,8 +346,8 @@ _CLASSMETHOD_TARGETS = tuple(
                    "make_sphere", "make_torus", "make_wedge", "revolve", "sweep", "sweep_multi", "thicken")),
         ("Face", ("extrude", "make_bezier_surface", "make_gordon_surface", "make_rect",
                   "make_surface", "make_surface_from_array_of_points", "make_surface_from_curves",
-                  "make_surface_patch", "revolve", "sew_faces", "sweep")),
-        ("Shell", ("extrude", "loft", "make_loft", "revolve", "sweep")),
+                  "make_surface_patch", "revolve", "sew_faces", "sweep", "sweep_multi")),
+        ("Shell", ("extrude", "loft", "make_loft", "revolve", "sweep", "sweep_multi")),
         ("Wire", ("combine", "extrude", "make_circle", "make_convex_hull", "make_ellipse", "make_polygon", "make_rect")),
         ("Edge", ("extrude", "make_bezier", "make_circle", "make_ellipse", "make_helix", "make_hyperbola",
                   "make_line", "make_mid_way", "make_parabola", "make_spline", "make_bspline",
