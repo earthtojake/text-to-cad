@@ -478,6 +478,28 @@ class CastTest(MemoCase):
             self.assertTrue(again.wrapped.TShape() == first.wrapped.TShape())
         self.assertAlmostEqual(filled.volume, 1000.0, places=6)
 
+    def test_a_face_s_outline_with_its_edge_map_is_keyed(self) -> None:
+        # ``corner_fill`` extrudes an edge of the outline: unkeyed, that and all it feeds ran plain on every build.
+        import build123d as bd
+
+        def model():
+            face = (bd.Pos(5, 0, 0) * bd.Solid.make_cylinder(10, 30)).faces().filter_by(bd.GeomType.CYLINDER)[0]
+            outline, images = face.uv_face_with_map
+            grown = [bd.Face.extrude(image, bd.Vector(0, 1, 0)) for _source, image in images.values()
+                     if abs(image.length - 30) > 1e-6]
+            return face, outline, images, grown
+
+        (_face, outline, _images, _grown), cold, run = _run(model)
+        self.assertEqual((cold["unkeyable"], cold["errors"], run.tally["uncached"]), (0, 0, 0))
+        (face, again, images, grown), hot, run = _run(model)
+        self.assertEqual((hot["misses"], hot["unkeyable"], run.tally["uncached"]), (0, 0, 0))
+        self.assertTrue(again.wrapped.TShape() == outline.wrapped.TShape())
+        self.assertEqual(len(grown), 2)
+        for key, (source, image) in images.items():  # the map a hit hands back is the face's own
+            self.assertEqual(key, hash(source.wrapped))
+            self.assertTrue(any(source.wrapped.IsSame(edge.wrapped) for edge in face.edges()))
+            self.assertTrue(any(image.wrapped.IsSame(edge.wrapped) for edge in again.edges()))
+
     def test_a_text_fused_with_another_sketch_is_keyed(self) -> None:
         # The fuse hands its first face -- one of the text's compound -- the sketch's own
         # attributes, topo_parent None among them: the root holding the face names it.

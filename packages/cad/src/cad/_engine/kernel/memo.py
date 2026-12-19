@@ -310,6 +310,7 @@ _INSTANCE_TARGETS = (
     ("Face", "make_holes", "make_holes"),
     ("Face", "offset_2d", "offset_2d"),
     ("Face", "uv_face", "uv_face"),  # a property: the face's outline in its surface's parameters, a planar face
+    ("Face", "uv_face_with_map", "uv_face_with_map"),  # the same, with each edge of the face beside its image
     ("Face", "project_to_shape", "project_to_shape"),
     ("Face", "without_holes", "without_holes"),
     ("Solid", "without_holes", "without_holes"),
