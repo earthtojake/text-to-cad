@@ -2,9 +2,10 @@
 
 `cad[build123d]` moves from build123d 0.14 on OCP (`cadquery-ocp-novtk` 8.0.x, OpenCascade 8.0.1) to build123d
 0.15 on nanocct (`nanocct` 8.0.x, OpenCascade 8.0.2). nanocct is another Python binding of the same OpenCascade: the
-same packages, classes and methods, bound with nanobind. A model that uses build123d alone builds unchanged. A model
-that imports `OCP` itself stops at that import, and needs the edits below. build123d's own release notes list what
-else 0.15 changes in build123d.
+same packages, classes and methods, bound with nanobind. A model that uses build123d alone meets only
+[what build123d 0.15 itself does differently](#what-build123d-015-itself-does-differently). A model that imports `OCP`
+itself stops at that import, and needs the edits below. build123d's
+[release notes](https://github.com/build123d/build123d/releases/tag/v0.15.0) have the full list.
 
 cad needs Python 3.12 or later now: nanocct has one wheel per system for every Python from 3.12 up, and none for 3.11.
 An installation cad made itself already runs on a newer Python.
@@ -58,7 +59,20 @@ variable still holds raises `BufferError`. Copy what you keep (`list(shapes)`) b
 
 ## What build123d 0.15 itself does differently
 
-A few of build123d's own calls behave differently from 0.14. The ones the models in this repository met:
+A few of build123d's own calls behave differently from 0.14. A call 0.15 refuses, where 0.14 took it:
+
+| 0.14 | 0.15 |
+| --- | --- |
+| `sweep(section, path, True, ...)`: options after `path` by position | By keyword. `binormal=` is a direction now: pass an `Edge` or `Wire` to follow as `guide=` |
+| `Line(-5, 5)`, `Polyline(0, 1, 2)`: a bare number as a point | Write the points out, `Line((-5, 0), (5, 0))`. A list of numbers is one point, as a tuple is |
+| `Circle(radius, arc_size, align)`, `JernArc(start, tangent, radius, arc_size, mode)` | `align=` and `mode=` by keyword: each gained a parameter before them |
+
+Deprecated, to be removed in build123d 1.0, with a warning at the model's line: `is_frenet=True` (now
+`frame=SweepFrame.FRENET`; `is_frenet=False` is the default, leave it out), and `find_intersection_points` (now
+`shape.intersect(axis).vertices().sort_by(axis)`). Where the normals are wanted too, give `normal_at` the point as a
+`Vector`: `face.normal_at(Vector(vertex))`. Given the `Vertex` itself it answers the normal at the face's centre.
+
+The ones the models in this repository met:
 
 - **Sweeps are made to 1e-6 by default** (`tolerance=`, which `sweep` and `Solid.sweep_multi` now take), where 0.14
   left OpenCascade's own 1e-4. A multi-section sweep that closed into a solid at 1e-4 can refuse at 1e-6

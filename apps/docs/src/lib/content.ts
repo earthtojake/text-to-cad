@@ -74,7 +74,7 @@ export const community = {
       body: "The Python CAD library text-to-cad's models are written in: parts and assemblies as code, with sketches, features and joints, built on OpenCASCADE.",
       links: [
         { text: "Docs", href: "https://build123d.readthedocs.io" },
-        { text: "GitHub", href: "https://github.com/gumyr/build123d" },
+        { text: "GitHub", href: "https://github.com/build123d/build123d" },
       ],
     },
     {
@@ -107,7 +107,7 @@ export const features = [
     id: "parts",
     name: "Parts and assemblies",
     path: "skills/cad/SKILL.md",
-    summary: "Models written as Python scripts with [build123d](https://github.com/gumyr/build123d) and [OpenCASCADE](https://github.com/Open-Cascade-SAS/OCCT), exported as STEP, STL, 3MF or GLB, and as [DXF profiles and flat patterns](skills/cad/references/2d-profiles-and-dxf.md) for laser and waterjet cutting, with joints and animations for mechanisms, and shown live in the viewer.",
+    summary: "Models written as Python scripts with [build123d](https://github.com/build123d/build123d) and [OpenCASCADE](https://github.com/Open-Cascade-SAS/OCCT), exported as STEP, STL, 3MF or GLB, and as [DXF profiles and flat patterns](skills/cad/references/2d-profiles-and-dxf.md) for laser and waterjet cutting, with joints and animations for mechanisms, and shown live in the viewer.",
     file: "bracket.py",
     page: "/docs/cad",
   },
