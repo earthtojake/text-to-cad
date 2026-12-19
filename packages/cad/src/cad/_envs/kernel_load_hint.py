@@ -130,15 +130,17 @@ def native_load_hint(
 
 
 # Linux: the loader's word for a shared library the system lacks, which the kernel links against (a slim
-# container image has no OpenGL, which nanocct's OpenGL toolkit needs, nor X11). The package names are those of
-# Mesa's OpenGL.
+# container image has no OpenGL, which nanocct's OpenGL toolkit needs, nor X11 and expat, which most of its
+# libraries link: the loader names whichever it meets first). The package names are those of Mesa's OpenGL, which
+# brings all three.
 _MISSING_LIBRARY = re.compile(r"(lib[\w.+-]*\.so(?:\.\d+)*): cannot open shared object file")
 LIBGL_PACKAGES = "Debian, Ubuntu: sudo apt-get install libgl1; Fedora: sudo dnf install mesa-libGL"
+_WITH_LIBGL = ("libX11.", "libexpat.")
 
 
 def system_library_hint(failure: BaseException | str, *, platform: str | None = None) -> tuple[str, ...] | None:
-    """One hint line for a CAD kernel that Linux could not load for want of a system library (``libGL.so.1`` on a
-    slim image): which library, and for OpenGL's the package that has it. None anywhere else. ``failure`` and
+    """One hint line for a CAD kernel that Linux could not load for want of a system library (``libX11.so.6`` on a
+    slim image): which library, and for OpenGL's and those it brings the package that has it. None anywhere else. ``failure`` and
     ``platform`` are read as ``kernel_load_hint`` reads them."""
     if not (platform or sys.platform).startswith("linux"):
         return None
@@ -149,6 +151,9 @@ def system_library_hint(failure: BaseException | str, *, platform: str | None = 
     if library.startswith("libGL."):
         return (f"hint: the CAD kernel needs Mesa's OpenGL library, {library}, which this system lacks "
                 f"({LIBGL_PACKAGES}).",)
+    if library.startswith(_WITH_LIBGL):
+        return (f"hint: the CAD kernel needs the system library {library}, which this system lacks; Mesa's OpenGL "
+                f"library brings it with the others the kernel needs ({LIBGL_PACKAGES}).",)
     return (f"hint: the CAD kernel needs the system library {library}, which this system lacks: install the "
             "package that has it.",)
 

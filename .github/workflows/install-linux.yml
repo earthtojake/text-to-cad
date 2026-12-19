@@ -181,7 +181,7 @@ jobs:
           "$cad" server stop
           if [ "$SLIM" = true ]; then
             [ "$status" -eq 1 ] || { echo "expected the doctor to fail the kernel here (exit 1), got $status"; exit 1; }
-            echo "$report" | grep -q "libGL.so.1" || { echo "expected the doctor to name libGL.so.1"; exit 1; }
+            echo "$report" | grep -Eq "lib(GL|X11|expat)\.so" || { echo "expected the doctor to name the missing library"; exit 1; }
             echo "$report" | grep -q "apt-get install libgl1" || { echo "expected the doctor to name its package"; exit 1; }
           else
             [ "$built" -eq 0 ] || { echo "cad run box.py exited $built"; exit 1; }

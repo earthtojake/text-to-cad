@@ -74,6 +74,11 @@ class KernelLoadHintTest(unittest.TestCase):
         self.assertEqual(system_library_hint(line, platform="linux"),
                          ("hint: the CAD kernel needs Mesa's OpenGL library, libGL.so.1, which this system lacks "
                           "(Debian, Ubuntu: sudo apt-get install libgl1; Fedora: sudo dnf install mesa-libGL).",))
+        for brought in ("libX11.so.6", "libexpat.so.1"):  # what a slim image's loader meets first: libgl1 brings them
+            self.assertEqual(system_library_hint(line.replace("libGL.so.1", brought), platform="linux"),
+                             (f"hint: the CAD kernel needs the system library {brought}, which this system lacks; "
+                              "Mesa's OpenGL library brings it with the others the kernel needs (Debian, Ubuntu: sudo "
+                              "apt-get install libgl1; Fedora: sudo dnf install mesa-libGL).",))
         self.assertIn("libXrender.so.1", system_library_hint(line.replace("libGL.so.1", "libXrender.so.1"),
                                                              platform="linux")[0])
         self.assertIsNone(system_library_hint(line, platform="darwin"))
