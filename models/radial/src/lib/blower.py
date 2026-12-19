@@ -782,7 +782,7 @@ def carb_pad_face():
 def _wire(points, d=0.8):
     path = bd.Spline(*[bd.Vector(*p) for p in points])
     prof = bd.Plane(origin=path.position_at(0.0), z_dir=path.tangent_at(0.0)) * bd.Circle(d / 2.0)
-    return _one(bd.sweep(prof, path=path, is_frenet=False))
+    return _one(bd.sweep(prof, path=path))
 
 
 def _drilled_plug():

@@ -1135,8 +1135,8 @@ def _sweep_shell(pts, od: float, wall: float, radius: float):
         path = bd.Polyline(*[bd.Vector(*p) for p in pts])
     t0 = tuple(pts[1][i] - pts[0][i] for i in range(3))
     pl = geo.plane(pts[0], t0)
-    return (bd.sweep(pl * bd.Circle(od / 2.0), path, is_frenet=True),
-            bd.sweep(pl * bd.Circle(od / 2.0 - wall), path, is_frenet=True))
+    return (bd.sweep(pl * bd.Circle(od / 2.0), path, frame=bd.SweepFrame.FRENET),
+            bd.sweep(pl * bd.Circle(od / 2.0 - wall), path, frame=bd.SweepFrame.FRENET))
 
 
 def _tube(p0, p1, od: float, idm: float):

@@ -572,7 +572,7 @@ def _coilover(side):
     turns = 7.5
     hx = bd.Helix(pitch=h / turns, height=h, radius=34.5)
     sec = bd.Plane(origin=hx @ 0, z_dir=hx % 0) * bd.Circle(5.9)
-    coil = _shift(pl, t_p1 + 10.0) * bd.sweep(sec, path=hx, is_frenet=True)
+    coil = _shift(pl, t_p1 + 10.0) * bd.sweep(sec, path=hx, frame=bd.SweepFrame.FRENET)
     leaves.append(style(coil, f"spring:{tag}", P.RIM_DARK))
 
     # ends: rod end into the rocker fork, clevis at the chassis

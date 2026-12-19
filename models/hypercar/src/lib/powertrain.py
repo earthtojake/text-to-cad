@@ -220,10 +220,10 @@ def _tube(points, radius, t0, t1):
     """Round tube swept along a smooth, evenly sampled spline."""
     path = bd.Spline(*_smooth_path(points), tangents=(t0, t1))
     section = bd.Plane(origin=bd.Vector(*points[0]), z_dir=bd.Vector(*t0)) * bd.Circle(radius)
-    # is_frenet=True: the corrected-Frenet frame produces an inverted solid on
+    # frame=SweepFrame.FRENET: the corrected-Frenet frame produces an inverted solid on
     # the tighter rear runners here (negative volume), so keep the true Frenet
     # frame and keep the path smooth instead.
-    return bd.sweep(section, path, is_frenet=True)
+    return bd.sweep(section, path, frame=bd.SweepFrame.FRENET)
 
 
 # ---------------------------------------------------------------------------

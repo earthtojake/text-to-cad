@@ -191,7 +191,7 @@ def _tube(pts, r):
     try:
         path = bd.Spline(*vs)
         pl = bd.Plane(origin=vs[0], z_dir=path % 0.0)
-        return bd.sweep(pl * bd.Circle(r), path=path, is_frenet=True)
+        return bd.sweep(pl * bd.Circle(r), path=path, frame=bd.SweepFrame.FRENET)
     except Exception:                                    # pragma: no cover
         out = _seg(vs[0], vs[1], r)
         for a, b in zip(vs[1:], vs[2:]):

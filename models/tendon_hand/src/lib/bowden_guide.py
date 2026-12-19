@@ -12,7 +12,7 @@ def make_bowden_body(path,label,liner=False):
     first=path[0]['points']
     plane=bd.Plane(origin=first[0],z_dir=cubic_derivative(first,0))
     profile=(bd.Circle(.45)-bd.Circle(.30)) if liner else bd.Circle(.30)
-    shape=bd.sweep(plane*profile,path=bezier_wire(path),is_frenet=False)
+    shape=bd.sweep(plane*profile,path=bezier_wire(path))
     shape.label=label
     shape.color='#D5E7E547' if liner else '#C59852'
     if not shape.is_valid or len(shape.solids())!=1 or shape.volume<=0:

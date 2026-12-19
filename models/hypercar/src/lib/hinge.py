@@ -315,7 +315,7 @@ def _screw_thread(start):
     )
     p0 = path @ 0
     sec = bd.Plane(origin=p0, x_dir=(p0.X, p0.Y, 0.0), z_dir=path % 0) * prof
-    return bd.sweep(sec, path, is_frenet=True)
+    return bd.sweep(sec, path, frame=bd.SweepFrame.FRENET)
 
 
 def _rail_loft(phase, thick, width_fn, corner, z0=RAIL_Z0, z1=RAIL_Z1):

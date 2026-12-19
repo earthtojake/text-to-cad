@@ -469,7 +469,7 @@ def _make_tendon_tube(label: str, points: list[tuple[float, float, float]]):
     with bd.BuildPart() as tube:
         with bd.BuildSketch(_tube_profile_plane(points[0], points[1])):
             bd.Circle(1.0)
-        bd.sweep(path=path, is_frenet=True)
+        bd.sweep(path=path, frame=bd.SweepFrame.FRENET)
         _safe_fillet(tube.edges(), 0.2)
     return _set_metadata(tube.part, f"matte_black_tendon_tube_{label}_diameter_2mm", MATTE_BLACK)
 

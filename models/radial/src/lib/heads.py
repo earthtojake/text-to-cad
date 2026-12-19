@@ -185,7 +185,7 @@ def _cone(p0, p1, r0, r1):
 def _sweep_circle(path, r):
     p0, t0 = path @ 0.0, path % 0.0
     prof = bd.Plane(origin=p0, z_dir=t0) * bd.Circle(r)
-    return _one(bd.sweep(prof, path=path, is_frenet=False))
+    return _one(bd.sweep(prof, path=path))
 
 
 # ---------------------------------------------------------------------------

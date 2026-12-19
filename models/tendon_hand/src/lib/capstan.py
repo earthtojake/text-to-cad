@@ -15,7 +15,7 @@ def path_wire(path):return bd.Wire([bd.Edge.make_bezier(*s['points']) for s in p
 
 def sweep_round(path,radius):
     plane=bd.Plane(origin=path[0]['points'][0],z_dir=tangent(path,True))
-    return bd.sweep(plane*bd.Circle(radius),path=path_wire(path),is_frenet=False)
+    return bd.sweep(plane*bd.Circle(radius),path=path_wire(path))
 
 
 def make_capstan(label='six_turn_storage_capstan'):

@@ -836,7 +836,7 @@ def _pusher_tube_local():
 def _pusher_spring_local():
     helix = bd.Pos(0, 0, 0.3) * bd.Helix(0.8, 2.4, 0.83)
     section = bd.Plane(origin=helix @ 0, z_dir=helix % 0) * bd.Circle(0.19)
-    return bd.sweep(section, path=helix, is_frenet=True)
+    return bd.sweep(section, path=helix, frame=bd.SweepFrame.FRENET)
 
 
 def build_pusher(angle_deg: float, role: str):

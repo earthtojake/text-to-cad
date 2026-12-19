@@ -123,7 +123,7 @@ def _make_handrail():
     with bd.BuildPart() as rail:
         with bd.BuildSketch(profile_plane):
             bd.Circle(HANDRAIL_TUBE_DIAMETER / 2.0)
-        bd.sweep(path=path, is_frenet=True)
+        bd.sweep(path=path, frame=bd.SweepFrame.FRENET)
 
     part = rail.part
     part.label = "helical_outer_handrail_radius_66mm_diameter_5mm"

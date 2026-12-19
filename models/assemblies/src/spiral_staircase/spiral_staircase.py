@@ -101,7 +101,7 @@ def _make_handrail():
     with bd.BuildPart() as rail:
         with bd.BuildSketch(profile_plane):
             bd.Circle(HANDRAIL_DIAMETER / 2.0)
-        bd.sweep(path=path, is_frenet=True)
+        bd.sweep(path=path, frame=bd.SweepFrame.FRENET)
     part = rail.part
     part.label = "helical_handrail"
     part.color = bd.Color("#81909e")

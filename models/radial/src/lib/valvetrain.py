@@ -382,7 +382,7 @@ def spring(theta, k, v, which):
     wire_d = kin.SPRINGS[which][1]
     e0 = edges[0]
     prof = bd.Plane(origin=e0.position_at(0), z_dir=e0.tangent_at(0)) * bd.Circle(wire_d / 2.0)
-    return bd.sweep(prof, path=path, is_frenet=True)
+    return bd.sweep(prof, path=path, frame=bd.SweepFrame.FRENET)
 
 
 # ---------------------------------------------------------------------------

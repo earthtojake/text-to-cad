@@ -44,7 +44,7 @@ def spring_local(turns: float = 6.0):
     h = S.SPRING_INSTALLED_H - S.SPRING_WIRE_D
     helix = bd.Helix(pitch=h / turns, height=h, radius=r_mean)
     prof = bd.Plane(origin=helix @ 0, z_dir=helix % 0) * bd.Circle(S.SPRING_WIRE_D / 2)
-    coil = bd.sweep(prof, path=helix, is_frenet=True)
+    coil = bd.sweep(prof, path=helix, frame=bd.SweepFrame.FRENET)
     return coil.moved(bd.Location((0, 0, SPRING_BOTTOM_Z + S.SPRING_WIRE_D / 2)))
 
 

@@ -566,7 +566,7 @@ def magneto_clip(side="L", sx=1):
              bd.Edge.make_line(V(ca[0], ca[1] + rr), V(22.0, ca[1] + rr))]
     path = bd.Wire(edges)
     prof = bd.Plane(origin=(xm + sx * r_run, 449.0, zm), x_dir=(0, 0, 1), z_dir=(0, 1, 0)) * bd.Rectangle(8.0, 1.2)
-    return _one(bd.sweep(prof, path=path, is_frenet=False, transition=bd.Transition.ROUND))
+    return _one(bd.sweep(prof, path=path, transition=bd.Transition.ROUND))
 
 
 def magneto_ground(side="L"):
@@ -833,7 +833,7 @@ def wire_tube(pts, radii, r):
     w = bd.Wire(edges)
     e0 = w.edges()[0]
     prof = bd.Plane(origin=e0.position_at(0.0), z_dir=e0.tangent_at(0.0)) * bd.Circle(r)
-    return _one(bd.sweep(prof, path=w, is_frenet=False, transition=bd.Transition.ROUND))
+    return _one(bd.sweep(prof, path=w, transition=bd.Transition.ROUND))
 
 
 def _unit(v):

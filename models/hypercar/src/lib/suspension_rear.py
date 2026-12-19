@@ -651,7 +651,7 @@ def _spring(start, axis, height, radius, wire_r, turns):
             pitch=height / turns, height=height, radius=radius
         )
         sec = bd.Plane(origin=path @ 0, z_dir=path % 0) * bd.Circle(wire_r)
-        return bd.sweep(sec, path=path, is_frenet=True)
+        return bd.sweep(sec, path=path, frame=bd.SweepFrame.FRENET)
     except Exception:                              # pragma: no cover
         out = None
         n = int(turns) + 1

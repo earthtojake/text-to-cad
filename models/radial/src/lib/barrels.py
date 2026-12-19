@@ -209,7 +209,7 @@ def _sweep_circle(path, d):
     p0 = path @ 0.0
     t0 = path % 0.0
     prof = bd.Plane(origin=p0, z_dir=t0) * bd.Circle(d / 2.0)
-    return _one_solid(bd.sweep(prof, path=path, is_frenet=False))
+    return _one_solid(bd.sweep(prof, path=path))
 
 
 def _twisted_pair(length):
@@ -220,7 +220,7 @@ def _twisted_pair(length):
         hx = bd.Rot(0, 0, phase) * hx
         p0, t0 = hx @ 0.0, hx % 0.0
         prof = bd.Plane(origin=p0, z_dir=t0) * bd.Circle(WIRE_D / 2.0)
-        out.append(_one_solid(bd.sweep(prof, path=hx, is_frenet=True)))
+        out.append(_one_solid(bd.sweep(prof, path=hx, frame=bd.SweepFrame.FRENET)))
     return out
 
 

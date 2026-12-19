@@ -375,7 +375,7 @@ def _steering():
     sec = bd.Plane(origin=path @ 0, x_dir=(1, 0, 0), z_dir=path % 0) * bd.RectangleRounded(
         36, 28, 13
     )
-    # is_frenet=True does not close cleanly on this closed rim path -- the
+    # frame=SweepFrame.FRENET does not close cleanly on this closed rim path -- the
     # Frenet frame does not return to its start orientation, leaving 8 free
     # edges and 8 non-manifold edges at the seam.  Parallel transport closes.
     local.append((bd.sweep(sec, path), "steering_rim", P.CARBON))

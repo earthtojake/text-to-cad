@@ -404,7 +404,7 @@ def _wire(points):
     path = bd.Spline(*[bd.Vector(*p) for p in points])
     t0 = path.tangent_at(0.0)
     prof = bd.Plane(origin=path.position_at(0.0), z_dir=t0) * bd.Circle(WIRE_D / 2.0)
-    return _one(bd.sweep(prof, path=path, is_frenet=False))
+    return _one(bd.sweep(prof, path=path))
 
 
 def _ports(tb_parts):

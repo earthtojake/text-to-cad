@@ -242,7 +242,7 @@ def tube_along(wire, r):
     e0 = wire.edges()[0]
     p0, t0 = e0.position_at(0.0), e0.tangent_at(0.0)
     prof = bd.Plane(origin=p0, z_dir=t0) * bd.Circle(r)
-    return _one(bd.sweep(prof, path=wire, is_frenet=False, transition=bd.Transition.ROUND))
+    return _one(bd.sweep(prof, path=wire, transition=bd.Transition.ROUND))
 
 
 # ---------------------------------------------------------------------------

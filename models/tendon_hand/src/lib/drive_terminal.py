@@ -33,7 +33,7 @@ def arc_tube(radius, section_radius, start, end, angle=0., direction=1):
     a=radians(angle)+direction*start/radius
     tangent=(-direction*sin(a),direction*cos(a),0.)
     edge=bd.Edge.make_three_point_arc(p,arc_point(radius,(start+end)/2,angle,direction),arc_point(radius,end,angle,direction))
-    return bd.sweep(bd.Plane(origin=p,z_dir=tangent)*bd.Circle(section_radius),path=edge,is_frenet=False)
+    return bd.sweep(bd.Plane(origin=p,z_dir=tangent)*bd.Circle(section_radius),path=edge)
 
 
 def tip_plane(radius,angle,direction):

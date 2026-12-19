@@ -502,7 +502,7 @@ def _make_cable_guide():
     with bd.BuildPart() as cable:
         with bd.BuildSketch(profile_plane):
             bd.Circle(2.0)
-        bd.sweep(path=path, is_frenet=True)
+        bd.sweep(path=path, frame=bd.SweepFrame.FRENET)
         _safe_fillet(cable.edges(), 0.2)
     return _set_metadata(cable.part, "matte_black_external_cable_guide_4mm_swept_tube_shoulder_to_wrist", MATTE_BLACK)
 

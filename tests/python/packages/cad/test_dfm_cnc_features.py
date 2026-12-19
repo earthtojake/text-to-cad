@@ -808,7 +808,7 @@ class TurningTest(unittest.TestCase):
 class ThreadsTest(unittest.TestCase):
     def test_a_modelled_thread_is_a_thread_not_an_undercut(self) -> None:
         profile = bd.Plane.XZ.shift_origin((2.5, 0, 0)) * bd.Polygon((-0.05, -0.4), (0.5, 0), (-0.05, 0.4), align=None)
-        thread = bd.sweep(profile, path=bd.Pos(0, 0, 3) * bd.Helix(1.0, 4.0, 2.5), is_frenet=True)
+        thread = bd.sweep(profile, path=bd.Pos(0, 0, 3) * bd.Helix(1.0, 4.0, 2.5), frame=bd.SweepFrame.FRENET)
         part = bd.Box(16, 16, 10, align=(A.CENTER, A.CENTER, A.MIN)) - bd.Cylinder(2.5, 30) - thread
         result = _check(_part(part))
         found = result.measurements["threads"]["items"]

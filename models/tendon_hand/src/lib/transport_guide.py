@@ -26,7 +26,7 @@ def make_tendon(path,label='transport_tendon'):
     else:
         start=first['start'];direction=tangent_at(first,0)
     profile=bd.Plane(origin=start,z_dir=direction)*bd.Circle(TENDON_RADIUS)
-    result=bd.sweep(profile,path=path_wire(path),is_frenet=False)
+    result=bd.sweep(profile,path=path_wire(path))
     result.label=label
     result.color='#C99850'
     if len(result.solids())!=1 or not result.is_valid:
@@ -50,7 +50,7 @@ def make_guide(segment,label='open_transport_guide'):
            bd.Edge.make_three_point_arc(p(ri,b),p(ri,180),p(ri,a)),
            bd.Edge.make_line(p(ri,a),p(ro,a))]
     profile=bd.Plane(origin=segment['start'],z_dir=tangent_at(segment,0))*bd.Face(bd.Wire(edges))
-    result=bd.sweep(profile,path=path_wire([segment]),is_frenet=False)
+    result=bd.sweep(profile,path=path_wire([segment]))
     result.label=label
     result.color='#BAC8CE'
     if len(result.solids())!=1 or not result.is_valid:

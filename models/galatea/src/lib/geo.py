@@ -330,7 +330,8 @@ def seat(outer, origin, direction):
     """Where the ray from `origin` along `direction` leaves `outer`: (point, outward normal),
     the seat of a screw head on a skin."""
     o, d = bd.Vector(*origin), bd.Vector(*direction).normalized()
-    hits = outer.find_intersection_points(bd.Axis(tuple(o), tuple(d)))
+    ray = bd.Axis(tuple(o), tuple(d))
+    hits = [(bd.Vector(at), face.normal_at(bd.Vector(at))) for face in outer.faces() for at in face.intersect(ray).vertices()]
     point, normal = max(hits, key=lambda hit: (hit[0] - o).dot(d))
     if normal.dot(d) < 0:
         normal = normal * -1
