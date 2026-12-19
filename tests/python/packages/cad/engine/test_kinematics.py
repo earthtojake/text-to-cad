@@ -227,6 +227,22 @@ class _Folder(unittest.TestCase):
 
 
 class HingeTest(_Folder):
+    def test_a_hinge_given_an_angle_reference_measures_its_angle_from_it(self) -> None:
+        # build123d puts the arm on the frame at the axis whose X is the reference, on any axis (0.15; before it,
+        # only where the axis was the part's Z): the angle kept is the one connected at, and a pose is build123d's.
+        path = self.folder / "XBF/hinge.xbf"
+        for axis, reference in (((0, 1, 0), (1, 0, 0)), ((0, 0, 1), (0, 1, 0)), ((1, 0, 0), (0, 1, 0))):
+            with self.subTest(axis=axis):
+                source = HINGE.replace("(0, 1, 0)), angular_range", f"{axis}), angle_reference={reference}, angular_range")
+                self.assertNotEqual(source, HINGE)
+                built = {}
+                for angle in (30, 90):
+                    self.build("hinge", source.format(connect=CONNECT.replace("30", str(angle)), after="pass", flat="elbow=0"))
+                    loaded = document.Loaded(path)
+                    self.assertEqual(loaded.mechanism.as_built, {"elbow": (float(angle),)})
+                    built[angle] = _vertices(loaded, "arm")
+                np.testing.assert_allclose(_vertices(loaded, "arm", _sampled(path, {"elbow": 30})), built[30], atol=1e-9)
+
     def test_a_hinge_round_trips_through_the_xbf(self) -> None:
         self.hinge()
         path = self.folder / "XBF/hinge.xbf"

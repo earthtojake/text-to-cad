@@ -820,7 +820,13 @@ def _local_frames(kind: str, moving: Any, rigid: Any) -> tuple[np.ndarray, np.nd
     other = _numpy(rigid.relative_location)
     if kind == "revolute":
         held = getattr(moving, "_angle", None)
-        return _numpy(moving.relative_axis.location), other, None if held is None else (float(held),)
+        axis = moving.relative_axis
+        if _referenced(moving):
+            # Its angle is measured from the reference it was given, as a cylindrical joint's is.
+            frame = _numpy(bd.Location(bd.Plane(origin=axis.position, x_dir=moving.angle_reference, z_dir=axis.direction)))
+        else:
+            frame = _numpy(axis.location)
+        return frame, other, None if held is None else (float(held),)
     if kind == "prismatic":
         frame = _numpy(moving.relative_axis.location)
         turn = frame.copy()
@@ -834,6 +840,12 @@ def _local_frames(kind: str, moving: Any, rigid: Any) -> tuple[np.ndarray, np.nd
         return frame, other, held
     # spherical: the joint's reference plane turns with the angles, on the rigid side.
     return _numpy(moving.relative_location), other @ np.linalg.inv(_numpy(moving.angle_reference.location)), None
+
+
+def _referenced(joint: Any) -> bool:
+    """Whether a RevoluteJoint was given an ``angle_reference``: build123d then places the other part on the
+    frame at the axis's position whose X is that reference; without one, on the axis's own frame."""
+    return bool(getattr(joint, "_angle_reference_provided", False))
 
 
 def _limits(kind: str, joint: Any) -> tuple[tuple[float | None, float | None], ...]:
@@ -1034,7 +1046,7 @@ def _record(stays: Any, moved: Any, before: np.ndarray) -> None:
 
 
 def _turned_at_zero(label: str, kind: str, record: tuple, sphere: tuple[np.ndarray, float] | None, moved: str,
-                    holder: str, raw: str, scale: float) -> None:
+                    holder: str, raw: str, scale: float, referenced: bool = False) -> None:
     """Refuses a pair whose ``attach`` turned its child about the joint's own axis at its zero, by name
     (``watch``'s record): the child built where it stands, its RigidJoint at the joint's origin with its Z on
     the joint's axis, and only the two frames' reference directions apart (a Plane of an axis takes its X
@@ -1062,7 +1074,7 @@ def _turned_at_zero(label: str, kind: str, record: tuple, sphere: tuple[np.ndarr
         far = f", moving its parts up to {float(np.linalg.norm((moved_by @ then - then)[:3])) + angle * radius:.3g} mm"
     if kind == "prismatic":
         frame = f"{holder}.location * bd.Location({holder}.joints[{raw!r}].relative_axis.position)"
-    elif kind == "cylindrical":
+    elif kind == "cylindrical" or referenced:
         frame = (f"{holder}.location * bd.Location(bd.Plane(origin=j.relative_axis.position, x_dir=j.angle_reference, "
                  f"z_dir=j.relative_axis.direction)) with j = {holder}.joints[{raw!r}]")
     else:
@@ -1328,7 +1340,8 @@ def harvest(result: Any, tree: Any, root_path: tuple[int, ...]) -> Mechanism | N
         record = mover.__dict__.get(CONNECTED) if id(mover) in connected else None
         if record is not None:
             _turned_at_zero(label, kind, record, sphere(moves) if moves in by_path else None, name_of(moves),
-                            name_of(held_by).rsplit("/", 1)[-1], moving.label, scale)
+                            name_of(held_by).rsplit("/", 1)[-1], moving.label, scale,
+                            referenced=kind == "revolute" and _referenced(moving))
         as_built[label] = value
         pairs.append(pair)
         joint_labels.append((moving.label, held_by))
