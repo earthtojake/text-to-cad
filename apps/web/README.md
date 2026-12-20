@@ -8,6 +8,12 @@ model's id, or a file's id once a launcher (or the page itself) registers it, de
 the file's canonical path. `/` is the home: the library alone, the documents opened or built
 before. Python scripts are never documents. There is no hosted deployment.
 
+An engine document's URL can carry its existing CAD reference after `#` (for example
+`#hand/finger.2`): the viewer selects the named part, assembly, face or edge once the document
+is ready. Percent-encode characters that need escaping in a URL (`#hydraulic%20pump` for
+`hydraulic pump`), preserving the existing selector grammar, including quoted labels and comma lists.
+The query stays unchanged. A missing or ambiguous reference changes no selection.
+
 This app is the browser host of `@cad/ui/file-viewer`, not the owner of
 the shared CAD interface.
 

@@ -3,6 +3,8 @@
  * Brand names and each language's own name stay as that language writes them.
  */
 export default {
+  "cad.referenceUnavailable": "CAD 参照を使用できません",
+  "cad.referenceMissing": "現在のモデルにオブジェクトが存在しないか、参照が曖昧か、選択できません。",
   "board.text.board": "基板",
   "board.text.copper": "銅箔",
   "board.text.assembly": "実装",
