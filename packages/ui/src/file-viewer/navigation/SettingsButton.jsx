@@ -9,6 +9,7 @@ import { hasOpenPopup } from "../../lib/popups.js";
 import { mayTakeKeyboard } from "../takeKeyboard.js";
 import { useViewerMobile } from "../responsive.js";
 import { useControlUsage } from "../../usage/controls.js";
+import { pageShortcuts } from "../../lib/shortcuts.js";
 import { SettingsDialog } from "./SettingsDialog.jsx";
 
 // Preview's tile (`renderers/kit/shell/NavbarViewControls.jsx`'s `NAVBAR_VIEW_BUTTON_CLASS`): the control
@@ -76,7 +77,7 @@ export function SettingsButton({ menu }) {
   useSettingsShortcut({ anchor: button, mac, onOpen: () => button.current?.click() });
   const label = t("menu.settings");
   return <>
-    <ToolbarButton ref={button} label={label} tooltipSide="bottom" tooltip={!mobile} shortcut={mac ? "⌘," : "Ctrl+,"} aria-keyshortcuts={mac ? "Meta+," : "Control+,"} aria-haspopup="dialog" aria-expanded={open}
+    <ToolbarButton ref={button} label={label} tooltipSide="bottom" tooltip={!mobile} shortcut={pageShortcuts(menu?.platform).settings} aria-keyshortcuts={mac ? "Meta+," : "Control+,"} aria-haspopup="dialog" aria-expanded={open}
       onClick={() => { usage.used("settings"); setOpen(true); }} className={SETTINGS_BUTTON_CLASS} data-navbar-settings="" data-settings-key="">
       <Settings aria-hidden="true" />
     </ToolbarButton>

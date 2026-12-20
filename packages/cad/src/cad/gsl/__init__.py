@@ -3,10 +3,11 @@ language.
 
 A ``.gsl`` is a field: negative inside the part, with booleans, blends, lattices and offsets as arithmetic on
 fields. No decorator: a model is authored as text, not made by a script. It is shown as it is, the page marching
-the field itself, and it is asked about through the field while it is written (``cad run gsl eval``, ``cad run gsl
-render``: omega's own ``gsl``, the omega integration's, ``cad.omega``).
+the field itself, and it is asked about through the field while it is written (``cad gsl eval``, gsl's own field
+queries, and ``cad gsl skill``, its reference: omega's own ``gsl`` as it is, the omega integration's,
+``cad.omega``; commands alone, with no function here).
 
-Its operations are for the mesh, which is a translation of the field for something that needs triangles and is
+Its functions are for the mesh, which is a translation of the field for something that needs triangles and is
 made when one is wanted, not on every edit. ``gsl`` writes a mesh it got wrong as readily as a right one, so each
 holds the mesh to the field, and all three hold the same mesh: gsl's ``eval`` mesher over the ``@scene`` box, at
 the values and depth given, judged once and kept by what made it (``cad.omega._mesh``):

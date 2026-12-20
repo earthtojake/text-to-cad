@@ -106,6 +106,12 @@ class PluginTreeTests(unittest.TestCase):
         for text in (readme, ours):
             self.assertIsNone(branch.README_INSTALL.search(text))
             self.assertIn(branch.README_UV.format(command=command), text)
+        # The directory's README leaves out the donation badge's line; main's and latest's keep it.
+        self.assertEqual(branch.DIRECTORY_UNLINKS, ("https://ko-fi.com/earthtojake",))
+        badge = re.compile(r"^.*\]\(https://ko-fi\.com/earthtojake\).*$", re.M)
+        self.assertEqual(len(badge.findall(main_readme)), 1)
+        self.assertEqual(len(badge.findall(ours)), 1)
+        self.assertNotIn("ko-fi.com", readme)
         # Nothing in any copy names our install script, downloads a script and runs it or declares a hook (Muse's
         # manifest lists its capabilities, `hooks` among them, empty), and the directory's README links what its
         # manifest left out.
@@ -252,7 +258,8 @@ class PluginTreeTests(unittest.TestCase):
             head = "---\nname: s\n---\n"
             readme = ("# demo\n\nmacOS and Linux:\n\n```bash\n" + branch.INSTALL_SCRIPT + "\n```\n\n"
                       "Windows, in PowerShell:\n\n```powershell\nirm " + branch.INSTALL_SCRIPT_WINDOWS + " | iex\n```\n\n"
-                      "It installs it,\nall of it.\n\nThen ask.\n\n[s](skills/s/SKILL.md) [c](CONTRIBUTING.md)\n")
+                      "It installs it,\nall of it.\n\nThen ask.\n\n[s](skills/s/SKILL.md) [c](CONTRIBUTING.md)\n"
+                      "[![Donate](https://img.shields.io/badge/Donate)](https://ko-fi.com/earthtojake)\n")
             files = {".claude-plugin/plugin.json": json.dumps(manifest, indent=2) + "\n", ".claude-plugin/icon.png": PNG,
                      ".claude-plugin/marketplace.json": "{}", ".cursor-plugin/plugin.json": "{}",
                      "gemini-extension.json": "{}", "LICENSE": "MIT\n",
@@ -328,6 +335,22 @@ class PluginTreeTests(unittest.TestCase):
                     git(root, "commit", "-q", "-m", f"mend {path}")
             (root / "skills/s/SKILL.md").write_text(head + "two\n", encoding="utf-8")
             git(root, "commit", "-q", "-am", "no setup block")
+
+            # The donation badge's line must be there exactly once: the directory's README leaves it out and
+            # latest's keeps it.
+            badge = "[![Donate](https://img.shields.io/badge/Donate)](https://ko-fi.com/earthtojake)\n"
+            for text in (readme.replace(badge, ""), readme + badge):
+                (root / "README.md").write_text(text, encoding="utf-8")
+                git(root, "commit", "-q", "-am", "the badge line")
+                self.assertEqual([error for error in branch.build(root, "directory")[1] if "ko-fi" in error],
+                                 [f"README.md: the line linking https://ko-fi.com/earthtojake is there "
+                                  f"{text.count(badge)} times, not once"])
+                self.assertEqual([error for error in branch.build(root, "latest")[1] if "is not tracked" not in error], [])
+            (root / "README.md").write_text(readme, encoding="utf-8")
+            git(root, "commit", "-q", "-am", "the badge back")
+            self.assertEqual(branch.build(root, "directory")[1], [])
+            self.assertNotIn("ko-fi", branch.build(root, "directory")[0]["README.md"][1].decode("utf-8"))
+            self.assertIn("ko-fi", branch.build(root, "latest")[0]["README.md"][1].decode("utf-8"))
 
             # A file the directory refuses, in a skill, fails the build: no skill is left out to make it pass.
             (root / "skills/p/scripts").mkdir()

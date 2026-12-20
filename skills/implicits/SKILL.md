@@ -22,16 +22,16 @@ included, is the cad skill's build123d work.
 | Task | Start with | Reference |
 | --- | --- | --- |
 | Write or change a model | A `.gsl` file | [Write a model](#write-a-model) |
-| Find a function, or a piece of syntax | `cad run gsl skill` | [Write a model](#write-a-model) |
+| Find a function, or a piece of syntax | `cad gsl skill` | [Write a model](#write-a-model) |
 | Let the person tune a number | `@range(lo, hi) name = value;` | [Write a model](#write-a-model) |
 | Check a change | `cad gsl validate part.gsl` | [Check each change](#check-each-change) |
-| Answer a question about a model: a size, a clearance, a volume | `cad run gsl eval ask.json` | [Check each change](#check-each-change) |
+| Answer a question about a model: a size, a clearance, a volume | `cad gsl eval ask.json` | [Check each change](#check-each-change) |
 | Write a mesh file | `cad gsl export part.gsl part.3mf` | [Export a mesh](#export-a-mesh) |
 | Show the model | `cad viewer --json part.gsl` | [Show the model](#show-the-model) |
 
 ## Setup
 
-Written for `cad==0.11.25`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
+Written for `cad==0.11.30`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
 than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
 `cad update`.
 
@@ -40,8 +40,7 @@ https://github.com/earthtojake/text-to-cad
 A project written for an earlier version may need changes; the migration guides say what:
 https://github.com/earthtojake/text-to-cad/tree/main/docs/migrations
 
-`gsl` runs as `cad run gsl ...`: cad fetches it on first use, so install nothing. It has no Windows
-build: there, tell the person an implicit model needs macOS or Linux.
+`gsl` has no Windows build: there, tell the person an implicit model needs macOS or Linux.
 
 ## Write a model
 
@@ -59,16 +58,16 @@ knob = differenceRound(disc, notch, 1);
 return knob;
 ```
 
-- **The language and its library are the installed tool's**, and change between its releases: take
-  every call from it, never from memory. `cad run gsl skill` prints the language and an index of the
-  library, `cad run gsl skill NAME` a function or a package in full, and
-  `cad run gsl skill --grep TEXT` every function whose name or description holds the text.
+- **Check each function against `cad gsl skill`**, never write one from memory: the language and its
+  library change between gsl releases. `cad gsl skill` prints the language and an index of the library,
+  `cad gsl skill NAME` a function or a package in full, and `cad gsl skill --grep TEXT` every function
+  whose name or description holds the text.
 - **`@scene(size)`** is the cube the checks mesh the model in, `size` mm on an edge and centred on the
   origin: it has to hold the whole part.
 - **`@range(lo, hi)`** before a top-level number makes it a slider on the model's page. With its ends
   and its value all whole numbers (`scallops`) it is a count that steps by one, so write a dimension
   with a decimal point (`16.0`).
-- **A slider only previews**, whatever `gsl skill` says of its own editor. The file changes when you
+- **A slider only previews**, whatever `cad gsl skill` says of its own editor. The file changes when you
   edit it: a Quick Edit prompt lists the values the person set on the page.
 
 ## Check each change
@@ -82,8 +81,8 @@ return knob;
 | A volume, for a mass | `volume`, else the volume `validate` prints |
 | Form: a blend, a silhouette | `cad gsl snapshot knob.gsl knob.png`, opened and looked at (`--camera top`, `--define`) |
 
-`eval`, `bounds`, `certify` and `volume` are ops of `cad run gsl eval ask.json`, which asks the field
-itself, with no mesh; `cad run gsl eval --help` lists every op and its fields. `ask.json`:
+`eval`, `bounds`, `certify` and `volume` are ops of `cad gsl eval ask.json`, which asks the field
+itself, with no mesh; `cad gsl eval --help` lists every op and its fields. `ask.json`:
 
 ```json
 {"op": "bounds", "source": "knob.gsl", "expr": "disc"}
