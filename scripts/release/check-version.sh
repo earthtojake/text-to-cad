@@ -102,7 +102,7 @@ done
 # too), and the one server config, Codex's, starts that release's server (`cad@<version> mcp`).
 for manifest in .claude-plugin/plugin.json .claude-plugin/marketplace.json .codex-plugin/plugin.json \
     .cursor-plugin/plugin.json .grok-plugin/plugin.json .antigravity-plugin/plugin.json \
-    .kimi-plugin/plugin.json .devin-plugin/plugin.json .muse-plugin/plugin.json .muse-plugin/marketplace.json \
+    .kimi-plugin/plugin.json .minimax-plugin/plugin.json .devin-plugin/plugin.json .muse-plugin/plugin.json .muse-plugin/marketplace.json \
     gemini-extension.json; do
   declared="$(grep -oE '"version": *"[^"]*"' "$manifest" | sed -E 's/.*"([^"]*)"$/\1/' | sort -u)"
   if [ "$declared" != "$version" ]; then

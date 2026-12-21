@@ -34,12 +34,13 @@ GROK_PLUGIN_PATH = REPO_ROOT / ".grok-plugin" / "plugin.json"
 GEMINI_EXTENSION_PATH = REPO_ROOT / "gemini-extension.json"
 ANTIGRAVITY_PLUGIN_PATH = REPO_ROOT / ".antigravity-plugin" / "plugin.json"
 KIMI_PLUGIN_PATH = REPO_ROOT / ".kimi-plugin" / "plugin.json"
+MINIMAX_PLUGIN_PATH = REPO_ROOT / ".minimax-plugin" / "plugin.json"
 DEVIN_PLUGIN_PATH = REPO_ROOT / ".devin-plugin" / "plugin.json"
 MUSE_PLUGIN_PATH = REPO_ROOT / ".muse-plugin" / "plugin.json"
 MUSE_MARKETPLACE_PATH = REPO_ROOT / ".muse-plugin" / "marketplace.json"
 # Every app's manifest named `text-to-cad`.
 MANIFESTS = (CLAUDE_PLUGIN_PATH, CODEX_PLUGIN_PATH, CURSOR_PLUGIN_PATH, GROK_PLUGIN_PATH,
-             ANTIGRAVITY_PLUGIN_PATH, KIMI_PLUGIN_PATH, DEVIN_PLUGIN_PATH, MUSE_PLUGIN_PATH)
+             ANTIGRAVITY_PLUGIN_PATH, KIMI_PLUGIN_PATH, MINIMAX_PLUGIN_PATH, DEVIN_PLUGIN_PATH, MUSE_PLUGIN_PATH)
 MARKETPLACE_PATH = REPO_ROOT / ".claude-plugin" / "marketplace.json"
 SKILLS_ROOT = REPO_ROOT / "skills"
 
@@ -89,6 +90,7 @@ class PluginManifestPolicyTest(unittest.TestCase):
             "antigravity": load_json(ANTIGRAVITY_PLUGIN_PATH).get("description"),
             "kimi": load_json(KIMI_PLUGIN_PATH).get("description"),
             "kimi interface": load_json(KIMI_PLUGIN_PATH)["interface"].get("longDescription"),
+            "minimax": load_json(MINIMAX_PLUGIN_PATH).get("description"),
             "devin": load_json(DEVIN_PLUGIN_PATH).get("description"),
             "muse": load_json(MUSE_PLUGIN_PATH).get("description"),
             "muse marketplace": next(e for e in load_json(MUSE_MARKETPLACE_PATH)["plugins"]
@@ -394,6 +396,14 @@ class PluginManifestPolicyTest(unittest.TestCase):
             self.assertNotIn("skills", manifest)  # skills/ is each one's default
         kimi = load_json(KIMI_PLUGIN_PATH)
         self.assertEqual(kimi["skills"], "./skills/")  # without it Kimi takes a root SKILL.md as the one skill
+        minimax = load_json(MINIMAX_PLUGIN_PATH)
+        self.assertEqual(minimax.get("schemaVersion"), 1)
+        self.assertEqual(minimax.get("icon"), ".claude-plugin/icon.png")
+        self.assertEqual(minimax.get("apps"), [])
+        self.assertEqual(minimax.get("mcpServers"), [])
+        shipped = sorted(path.parent.name for path in SKILLS_ROOT.glob("*/SKILL.md"))
+        self.assertEqual(minimax.get("skills"),
+                         [f"skills/{name}/SKILL.md" for name in shipped])
         for path in (ANTIGRAVITY_PLUGIN_PATH, KIMI_PLUGIN_PATH, DEVIN_PLUGIN_PATH):
             with self.subTest(path=str(path.relative_to(REPO_ROOT))):
                 manifest = load_json(path)

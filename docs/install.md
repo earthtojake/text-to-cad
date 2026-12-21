@@ -27,7 +27,7 @@ It does five things, and nothing else:
    came of it: the release cad was updated to, that it is the newest already, or why cad was not
    updated now, which never stops the run: cad updates itself.
 4. Hands the agent apps to cad, by running `cad plugin install`. That installs or updates the
-   plugin in each agent app it finds, with that app's own command (below), all but Kimi Code, which
+   plugin in each agent app it finds, with that app's own command (below), all but Kimi Code and MiniMax Code, which
    you install by hand; and removes what earlier releases of text-to-cad left in those apps. It
    prints one line per app.
 5. Turns on the plugin's automatic updates, with cad's own `cad plugin update auto on`
@@ -297,6 +297,31 @@ Type this inside Kimi Code:
 
 To update, type it again. The install command cannot do this one for you.
 
+### MiniMax Code
+
+MiniMax Code (`mcode`) loads local plugins from the `plugins` directory under its data directory,
+which is `~/.minimax` by default or the directory set in `MINIMAX_DATA_DIR`. Clone only the plugin
+files: a full clone of the repository is larger than MiniMax Code accepts as a local plugin.
+
+```bash
+mkdir -p "${MINIMAX_DATA_DIR:-$HOME/.minimax}/plugins"
+git clone --depth 1 --filter=blob:none --sparse --branch latest \
+  https://github.com/earthtojake/text-to-cad \
+  "${MINIMAX_DATA_DIR:-$HOME/.minimax}/plugins/text-to-cad"
+git -C "${MINIMAX_DATA_DIR:-$HOME/.minimax}/plugins/text-to-cad" \
+  sparse-checkout set .minimax-plugin skills .claude-plugin
+mcode plugin list
+```
+
+`mcode plugin list` should show `text-to-cad@local` enabled. The install command cannot do this one
+for you.
+
+To update:
+
+```bash
+git -C "${MINIMAX_DATA_DIR:-$HOME/.minimax}/plugins/text-to-cad" pull --ff-only
+```
+
 ### Muse
 
 ```bash
@@ -504,6 +529,7 @@ Remove the plugin from each app with that app's own command:
 | GitHub Copilot CLI | `copilot plugin uninstall text-to-cad`, then `copilot plugin marketplace remove earthtojake` |
 | Pi | `pi remove git:github.com/earthtojake/text-to-cad@latest` |
 | Qwen Code | `qwen extensions uninstall text-to-cad` |
+| MiniMax Code | `rm -rf "${MINIMAX_DATA_DIR:-$HOME/.minimax}/plugins/text-to-cad"` |
 | Kimi Code, Muse | remove text-to-cad in the app's plugin manager |
 | Other agents | delete our skills from the agent's skills folder |
 
