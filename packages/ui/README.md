@@ -118,7 +118,7 @@ src/
   library/           a host's home: the models opened before, to open again, and their pictures
   renderers/
     kit/            the frame every viewer file shares: viewport, tools, panels, Display settings, status
-    xbf/            an engine document (.xbf) and a STEP: model tree, Params, Joints
+    xbf/            an engine document (.xbf) and a STEP: model tree, Params, Joints, PMI (pmi/)
     robot/          URDF and SRDF: Links and Joints
     glb/, mesh/     GLB, and STL/3MF triangle meshes
     field/          a GSL model, drawn as its field: marched in the view, with no mesh of it
@@ -193,7 +193,7 @@ Declarations are owned here; apps need no ambient shims or aliases into this
 source tree.
 
 The viewer's drawing tool (Draw: freehand and shapes) is native ink projected into the model, with no drawing
-SDK and no persistent storage. Read [annotation](docs/annotation.md) before extending it.
+SDK and no persistent storage. Read [annotation](docs/annotation.md) before extending it. Manufacturing annotations belong to the document ([PMI](docs/pmi.md)).
 
 The required host contract, typed prompt bundles, delivery receipts and host
 chrome slots are documented in [viewer host](docs/viewer-host.md). Clipboard
