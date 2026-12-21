@@ -54,10 +54,10 @@ export interface LibraryModel {
 export const deletes = (model: LibraryModel) => model.kind === "model" || model.kind === "shape";
 
 // A file's format as people name it, by its extension; one not here is its extension, upper case.
-const FORMATS: Readonly<Record<string, string>> = { step: "STEP", stp: "STEP", stl: "STL", glb: "GLB", gltf: "GLTF", "3mf": "3MF",
+const FORMATS: Readonly<Record<string, string>> = { step: "STEP", stp: "STEP", stl: "STL", glb: "GLB", gltf: "GLTF", blend: "Blender", "3mf": "3MF",
   dxf: "DXF", xbf: "XBF", urdf: "URDF", kicad_pcb: "KiCad PCB", kicad_sch: "KiCad SCH" };
 /** The formats the viewer opens, under the welcome: names, not language. */
-const WELCOME_FORMATS = ["STEP", "STL", "3MF", "GLB", "DXF", "KiCad", "URDF"].join(" · ");
+const WELCOME_FORMATS = ["STEP", "STL", "3MF", "GLB", "Blender", "DXF", "KiCad", "URDF"].join(" · ");
 /** What a card's badge and a row's Kind say: a file's format ("STEP", "KiCad PCB"), or `model` for a document built from code. */
 export function formatLabel(item: LibraryModel, model: string): string {
   if (deletes(item)) return model;
