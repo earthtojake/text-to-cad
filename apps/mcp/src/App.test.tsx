@@ -321,6 +321,21 @@ it("Copy link copies the engine's own page of the document with a fresh link ask
   expect(viewer.props!.host.fileActions!.perform!['copy-link']).toBeUndefined();
 });
 
+it('Copy link behind a deployment proxy copies the sub-path page with no token', async () => {
+  const { bridge, server } = host({ displayMode: 'fullscreen' });
+  const id = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
+  server.answers['/api/v1/local/link'] = () => ({});
+  const written = vi.spyOn(frameClipboard, 'writeText').mockImplementation(async () => {});
+  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 9, page: 'viewer', model: id,
+    engine: 'https://cad.example.com', browser: `https://cad.example.com/cad-viewer/${id}` }} />);
+  try {
+    await act(async () => { await viewer.props!.host.fileActions!.perform!['copy-link']!({ path: id, kind: 'file' }); });
+    expect(server.asked('/api/v1/local/link')).toEqual([null]);
+    expect(await written.mock.calls[0][0]).toBe(`https://cad.example.com/cad-viewer/${id}`);
+    expect(await written.mock.calls[0][0]).not.toContain('token=');
+  } finally { written.mockRestore(); }
+});
+
 it('a host that opens no links leaves the navbar\'s links (Donate, Discord) to open a new window themselves; one that refuses a link opens one too', async () => {
   const plain = host({ displayMode: 'fullscreen' });
   const first = render(<App bridge={plain.bridge as any} server={plain.server as any} launch={home} />);
