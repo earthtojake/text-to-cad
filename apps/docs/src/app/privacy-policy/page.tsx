@@ -4,16 +4,16 @@ import { IssuesLink, LegalPage, LegalSection } from "@/components/legal-page";
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description:
-    "How Thompson Labs LLC handles personal data for text-to-cad: what is collected, including text-to-cad's telemetry (usage counts and crash reports), its install command's failure report, its hourly version check and its automatic updates, and the feedback you send, why, who receives it, how long it is kept, and your controls.",
+    "How Thompson Labs Inc. handles personal data for text-to-cad: what is collected, including text-to-cad's telemetry (usage counts and crash reports), its install command's failure report, its hourly version check and its automatic updates, and the feedback you send, why, who receives it, how long it is kept, and your controls.",
   alternates: { canonical: "/privacy-policy" },
 };
 
 export default function PrivacyPolicyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 10, 2026">
+    <LegalPage title="Privacy Policy" updated="December 21, 2026">
       <LegalSection>
         <p>
-          This policy describes how Thompson Labs LLC (“we”, “us”) handles personal data for
+          This policy describes how Thompson Labs Inc. (“we”, “us”) handles personal data for
           text-to-cad: the text-to-cad plugin and its skills, the text-to-cad software they run (the packages{" "}
           <code>cad</code>, <code>cad-server</code> and <code>cad-mcp</code>, named cadgen
           before 0.10), and this website, texttocad.dev. text-to-cad runs on
@@ -378,7 +378,7 @@ export default function PrivacyPolicyPage() {
 
       <LegalSection title="8. Contact">
         <p>
-          Thompson Labs LLC. For privacy questions and requests, open an issue at <IssuesLink />.
+          Thompson Labs Inc. For privacy questions and requests, open an issue at <IssuesLink />.
         </p>
       </LegalSection>
     </LegalPage>

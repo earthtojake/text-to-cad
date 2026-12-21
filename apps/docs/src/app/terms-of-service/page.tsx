@@ -4,16 +4,16 @@ import { IssuesLink, LegalPage, LegalSection } from "@/components/legal-page";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
-  description: "The terms for using text-to-cad, provided by Thompson Labs LLC.",
+  description: "The terms for using text-to-cad, provided by Thompson Labs Inc.",
   alternates: { canonical: "/terms-of-service" },
 };
 
 export default function TermsOfServicePage() {
   return (
-    <LegalPage title="Terms of Service" updated="November 3, 2026">
+    <LegalPage title="Terms of Service" updated="December 21, 2026">
       <LegalSection>
         <p>
-          These terms govern your use of text-to-cad, provided by Thompson Labs LLC (“we”, “us”): the
+          These terms govern your use of text-to-cad, provided by Thompson Labs Inc. (“we”, “us”): the
           text-to-cad plugin and its skills, the software they run, and this website, texttocad.dev. By using text-to-cad you agree to them.
         </p>
       </LegalSection>
@@ -62,7 +62,7 @@ export default function TermsOfServicePage() {
 
       <LegalSection title="6. Limitation of liability">
         <p>
-          To the fullest extent the law allows, Thompson Labs LLC is not liable for any indirect,
+          To the fullest extent the law allows, Thompson Labs Inc. is not liable for any indirect,
           incidental, special or consequential damages, or for any loss arising from your use of
           text-to-cad.
         </p>
@@ -87,7 +87,7 @@ export default function TermsOfServicePage() {
 
       <LegalSection title="9. Contact">
         <p>
-          Thompson Labs LLC. For questions about these terms, open an issue at <IssuesLink />.
+          Thompson Labs Inc. For questions about these terms, open an issue at <IssuesLink />.
         </p>
       </LegalSection>
     </LegalPage>
