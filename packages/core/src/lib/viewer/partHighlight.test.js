@@ -65,6 +65,34 @@ test("a mesh coloured per vertex lights as a part coloured by its material does,
   for (const mesh of [meshed.mesh, brep.mesh]) { mesh.geometry.dispose(); mesh.material.dispose(); }
 });
 
+test("a mesh whose vertex colours are interleaved (a GLB's COLOR_0 with a byte stride) lights too", () => {
+  const geometry = new THREE.BoxGeometry();
+  const count = geometry.attributes.position.count;
+  const teal = new THREE.Color("#2a8f8f");
+  // Four floats a vertex, the colour in the first three: three gives it no `version` of its own.
+  const buffer = new THREE.InterleavedBuffer(new Float32Array(Array.from({ length: count }, () => [...teal.toArray(), 0]).flat()), 4);
+  geometry.setAttribute("color", new THREE.InterleavedBufferAttribute(buffer, 3, 0));
+  const painted = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true });
+  const plain = new THREE.MeshStandardMaterial({ color: teal });
+  const meshed = { mesh: new THREE.Mesh(geometry, painted) };
+  const brep = { mesh: new THREE.Mesh(new THREE.BoxGeometry(), plain) };
+  const ink = createSceneHighlight(THREE, { apply() {} });
+  const near = (a, b) => Math.abs(a.r - b.r) < 1e-6 && Math.abs(a.g - b.g) < 1e-6 && Math.abs(a.b - b.b) < 1e-6;
+  ink.apply(null, { selected: [meshed, brep] });
+  assert.ok(near(painted.color, plain.color));
+  ink.apply(null, {});
+  // New colours in the shared buffer are read again, not the first mean.
+  const red = new THREE.Color("#c03030");
+  for (let at = 0; at < count; at += 1) buffer.array.set(red.toArray(), at * 4);
+  buffer.needsUpdate = true;
+  plain.color.copy(red);
+  ink.apply(null, { selected: [meshed, brep] });
+  assert.ok(near(painted.color, plain.color));
+  ink.apply(null, {});
+  ink.dispose();
+  for (const mesh of [meshed.mesh, brep.mesh]) { mesh.geometry.dispose(); mesh.material.dispose(); }
+});
+
 test("a view with no outline pulls a selection toward the deeper blue; hover is the same in both", () => {
   const base = new THREE.Color("#88cadd");
   const lit = (outlined, state) => {
