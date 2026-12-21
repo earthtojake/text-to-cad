@@ -41,6 +41,7 @@ export const agents: { name: string; logo?: string }[] = [
   { name: "Devin" },
   { name: "Antigravity", logo: "antigravity" },
   { name: "Pi" },
+  { name: "Oh My Pi" },
   { name: "Muse" },
   { name: "Kimi Code" },
   { name: "Hermes", logo: "nous-research" },
