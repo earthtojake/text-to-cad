@@ -949,7 +949,8 @@ representation limits.
 
 An optional `ViewerCommandSource` (`@cad/ui/renderers/workspace`) has the same
 subscription shape and publishes
-`selectReference: { selector, key? }` or `captureRequest: { key }`. A fresh key
+`selectReference: { selector, key?, documentId? }` or `captureRequest: { key }`. The document id,
+where present, confines a selection to that engine document. A fresh key
 requests another operation even when its selector or target file is unchanged.
 Selecting a reference also expands the matching model tree row's ancestors (with every box ticked)
 and scrolls it into view; the model tree is on screen whenever the panel is (pinned or peeking; on a phone, its
@@ -957,7 +958,7 @@ sheet), under every tool.
 Repeating the request reveals the existing selection again without toggling it off; a face-group
 reference keeps the group highlighted and reveals its active face.
 Both toolbar capture and host capture commands use the same implementation.
-Hosts can provide `acknowledge(kind, key)` to consume an admitted command; one that does
+Hosts can provide `acknowledge(kind, key, error?)` to consume an admitted command; one that does
 binds commands to the active tab and path and removes only the matching
 nonce, so an old acknowledgement cannot clear a newer request or replay after a
 remount. A capture waits for ready geometry; a selected reference waits until it

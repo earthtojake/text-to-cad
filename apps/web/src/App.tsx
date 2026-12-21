@@ -18,6 +18,7 @@ import { createBrowserDownloads } from './host/downloads';
 import { browserClipboard, browserClipboardSupportsImages } from './host/clipboard';
 import { createWebPromptContext } from './host/promptContext';
 import { useViewerLinks } from './host/viewerLinks.js';
+import { createPartLinkCommands, listenForPartLinks } from './host/partLinks.js';
 import { EngineStopped } from './EngineStopped';
 import { documentHref, readDefaultFileParam, readDocumentId, writeDocumentId } from './client/workbench/fileParam.js';
 import { applyColorSchemeToDocument, resolveColorSchemeMode } from './client/ui/colorScheme.js';
@@ -71,6 +72,13 @@ export default function App({ client, server, tabStore, language: chosenLanguage
   // The view on screen, for the library's pictures of what was opened.
   const live = useMemo(() => createLiveRegistry(), []);
   const links = useViewerLinks();
+  const [linkFailure, setLinkFailure] = useState<string | null>(null);
+  const [linkDismissed, setLinkDismissed] = useState(false);
+  const commands = useMemo(() => createPartLinkCommands(error => {
+    setLinkFailure(error);
+    setLinkDismissed(false);
+  }), []);
+  useEffect(() => listenForPartLinks(commands, window, () => sayRef.current('cad.referenceMissing')), [commands]);
   // The document the URL names; anything else is the home (an old link's form included), and the
   // URL says `/`.
   const [file, setFile] = useState(() => readDocumentId() || '');
@@ -86,22 +94,23 @@ export default function App({ client, server, tabStore, language: chosenLanguage
     if (wanted && !id) {
       id = await client.resolveEntry(wanted).then(entry => String(entry.id || ''), () => '');
       if (turn !== asked.current) return;
-      if (!id) { setFile(wanted); return; }  // a file that is not there says so, by its path
+      if (!id) { commands.discardExcept(''); setFile(wanted); return; }  // a file that is not there says so, by its path
     }
     if (id === shownFile.current) return;
+    commands.discardExcept(id);
     writeDocumentId(id, { history });
     setFile(id);
-  }, [client]);
+  }, [client, commands]);
   useEffect(() => {
     if (!file) {
       writeDocumentId('', { history: 'replace' });
       const fallback = readDefaultFileParam();  // a developer's build's default file
       if (fallback) void show(fallback, 'replace');
     }
-    const sync = () => { asked.current += 1; setFile(readDocumentId() || ''); };
+    const sync = () => { asked.current += 1; const id = readDocumentId() || ''; commands.discardExcept(id); setFile(id); };
     window.addEventListener('popstate', sync);
     return () => window.removeEventListener('popstate', sync);
-  }, []);
+  }, [commands]);
   // The document's name, never its id: the catalog's row of it (which the boot asks for with the
   // server's description, `main.tsx`, so a document's page has it from its first frame where the server
   // answers in time), else the name it had when it was shown before or on the home's card it was
@@ -224,11 +233,11 @@ export default function App({ client, server, tabStore, language: chosenLanguage
         context of its own (`isolate`), so no layer of a view's (its tool strip and Quick Edit's bar stand at
         `z-50`, over the view's panels) paints over the notice. The view stays mounted under it, as it was. */}
     <div className="isolate min-h-0 flex-1" inert={engineGone || undefined} aria-hidden={engineGone || undefined}>
-    <CadViewer client={client} host={host} tabStore={tabStore} live={live} file={file} name={name} onShow={next => { void show(next); }} homeHref={documentHref('')} onShown={shown}
+    <CadViewer client={client} host={host} tabStore={tabStore} live={live} commands={commands} file={file} name={name} onShow={next => { void show(next); }} homeHref={documentHref('')} onShown={shown}
       library={library} onThumbnail={client.keepThumbnail} appSettings={appSettings}
       colorScheme={colorScheme} language={language}
       update={updater.shown ? <UpdateButton state={updater.state} phase={updater.phase} onUpdate={updater.update} /> : null}
-      alert={updater.alert}
+      alert={updater.alert || (linkFailure ? { alert: { severity: 'warning', title: sayRef.current('cad.referenceUnavailable'), message: linkFailure, blocking: false, reportable: false }, dismissed: linkDismissed, onDismiss: () => setLinkDismissed(true), onReopen: () => setLinkDismissed(false) } : null)}
       whatsNew={engineGone || updating ? undefined : { entry: whatsNew.entry, onDismiss: whatsNew.dismiss }} />
   </div></div>;
 }

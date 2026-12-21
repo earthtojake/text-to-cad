@@ -4,6 +4,8 @@
  * character conversion of `zh-CN.js`. Every key here is also in `en.js` (the parity test).
  */
 export default {
+  "cad.referenceUnavailable": "CAD 參照無法使用",
+  "cad.referenceMissing": "目前模型中已不存在該物件、參照有歧義或無法選取。",
   "board.text.board": "電路板",
   "board.text.copper": "銅層",
   "board.text.assembly": "組裝",

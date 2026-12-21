@@ -34,3 +34,19 @@ test("the URL is /<id> for a document and / for the home, a step pushed for each
     globalThis.window = originalWindow;
   }
 });
+
+
+test("a selection fragment does not follow navigation to another document", () => {
+  const originalWindow = globalThis.window;
+  const calls = [];
+  globalThis.window = {
+    location: { pathname: `/${ID}`, search: "?token=signed", hash: "#pump" },
+    history: { pushState: (...args) => calls.push(args[2]) },
+  };
+  try {
+    writeDocumentId(ID);
+    writeDocumentId("other");
+    writeDocumentId("");
+    assert.deepEqual(calls, ["/other?token=signed", "/?token=signed"]);
+  } finally { globalThis.window = originalWindow; }
+});

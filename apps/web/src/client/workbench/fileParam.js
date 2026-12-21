@@ -30,7 +30,7 @@ export function documentHref(id) {
  * in place of this one. The query the page carries is kept.
  */
 export function writeDocumentId(id, { history = "push" } = {}) {
-  const next = `${documentHref(id)}${window.location.hash}`;
+  const next = `${documentHref(id)}${readDocumentId() === (id || null) ? window.location.hash : ""}`;
   if (next === `${window.location.pathname}${window.location.search}${window.location.hash}`) return;
   if (history === "push") window.history.pushState({}, "", next);
   else window.history.replaceState({}, "", next);
