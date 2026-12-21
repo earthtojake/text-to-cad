@@ -429,7 +429,8 @@ On the merge commit, in this order (the workflow's comments say why each step is
    holds is downloaded and checked against PyPI's sha256 for the GitHub Release to attach; a file
    PyPI holds that the run did not build stops the release.
 6. **Install branches.** `plugin_branch.py` commits the plugin alone onto `latest`, `claude-plugin`
-   and `codex-plugin`, in one atomic push. Only now does an installer see the version. The same push
+   and `codex-plugin`, in one atomic push (`claude-plugin` only while its updates are not
+   [paused](#pausing-claude-plugin)). Only now does an installer see the version. The same push
    moves `release` to the release commit, and Cloudflare builds and deploys the docs site from it, its
    header naming the release ([The docs site](#the-docs-site)).
 7. **Announce**, in the same job. The `v<VERSION>` tag and the GitHub Release, with these assets:
@@ -645,6 +646,14 @@ existed, is no longer written: it stays at 0.7.14 until it is deleted. And claud
 on `claude-plugin`: the portal refuses a tracked-branch change while a reviewer has the plugin, and
 moving it to `latest` would hand the directory every other app's manifest and MCP config, which it
 refuses.
+
+### Pausing `claude-plugin`
+
+`claude-plugin` updates are paused for now. `PAUSE_CLAUDE_PLUGIN`, set in `release-publish.yml` itself, is
+`"true"`: a release leaves `claude-plugin` out of its push, says so in a notice, and moves `latest`,
+`codex-plugin` and `release`, uploads to PyPI and tags as usual. A pull request that sets it to `"false"`
+resumes them: the next release commits onto `claude-plugin`'s tip, as every release does.
+`test_release_gate.py` holds the switch.
 
 ## The version feed
 

@@ -64,6 +64,12 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+# claude-plugin updates are paused for now: while this is "true", a release leaves `claude-plugin` where
+# it is and moves everything else as usual. Set it to "false" to resume: the next release builds on the
+# branch's tip.
+env:
+  PAUSE_CLAUDE_PLUGIN: "true"
+
 jobs:
   gate:
     name: Gate
@@ -375,6 +381,9 @@ jobs:
           echo "Would have uploaded, cad first, then cad-server and cad-mcp, then cadgen: $(ls dist)"
           echo "Would have uploaded these pages' source maps to PostHog: $(ls "$RUNNER_TEMP/sourcemaps/files")"
           echo "Would have committed the plugin to latest, claude-plugin and codex-plugin, and pushed release to ${{ needs.gate.outputs.release_sha }}."
+          if [ "$PAUSE_CLAUDE_PLUGIN" = "true" ]; then
+            echo "claude-plugin updates are paused: it would have left claude-plugin where it is."
+          fi
           # --dry-run computes the tag and the release it would create without
           # pushing anything; the version check inside it runs for real.
           args=(--target HEAD --dry-run --publish)
@@ -576,8 +585,15 @@ jobs:
           codex="$(python3 scripts/release/plugin_branch.py --commit --copy codex --parent "$codex_parent")"
           # All four branches move, or none does (--atomic). A push that changes nothing is a no-op, so
           # an unchanged plugin leaves each where it is, and a resumed release leaves `release` where it is.
-          git push --atomic "$remote" "$latest:refs/heads/latest" "$directory:refs/heads/claude-plugin" \
-            "$codex:refs/heads/codex-plugin" "$RELEASE_SHA:refs/heads/release"
+          # While claude-plugin updates are paused (PAUSE_CLAUDE_PLUGIN), the push leaves it out.
+          if [ "$PAUSE_CLAUDE_PLUGIN" = "true" ]; then
+            echo "::notice::claude-plugin updates are paused: claude-plugin stays at ${directory_parent:-no commit}."
+            git push --atomic "$remote" "$latest:refs/heads/latest" \
+              "$codex:refs/heads/codex-plugin" "$RELEASE_SHA:refs/heads/release"
+          else
+            git push --atomic "$remote" "$latest:refs/heads/latest" "$directory:refs/heads/claude-plugin" \
+              "$codex:refs/heads/codex-plugin" "$RELEASE_SHA:refs/heads/release"
+          fi
           echo "pushed=true" >> "$GITHUB_OUTPUT"
 
       - name: Configure tag push credentials
