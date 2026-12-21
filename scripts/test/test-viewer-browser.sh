@@ -231,3 +231,6 @@ e2e_args=(--dir "$project" --url "$url")
 [ -n "$only_gate" ] && e2e_args+=(--only "$only_gate")
 echo "  [setup] $(( $(date +%s) - started_at ))s to fixtures, viewer and port"
 node "$REPO_ROOT/tests/browser/viewer-e2e.mjs" "${e2e_args[@]}"
+# The same built viewer behind a deployment's own prefix proxy (`CAD_VIEWER_URL`): the home, a
+# STEP and an STL under /cad-viewer, no token in the address or Copy link, and no request at the root.
+VIEWER_PYTHON="$PYTHON" node "$REPO_ROOT/tests/browser/viewer-proxy-e2e.mjs"

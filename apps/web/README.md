@@ -144,7 +144,8 @@ served with its link left in the address bar (no redirect; `Referrer-Policy: no-
 page gives its address a link where it has none (`src/host/addressLink.js`, `GET /api/v1/local/link`:
 on load, and when shown or focused, whenever the address has none, or one an earlier release printed
 that has expired), so the
-address copied into another browser on this machine opens the same page. Programmatic clients send the link or the token as a Bearer header. Every route,
+address copied into another browser on this machine opens the same page. Behind `CAD_VIEWER_URL` the
+route issues no link (`{}`) and the page keeps its bare address. Programmatic clients send the link or the token as a Bearer header. Every route,
 including documents, requires one. The loopback Host check,
 cross-site POST guard and raw-file response headers remain. Binding `--host`
 off loopback exposes these same authenticated routes; anyone with a link or the cookie has
@@ -210,7 +211,7 @@ restarting an engine you own, then rerunning the launcher. Vite handles client H
 ## Export and job status
 
 **Export** is the last item of the file menu (the ⋯ beside the file's name, after Copy path, Copy
-link — this page's origin, the document's id and the link from `GET /api/v1/local/link`, on every
+link — this page's origin, any deployment sub-path, the document's id and the link from `GET /api/v1/local/link` (none behind `CAD_VIEWER_URL`: the bare page address), on every
 document — and Open in › Finder / File Explorer / File manager) of a STEP, XBF, held model (a model's document
 the engine holds), GLB, STL or 3MF page: a submenu of the formats that page's file writes, there at once, as nothing is
 inspected first. A held model's menu also has Copy path and Open in › Finder (File Explorer,
