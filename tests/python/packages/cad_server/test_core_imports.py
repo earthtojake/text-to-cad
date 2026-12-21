@@ -161,6 +161,7 @@ EXTRA_MODULES = {"build123d": {"build123d", "OCP", "bd_materials", "threejs_mate
                  "calculix": {"cad_ccx"},
                  "trimesh": {"trimesh", "rtree", "scipy", "networkx", "shapely"},
                  "omega": {"omega_core"},
+                 "xcaf_pmi": {"xcaf_pmi", "quiddity"},
                  "blender": {"bpy", "mathutils"}}  # mathutils is Blender's own, in bpy's wheel
 # A platform an integration is built for (``cad.registry.PLATFORMS``' words), as its extra's marker says it.
 MARKED = {"macOS arm64": "(sys_platform == 'darwin' and platform_machine == 'arm64')",
