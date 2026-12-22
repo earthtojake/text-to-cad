@@ -963,11 +963,12 @@
         "macOS arm64",
         "macOS x86-64",
         "Linux x86-64",
-        "Linux arm64"
+        "Linux arm64",
+        "Windows x86-64"
       ],
       "program": {
         "name": "gsl",
-        "minimum": "0.2.0",
+        "minimum": "0.3.0",
         "override": "CAD_GSL"
       }
     },

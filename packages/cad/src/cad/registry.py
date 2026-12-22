@@ -513,13 +513,14 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
                  "its field queries are gsl's own, as they are), and `cad run gsl ...` is gsl as it is",
         extra="omega", process="separate",
         # gsl is the omega-core wheel's (the extra's), or the one CAD_GSL names; one on PATH is never run.
-        probe=Probe("gsl", "0.2.0", "gsl comes with cad's omega integration, cad[omega] (the omega-core wheel, macOS "
-                                    "and Linux), which the cad command installs on first need (a script run with cad "
-                                    "run: name cad[omega] in its header); or set CAD_GSL to a gsl of omega-core 0.2.0 "
+        probe=Probe("gsl", "0.3.0", "gsl comes with cad's omega integration, cad[omega] (the omega-core wheel, macOS, "
+                                    "Linux and Windows x86-64), which the cad command installs on first need (a script run with cad "
+                                    "run: name cad[omega] in its header); or set CAD_GSL to a gsl of omega-core 0.3.0 "
                                     "or newer", "CAD_GSL"),
         modules=("omega_core",), distributions=("omega-core",), identity=("omega-core",), commands=("gsl",),
-        # omega-core publishes wheels for macOS (arm64, x86-64) and Linux with glibc (x86-64, arm64) alone.
-        platforms=("macOS arm64", "macOS x86-64", "Linux x86-64", "Linux arm64"),
+        # omega-core publishes wheels for macOS (arm64, x86-64), Linux (x86-64, arm64) and Windows (x86-64).
+        platforms=("macOS arm64", "macOS x86-64", "Linux x86-64", "Linux arm64",
+                   "Windows x86-64"),
         holds="omega's gsl compiler and mesher", download_mb=44),
     "blender": Integration(
         "blender", "Blender as a Python module, bpy (the Blender Foundation's wheel): a script loads the GLB cad "
