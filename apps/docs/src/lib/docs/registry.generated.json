@@ -964,7 +964,8 @@
         "macOS x86-64",
         "Linux x86-64",
         "Linux arm64",
-        "Windows x86-64"
+        "Windows x86-64",
+        "Windows arm64"
       ],
       "program": {
         "name": "gsl",

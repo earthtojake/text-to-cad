@@ -173,7 +173,7 @@ netgen = [
     { name = "netgen-mesher", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32') or sys_platform == 'darwin'" },
 ]
 omega = [
-    { name = "omega-core", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32') or sys_platform == 'darwin'" },
+    { name = "omega-core", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32') or (platform_machine == 'ARM64' and sys_platform == 'win32') or sys_platform == 'darwin'" },
 ]
 trimesh = [
     { name = "networkx", version = "3.6.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -201,7 +201,7 @@ requires-dist = [
     { name = "netgen-mesher", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'netgen') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'netgen') or (sys_platform == 'darwin' and extra == 'netgen')", specifier = ">=6.2.2608,<6.3" },
     { name = "networkx", marker = "extra == 'trimesh'", specifier = ">=3.6.1,<4" },
     { name = "numpy", specifier = ">=2,<3" },
-    { name = "omega-core", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'omega') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'omega') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'omega') or (sys_platform == 'darwin' and extra == 'omega')", specifier = "==0.3.0" },
+    { name = "omega-core", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'omega') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'omega') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'omega') or (platform_machine == 'ARM64' and sys_platform == 'win32' and extra == 'omega') or (sys_platform == 'darwin' and extra == 'omega')", specifier = "==0.3.1" },
     { name = "pillow" },
     { name = "pillow", marker = "extra == 'build123d'" },
     { name = "rtree", marker = "extra == 'trimesh'", specifier = ">=1.2,<2" },
@@ -1779,16 +1779,17 @@ wheels = [
 
 [[package]]
 name = "omega-core"
-version = "0.3.0"
+version = "0.3.1"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/69/56/2f16a03619e7c05bf9184ea2dfcf137d5caf10cf66a64cac24bb6b0997e6/omega_core-0.3.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:b86b686ae5ad297233ba3e6d1632ae1019a04de4ba63598f8e721e486a9105d6", size = 47808669, upload-time = "2026-12-22T16:42:22.885Z" },
-    { url = "https://files.pythonhosted.org/packages/a2/c1/330fa6b2926bd7513aab348e43b800d5b473ca6fcbad463a623ac297067f/omega_core-0.3.0-py3-none-macosx_11_0_x86_64.whl", hash = "sha256:ff6ce3e1ea275bbfba8547de7a53fc916231e4bd5640307f1351e3f91ca84ce9", size = 48898272, upload-time = "2026-12-22T16:42:26.106Z" },
-    { url = "https://files.pythonhosted.org/packages/1c/d8/9feb0c121f0faca64851f96c1e56cec0d7ebd37464805e8b85ae3d6e598b/omega_core-0.3.0-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:f024dccb1324a2b87882754f0f34e9e039705b450f681d4176721a52414481cc", size = 47665833, upload-time = "2026-12-22T16:42:28.973Z" },
-    { url = "https://files.pythonhosted.org/packages/f3/21/4f6055974e65125b7686f4ee364485aaa2b2fd31f52e1269023a7a1e897e/omega_core-0.3.0-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:980cf083b85bc0a0a5a0c9a0d9abc96e747decc51a83f29793ec8b937b0956eb", size = 49217854, upload-time = "2026-12-22T16:42:31.755Z" },
-    { url = "https://files.pythonhosted.org/packages/97/16/51684618cf88f3d3decf78cf8bd521d6136d1dc76d70741b678aa6f42b0f/omega_core-0.3.0-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:a6168355cee33beaff3e3e8fc5621e212bfad518a22ea9bcb846f32d03dfa3ea", size = 48240765, upload-time = "2026-12-22T16:42:34.963Z" },
-    { url = "https://files.pythonhosted.org/packages/dc/82/14a72ce10d2f08e498a04ef9282277af6671db96649ba23d96cc3f74d4e5/omega_core-0.3.0-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:7a5c2f8fb0fd6f6b78c74c4f4057b68ebe282075e79ff6c69e892cac43334e4b", size = 49609762, upload-time = "2026-12-22T16:42:37.78Z" },
-    { url = "https://files.pythonhosted.org/packages/24/8f/727cd0661fae5792302ccd3a445953a89e7edaf49e52ae3fb033efa413e0/omega_core-0.3.0-py3-none-win_amd64.whl", hash = "sha256:2a1ec122d5c889f053b95b75feb526f02ba71c8cc97144d4c1f77698413fd520", size = 49605761, upload-time = "2026-12-22T16:42:40.508Z" },
+    { url = "https://files.pythonhosted.org/packages/0c/c1/d5bde492df2f603ee4261d7e10e4f7004abbe41428b617e917bde945e6b6/omega_core-0.3.1-py3-none-macosx_11_0_arm64.whl", hash = "sha256:f3838a846cae8e52eb3f1aba7ac02ecdb6d41d2c1db08fc5dba846ab7d35b9d8", size = 47810025, upload-time = "2026-12-23T02:24:13.38Z" },
+    { url = "https://files.pythonhosted.org/packages/0b/ca/fcc69cb70cefe810d11c576ea823337a3cc211574f05dbfe10e38bed6b81/omega_core-0.3.1-py3-none-macosx_11_0_x86_64.whl", hash = "sha256:6a9ad24197eb19e080596ecef277cd92a646aaa7d0b9aec31d29dca1a7539d52", size = 48898678, upload-time = "2026-12-23T02:24:18.087Z" },
+    { url = "https://files.pythonhosted.org/packages/38/0f/ed49fe658587719668041e3219142acfdb675f328924eaec11fc1a0e939a/omega_core-0.3.1-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:46f017b7017666570b46a7e5f3cdd7d2102145298fdf64d0fa7ec733b68f2b56", size = 47666662, upload-time = "2026-12-23T02:24:22.284Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/92/afe780546d0bf849c97d79844b3ce5a6edbc0c91db6790475b24f0af2c10/omega_core-0.3.1-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:04b42facbbd44b76ed9e1cd85bd3752293aa5527c3002da711878680470ed533", size = 49218550, upload-time = "2026-12-23T02:24:26.848Z" },
+    { url = "https://files.pythonhosted.org/packages/ab/b8/a12c03abecb9ea950923ba1c689c4c9a0000315e2894613580ce35b64853/omega_core-0.3.1-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:006de7cf20fe2680ef4505d069e5e6eea8e9f02cb9d02b9d8cedd8d74d9b9da5", size = 48240512, upload-time = "2026-12-23T02:24:31.142Z" },
+    { url = "https://files.pythonhosted.org/packages/ae/e1/901a40a36cef90cc9cc4921ff0497f03dcd642363b366d099705191c183d/omega_core-0.3.1-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:50bdb9aed94770af3bdad2aac2d4d818967ca9e5abbf706844584756a9e35871", size = 49611116, upload-time = "2026-12-23T02:24:36.577Z" },
+    { url = "https://files.pythonhosted.org/packages/67/21/972828c363d8c1aa6c422bb5c8df6089e834503928022c0b1718622d7fa6/omega_core-0.3.1-py3-none-win_amd64.whl", hash = "sha256:81c416f7c109503c3b624eef1ba9d88d77cd7dfb74eabedd12062a37c371c5f6", size = 49606178, upload-time = "2026-12-23T02:24:41.27Z" },
+    { url = "https://files.pythonhosted.org/packages/e1/fb/086c033272e7e5ee1c6c192a76704e64931e20ccf716f1a795abf1d15333/omega_core-0.3.1-py3-none-win_arm64.whl", hash = "sha256:fb58675626365f1a817ac38ffa919ce7f7e75ba61cdc58e660134c64974428cc", size = 48085475, upload-time = "2026-12-23T02:24:46.218Z" },
 ]
 
 [[package]]

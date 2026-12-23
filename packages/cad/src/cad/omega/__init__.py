@@ -1,6 +1,6 @@
 """``cad.omega``: the omega integration -- our code that runs omega-core's ``gsl``, the compiler and mesher of GSL,
 Gradient Control Laboratories' language for implicit (signed-distance) models (its extra, ``cad[omega]``: the
-``omega-core`` wheel, which carries ``gsl`` for macOS, Linux and Windows x86-64 and a standard-library client for its field
+``omega-core`` wheel, which carries ``gsl`` for macOS, Linux and Windows and a standard-library client for its field
 queries, ``omega_core``).
 
 A GSL model is a document type of its own (``cad.gsl``); this is the tool behind it. What ``gsl`` already does
