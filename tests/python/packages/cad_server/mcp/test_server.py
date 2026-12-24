@@ -272,6 +272,22 @@ class TabServerTest(_Session):
         self.assertEqual(self.call("cad_sync", {"view": "v9", "surface": "tab"})["structuredContent"], {"events": []})
         self.assertIn("v9", self.server.views)
 
+    def test_current_and_cached_shells_can_read_the_app_in_ranges(self) -> None:
+        request = {"method": "GET", "url": "http://cad.invalid/app"}
+        headers = {"x-cad-app": self.server._app_token}
+        # A saved shell still uses the original tool and sends an empty body.
+        for tool, extra in (("cad_http_read", {}), ("cad_http", {"body": ""})):
+            with self.subTest(tool=tool), mock.patch("cad_server.assets.cad_app_code", return_value=b"export {};") as app:
+                first = self.call(tool, {**request, **extra, "headers": {**headers, "range": "bytes=0-5"}})["structuredContent"]
+                self.assertEqual(first["status"], 206)
+                rest = {"range": "bytes=6-9", "if-range": first["headers"]["etag"]}
+                denied = self.call(tool, {**request, **extra, "headers": rest})
+                self.assertEqual(denied["structuredContent"], {"refused": "capability"})
+                last = self.call(tool, {**request, **extra, "headers": {**headers, **rest}})["structuredContent"]
+                self.assertEqual(last["status"], 206)
+                self.assertEqual(base64.b64decode(first["body"]) + base64.b64decode(last["body"]), b"export {};")
+                app.assert_called_once()
+
     def test_read_only_http_checks_the_capability_and_rejects_writes_before_routing(self) -> None:
         headers = {"x-cad-app": self.server._app_token, **GUARDED}
         request = {"url": "http://cad.invalid/api/v1/server", "method": "GET"}
@@ -291,6 +307,7 @@ class TabServerTest(_Session):
         with mock.patch.object(self.server.tunnel, "serve") as route:
             for args in ({"method": "POST"}, {"method": "PUT"}, {"method": "PATCH"}, {"method": "DELETE"},
                          {**load, "method": "PATCH"}, {**load, "url": documents + "/part/exports"},
+                         {**load, "url": documents + "/model/part/preview"},
                          {**load, "url": documents + "/../local/update"},
                          {"method": "post"}, {"method": "GET", "body": "e30="}, {}):
                 with self.subTest(args=args):

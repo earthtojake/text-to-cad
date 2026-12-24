@@ -497,7 +497,13 @@ nothing shows it again in the next view).
 ## Protocol migration
 
 `cad_http_read` is additive. A cached protocol 9 shell can still read the app through
-`cad_http`. A host that keeps that shell may still ask for approval until it reloads the resource.
+`cad_http`. T3 Code saves the shell with the original tool result, so reopening an old
+card can still prompt for each part of `/app`. Open a new CAD card after updating to
+use the new shell. The host must have the updated tool list.
+
+In T3, files viewed only in a card may be absent from Recents and missing thumbnails
+stay blank until another viewer saves them. Parameter previews can run the model's
+script, so they still use `cad_http` and may prompt as a slider moves.
 
 `cad_http` is app-only, as the page's other tools are: agents no longer read or turn
 off telemetry through it (the person does, in the menu or with `cad telemetry`). The
