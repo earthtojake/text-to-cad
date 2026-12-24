@@ -1,6 +1,6 @@
 """The CAD app as a host keeps it (``cad_server.mcp.ui``): the resource is the shell, addressed by the
 engine's release and its build, and the app it loads is the engine's own (``GET /app``),
-read through the call a card's host carries back (``cad_http``) as any viewer route is."""
+read through the call a card's host carries back (``cad_http_read``)."""
 
 from __future__ import annotations
 

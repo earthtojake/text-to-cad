@@ -237,7 +237,7 @@ export default function App({ bridge, server, launch: initial, presentation = 't
       sync.focus();
     },
   }), [sync]);
-  // Everything else the view asks of the server travels as viewer requests over `cad_http`: its
+  // Everything else the view asks of the server travels as viewer requests over the HTTP tunnel: its
   // model, the library, Open, Reveal and the person's settings. The client polls
   // nothing: the sync says when the file's catalog entry moved. Reached directly, with no sync, it reads its catalog
   // again itself while the view is seen; a hidden one asks nothing.

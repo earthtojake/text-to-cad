@@ -153,13 +153,15 @@ what it knows of itself, and answers with what the API said. So whoever holds a 
 the project a report, as the person can, and nothing more.
 
 **The CAD app in agent hosts.** The page's own tools (`cad_sync`,
-`cad_capture_reply` and `cad_http`, its requests of the viewer's routes) need a
+`cad_capture_reply`, `cad_http_read` and `cad_http`) need a
 capability, one for each host connection. The server delivers it in tool-result metadata, which
 MCP Apps hosts keep out of the model's context; to Cursor, which hands its card no result
 metadata, in the metadata of the tool that opens the card (`cad_show`), which Cursor hands the
 card and keeps out of what its agent reads of the tool. The server refuses a call without it
 before anything routes the request: no host is trusted to keep the page's tools from the model.
-Agents reach none of the viewer's routes.
+Agents reach none of the viewer's routes. The server limits the read-only tool to bodyless
+GET and HEAD requests and the exact document load endpoint (`POST /api/v1/documents`).
+The viewer checks the same guard header and path or id as for a browser load.
 The page answers only messages from its host's window.
 
 **Files from others.** A STEP, xbf, GLB, STL, 3MF, DXF, URDF, SRDF, KiCad board or

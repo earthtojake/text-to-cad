@@ -7,6 +7,7 @@ import type { ViewerHost, ViewerLinks } from '@cad/ui/host';
 import type { ModelLibrarySource } from '@cad/ui/library';
 import type { TabStore } from '@cad/ui/tab-store';
 import type { Bridge } from './host/bridge';
+import { promptsForWrites } from './host/channel';
 import { frameClipboard } from './host/clipboard';
 import type { LiveRegistry } from './host/live';
 import { createChatPromptContext, type ChatReach } from './host/prompt';
@@ -28,7 +29,7 @@ export interface ViewReporter {
  * or with none, the home (the library, and Open) — under the navbar: its logo (Home, a button), the
  * panel's toggle, Back and Forward, the file's name and its ⋯ (Copy path, and Open in › Browser and
  * the file manager), and at the right Donate, Discord, the Settings cog and the host's Full size. A view shows what is
- * opened in place, and adds what it shows to the library. Everything differs by data — what a Quick Edit can do in the chat, whether
+ * opened in place, and can add what it shows to the library. Everything differs by data — what a Quick Edit can do in the chat, whether
  * the view has a home — never by where the view is.
  *
  * Codex's file handler (`surface: file`, `alone`) shows its file alone, under the same navbar: the host's own file
@@ -44,7 +45,7 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
    * it; nothing shown later changes it.
    */
   alone?: boolean;
-  /** The CAD client over `cad_http`: the viewer's routes, the library, Open and Reveal among them. */
+  /** The CAD client over the HTTP tunnel: the viewer's routes, the library, Open and Reveal among them. */
   client: CadClient;
   /** Its fetch, for the files a Quick Edit makes. */
   tunnel: typeof fetch;
@@ -148,23 +149,25 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   const viewerHistory = useMemo(() => homed ? {
     canGoBack: history.index > 0, canGoForward: history.index < history.entries.length - 1, back, forward,
   } : undefined, [homed, history, back, forward]);
+  // A background report or library update must never open an approval dialog.
+  const backgroundWrites = !promptsForWrites(bridge.hostInfo);
   const host = useMemo<Omit<ViewerHost, 'navigation'>>(() => ({
     files: source, fileActions, clipboard: frameClipboard, promptContext, promptFiles, links,
     // A Quick Edit copied, queued or sent, counted by the CAD app's server for its telemetry.
-    usage: { used: feature => { if (feature === 'quickEdit') client.reportActivity({ quickEdit: true }); },
+    usage: backgroundWrites ? { used: feature => { if (feature === 'quickEdit') client.reportActivity({ quickEdit: true }); },
       // The controls a person used, and how long a tool was up, counted by the shared viewer.
-      controls: counts => client.reportActivity({ controls: counts }) },
+      controls: counts => client.reportActivity({ controls: counts }) } : undefined,
     environment: { colorScheme, locale, platform },
     // Send feedback and Report bug: the report goes to the CAD app's server the way every request does (the frame
     // reaches nothing else), and the server sends it on to text-to-cad's API.
     feedback: { send: report => client.feedback(report), context: () => client.feedbackContext() },
-  }), [client, source, fileActions, promptContext, promptFiles, links, colorScheme, locale, platform]);
+  }), [client, source, fileActions, promptContext, promptFiles, links, colorScheme, locale, platform, backgroundWrites]);
 
   // Every view is under the navbar, the file handler's too: it carries the host's controls and the panels' toggles.
-  // The file on screen joins the library every CAD view shares, with its picture.
+  // Explicit library changes still go through library.change.
   return <CadViewer client={client} host={host} tabStore={tabStore} live={live} file={file} onShow={navigate}
-    onShown={path => { if (path) void client.changeRecents({ action: 'open', path }).catch(() => {}); }}
+    onShown={backgroundWrites ? path => { if (path) void client.changeRecents({ action: 'open', path }).catch(() => {}); } : undefined}
     library={library} appSettings={appSettings} colorScheme={theme} language={language} history={viewerHistory} whatsNew={whatsNew}
     fullSize={fullSize} update={update} alert={alert}
-    onThumbnail={(png, pictured) => client.keepThumbnail(png, pictured)} />;
+    onThumbnail={backgroundWrites ? (png, pictured) => client.keepThumbnail(png, pictured) : undefined} />;
 }

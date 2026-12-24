@@ -23,7 +23,7 @@ from .views import ViewRegistry
 
 IDLE = 3600.0
 # The tools a CAD page calls of its own, never an agent: an update's drain does not wait for them.
-PAGE_TOOLS = frozenset({"cad_http", "cad_sync", "cad_capture_reply"})
+PAGE_TOOLS = frozenset({"cad_http", "cad_http_read", "cad_sync", "cad_capture_reply"})
 
 
 @dataclass

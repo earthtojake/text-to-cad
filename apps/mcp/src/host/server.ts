@@ -8,8 +8,8 @@ import { refusalOf } from './unreachable.js';
  * The launch/view protocol this page speaks with `cad-mcp` (its `PROTOCOL`): a launch names a
  * model by its absolute path (`page: viewer`) or the home (`page: home`), and carries what the page
  * needs to start on it alone; a view makes one call a second (`cad_sync`) and reaches the viewer's
- * routes through `cad_http`. Every one of the page's calls carries its app capability (the launch's
- * `dev.texttocad/httpToken`, or in Cursor its launching tool's: `host/capability.ts`): `cad_http` as a
+ * routes through the HTTP tunnel. Every one of the page's calls carries its app capability (the launch's
+ * `dev.texttocad/httpToken`, or in Cursor its launching tool's: `host/capability.ts`): both HTTP tools as a
  * header, `cad_sync` and `cad_capture_reply` as `app`.
  */
 export const PROTOCOL = 9;
@@ -108,8 +108,14 @@ export function createServer(bridge: Pick<Bridge, 'callTool'>, appToken: string,
     reply: (requestId: string, reply: { png?: string; error?: string }) =>
       call('cad_capture_reply', { requestId, ...reply, app: appToken }),
     /** One request to the viewer's routes (`host/tunnel.ts`): everything else the page asks of the server. */
-    http: (args: { method: string; url: string; headers: Record<string, string>; body: string }, options?: CallOptions) =>
-      call<HttpReply>('cad_http', { ...args, headers: { ...args.headers, 'x-cad-app': appToken } }, options),
+    http: (args: { method: string; url: string; headers: Record<string, string>; body: string }, options?: CallOptions) => {
+      const { method, url } = args;
+      const headers = { ...args.headers, 'x-cad-app': appToken };
+      if (method === 'GET' || method === 'HEAD') return call<HttpReply>('cad_http_read', { method, url, headers }, options);
+      // The engine reads a document by path or id, polling this same route during a STEP import.
+      const load = method === 'POST' && url === 'http://cad.invalid/api/v1/documents';
+      return call<HttpReply>(load ? 'cad_http_read' : 'cad_http', { ...args, headers }, options);
+    },
   };
 }
 export type Server = ReturnType<typeof createServer>;

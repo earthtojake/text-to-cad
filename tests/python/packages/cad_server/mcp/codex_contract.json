@@ -597,6 +597,55 @@
    },
    "annotations": {
     "destructiveHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
+   "description": "GET or HEAD without a body, or POST /api/v1/documents to load a document by path or id.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "body": {
+      "description": "Base64-encoded request body.",
+      "type": "string"
+     },
+     "headers": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "method": {
+      "enum": [
+       "GET",
+       "HEAD",
+       "POST"
+      ],
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "method",
+     "url",
+     "headers"
+    ],
+    "type": "object"
+   },
+   "name": "cad_http_read",
+   "title": "Read CAD viewer data"
+  },
+  {
+   "_meta": {
+    "ui": {
+     "visibility": [
+      "app"
+     ]
+    }
+   },
+   "annotations": {
+    "destructiveHint": false,
     "idempotentHint": false,
     "openWorldHint": true,
     "readOnlyHint": false

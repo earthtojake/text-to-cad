@@ -168,7 +168,7 @@ the engine's own document reads, in process: structure, one buffer per part, ele
 groups, volume, look, environment image and version wait. There is no network relay or separate viewer port.
 The web page uses bounded version waits; the MCP page asks with `wait=0` so a
 version check occupies no host call slot while waiting for an edit. The same
-router handles reads tunneled through `cad_http`, in process. Document buffers
+router handles reads tunneled through `cad_http_read`, in process. Document buffers
 and routes retain the raw-file response headers and engine authentication.
 The wire format is the engine's **Wire format** page
 (`packages/cad/src/cad_server/engine/docs/wire-format.md`).
