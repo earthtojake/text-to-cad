@@ -10,8 +10,8 @@
     "check:deployed": "node scripts/check-deployed.mjs"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.10.4",
+    "@cloudflare/vitest-plugin": "1.13.0",
     "vitest": "5.1.2",
-    "wrangler": "4.171.1"
+    "wrangler": "4.176.0"
   }
 }
