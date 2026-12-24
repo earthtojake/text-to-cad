@@ -7,6 +7,7 @@ import type { ViewerHost, ViewerLinks } from '@cad/ui/host';
 import type { ModelLibrarySource } from '@cad/ui/library';
 import type { TabStore } from '@cad/ui/tab-store';
 import type { Bridge } from './host/bridge';
+import { promptsForWrites } from './host/channel';
 import { frameClipboard } from './host/clipboard';
 import type { LiveRegistry } from './host/live';
 import { createChatPromptContext, type ChatReach } from './host/prompt';
@@ -148,25 +149,25 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   const viewerHistory = useMemo(() => homed ? {
     canGoBack: history.index > 0, canGoForward: history.index < history.entries.length - 1, back, forward,
   } : undefined, [homed, history, back, forward]);
+  // A background report or library update must never open an approval dialog.
+  const backgroundWrites = !promptsForWrites(bridge.hostInfo);
   const host = useMemo<Omit<ViewerHost, 'navigation'>>(() => ({
     files: source, fileActions, clipboard: frameClipboard, promptContext, promptFiles, links,
     // A Quick Edit copied, queued or sent, counted by the CAD app's server for its telemetry.
-    usage: { used: feature => { if (feature === 'quickEdit') client.reportActivity({ quickEdit: true }); },
+    usage: backgroundWrites ? { used: feature => { if (feature === 'quickEdit') client.reportActivity({ quickEdit: true }); },
       // The controls a person used, and how long a tool was up, counted by the shared viewer.
-      controls: counts => client.reportActivity({ controls: counts }) },
+      controls: counts => client.reportActivity({ controls: counts }) } : undefined,
     environment: { colorScheme, locale, platform },
     // Send feedback and Report bug: the report goes to the CAD app's server the way every request does (the frame
     // reaches nothing else), and the server sends it on to text-to-cad's API.
     feedback: { send: report => client.feedback(report), context: () => client.feedbackContext() },
-  }), [client, source, fileActions, promptContext, promptFiles, links, colorScheme, locale, platform]);
+  }), [client, source, fileActions, promptContext, promptFiles, links, colorScheme, locale, platform, backgroundWrites]);
 
   // Every view is under the navbar, the file handler's too: it carries the host's controls and the panels' toggles.
-  // T3 restores cards on thread open and asks for each write. Don't update Recents or its
-  // thumbnails in the background there. Explicit library changes still go through library.change.
-  const remember = bridge.hostInfo?.name !== 't3-code';
+  // Explicit library changes still go through library.change.
   return <CadViewer client={client} host={host} tabStore={tabStore} live={live} file={file} onShow={navigate}
-    onShown={remember ? path => { if (path) void client.changeRecents({ action: 'open', path }).catch(() => {}); } : undefined}
+    onShown={backgroundWrites ? path => { if (path) void client.changeRecents({ action: 'open', path }).catch(() => {}); } : undefined}
     library={library} appSettings={appSettings} colorScheme={theme} language={language} history={viewerHistory} whatsNew={whatsNew}
     fullSize={fullSize} update={update} alert={alert}
-    onThumbnail={remember ? (png, pictured) => client.keepThumbnail(png, pictured) : undefined} />;
+    onThumbnail={backgroundWrites ? (png, pictured) => client.keepThumbnail(png, pictured) : undefined} />;
 }

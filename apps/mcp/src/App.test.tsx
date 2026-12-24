@@ -130,13 +130,15 @@ it.each(['inline', 'fullscreen'] as const)('an inline host in %s mode keeps the 
   expect(frame.style.getPropertyValue('--cad-viewport-corner-right')).toBe('');
 });
 
-it('restoring a T3 card skips background library writes but keeps explicit changes', async () => {
+it('a T3 card skips background library writes and usage reports but keeps explicit changes', async () => {
   const { bridge, server } = host({});
   const path = '/work/parts/a.stl';
   render(<App bridge={{ ...bridge, hostInfo: { name: 't3-code' } } as any} server={server as any}
     launch={{ ...home, page: 'viewer', model: path }} />);
   expect(viewer.props!.onShown).toBeUndefined();
   expect(viewer.props!.onThumbnail).toBeUndefined();
+  // The viewer counts time in Select even when the model is idle, reporting once a minute.
+  expect(viewer.props!.host.usage).toBeUndefined();
   await viewer.props!.library!.change('pin', { path } as any);
   expect(server.asked('/api/v1/documents').filter(Boolean)).toEqual([{ action: 'pin', path }]);
 });

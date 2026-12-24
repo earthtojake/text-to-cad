@@ -326,8 +326,9 @@ the launch's `_meta` first (`host/capability.ts`).
   T3 Code ask for approval per tool call. The app uses `cad_http_read` for GET and HEAD
   and for loading a document by path or id (`POST /api/v1/documents`, including import
   progress). The server enforces that list. All other requests use `cad_http`.
-  T3 Code restores cards when a thread opens, so those cards skip automatic writes to
-  Recents and its thumbnails. Explicit library changes still use `cad_http`.
+  T3 Code restores cards when a thread opens. To avoid prompts on restore and every
+  minute a tool is active, those cards skip automatic Recents and thumbnail updates
+  and the page's usage and crash reports. Explicit library changes still use `cad_http`.
   The server hands requests to the viewer's own router,
   over its own model library and analytics. Everything the page asks of the
   server travels this way, as the web page asks its own: the models -- a STEP's
