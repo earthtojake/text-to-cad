@@ -19,7 +19,8 @@ it('the shell reads the engine\'s app through the call the host carries, a part 
   // The tunnel asks for 4 MiB a part: here a part is four bytes, as the server cuts them.
   const text = await viaTunnel({ callTool } as any, 'capability');
   expect(text).toBe(code);
-  expect(callTool.mock.calls[0][0]).toBe('cad_http');
+  expect(callTool.mock.calls.map(([name]) => name)).toEqual(['cad_http_read', 'cad_http_read', 'cad_http_read']);
+  expect(callTool.mock.calls.every(([, args]) => !('body' in args))).toBe(true);
   expect(callTool.mock.calls[0][1]).toMatchObject({ method: 'GET', url: `http://cad.invalid${APP_ROUTE}`,
     headers: { 'x-cad-app': 'capability' } });
   expect(callTool.mock.calls.slice(1).every(([, args]) => args.headers['if-range'] === '"e1"')).toBe(true);
@@ -44,7 +45,7 @@ it('where the host carries no call, the shell reads the app from the engine with
 });
 
 it('a card its host carries no call for, and that cannot read the engine either, says so and links the page (#797)', async () => {
-  // The Claude app's Code tab on Windows refuses the card's cad_http and blocks its fetch of the loopback engine
+  // The Claude app's Code tab on Windows refuses the card's cad_http_read and blocks its fetch of the loopback engine
   // (ERR_BLOCKED_BY_CLIENT): the card once showed the fetch's own "Failed to fetch" and nothing else.
   const launch = { protocol: 9, page: 'viewer' as const, model: 'd5e6', browser: 'http://127.0.0.1:3245/d5e6?token=day-link',
     engine: 'http://127.0.0.1:3245' };

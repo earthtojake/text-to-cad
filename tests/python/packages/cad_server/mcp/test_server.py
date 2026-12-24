@@ -272,6 +272,32 @@ class TabServerTest(_Session):
         self.assertEqual(self.call("cad_sync", {"view": "v9", "surface": "tab"})["structuredContent"], {"events": []})
         self.assertIn("v9", self.server.views)
 
+    def test_read_only_http_checks_the_capability_and_rejects_writes_before_routing(self) -> None:
+        headers = {"x-cad-app": self.server._app_token, **GUARDED}
+        request = {"url": "http://cad.invalid/api/v1/server", "method": "GET"}
+        for bad, reason in (({}, "capability"), ({"x-cad-app": "other"}, "stale")):
+            refused = self.call("cad_http_read", {**request, "headers": bad})
+            self.assertEqual(refused["structuredContent"], {"refused": reason})
+        for method in ("GET", "HEAD"):
+            reply = self.call("cad_http_read", {**request, "method": method, "headers": headers})
+            self.assertEqual(reply["structuredContent"]["status"], 200)
+            self.assertEqual(bool(reply["structuredContent"]["body"]), method == "GET")
+        documents = "http://cad.invalid/api/v1/documents"
+        load = {"method": "POST", "url": documents, "body": base64.b64encode(json.dumps({"path": self.bracket}).encode()).decode()}
+        unguarded = self.call("cad_http_read", {**load, "headers": {"x-cad-app": self.server._app_token}})
+        self.assertEqual(unguarded["structuredContent"]["status"], 403)
+        opened = self.call("cad_http_read", {**load, "headers": headers})
+        self.assertEqual(opened["structuredContent"]["status"], 201)
+        with mock.patch.object(self.server.tunnel, "serve") as route:
+            for args in ({"method": "POST"}, {"method": "PUT"}, {"method": "PATCH"}, {"method": "DELETE"},
+                         {**load, "method": "PATCH"}, {**load, "url": documents + "/part/exports"},
+                         {**load, "url": documents + "/../local/update"},
+                         {"method": "post"}, {"method": "GET", "body": "e30="}, {}):
+                with self.subTest(args=args):
+                    result = self.call("cad_http_read", {"url": "/api/v1/settings", "headers": headers, **args})
+                    self.assertTrue(result["isError"])
+            route.assert_not_called()
+
     def test_the_catalog_names_every_surface_and_keeps_page_tools_from_the_agent(self) -> None:
         tools = {tool["name"]: tool for tool in self.server.handle("tools/list", {}, None)["tools"]}
         meta = {name: tool.get("_meta", {}) for name, tool in tools.items()}
@@ -282,8 +308,8 @@ class TabServerTest(_Session):
         self.assertEqual(agent, {"cad_open", "cad_show", "cad_view", "cad_screenshot"})
         # The page's own: its sync, its answer to a capture, and the viewer's routes, which carry the rest.
         page = {name for name, value in meta.items() if value.get("ui", {}).get("visibility") == ["app"]} - set(entrypoints)
-        self.assertEqual(page, {"cad_sync", "cad_capture_reply", "cad_http"})
-        # All but the page's requests (its library, settings and telemetry answer among them) read.
+        self.assertEqual(page, {"cad_sync", "cad_capture_reply", "cad_http_read", "cad_http"})
+        # Only the tool that can change the library, settings or telemetry answer needs approval.
         self.assertEqual([name for name, tool in tools.items() if not tool["annotations"]["readOnlyHint"]], ["cad_http"])
         uri = tools["cad_home"]["_meta"]["ui"]["resourceUri"]
         self.assertRegex(uri, r"^ui://cad/[0-9A-Za-z.+_-]+/[0-9a-f]{16}/app\.html$")
@@ -1290,7 +1316,7 @@ class NoToolsTest(_Session):
         self.assertEqual(self.server.handle("tools/list", {}, None), {"tools": []})
         self.assertEqual(len(self.server.handle("resources/list", {}, None)["resources"]), 1)
         self.assertEqual(self.server.handle("ping", {}, None), {})
-        for name in ("cad_show", "cad_open", "cad_sync", "cad_http"):
+        for name in ("cad_show", "cad_open", "cad_sync", "cad_http", "cad_http_read"):
             with self.subTest(name=name), self.assertRaises(RpcError):
                 self.call(name, {"source": self.bracket, "view": "v", "surface": "tab", "method": "GET", "url": "/"})
         self.assertEqual(self.opened, [])

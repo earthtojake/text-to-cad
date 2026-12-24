@@ -28,7 +28,7 @@ export interface ViewReporter {
  * or with none, the home (the library, and Open) — under the navbar: its logo (Home, a button), the
  * panel's toggle, Back and Forward, the file's name and its ⋯ (Copy path, and Open in › Browser and
  * the file manager), and at the right Donate, Discord, the Settings cog and the host's Full size. A view shows what is
- * opened in place, and adds what it shows to the library. Everything differs by data — what a Quick Edit can do in the chat, whether
+ * opened in place, and can add what it shows to the library. Everything differs by data — what a Quick Edit can do in the chat, whether
  * the view has a home — never by where the view is.
  *
  * Codex's file handler (`surface: file`, `alone`) shows its file alone, under the same navbar: the host's own file
@@ -44,7 +44,7 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
    * it; nothing shown later changes it.
    */
   alone?: boolean;
-  /** The CAD client over `cad_http`: the viewer's routes, the library, Open and Reveal among them. */
+  /** The CAD client over the HTTP tunnel: the viewer's routes, the library, Open and Reveal among them. */
   client: CadClient;
   /** Its fetch, for the files a Quick Edit makes. */
   tunnel: typeof fetch;
@@ -161,10 +161,12 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   }), [client, source, fileActions, promptContext, promptFiles, links, colorScheme, locale, platform]);
 
   // Every view is under the navbar, the file handler's too: it carries the host's controls and the panels' toggles.
-  // The file on screen joins the library every CAD view shares, with its picture.
+  // T3 restores cards on thread open and asks for each write. Don't update Recents or its
+  // thumbnails in the background there. Explicit library changes still go through library.change.
+  const remember = bridge.hostInfo?.name !== 't3-code';
   return <CadViewer client={client} host={host} tabStore={tabStore} live={live} file={file} onShow={navigate}
-    onShown={path => { if (path) void client.changeRecents({ action: 'open', path }).catch(() => {}); }}
+    onShown={remember ? path => { if (path) void client.changeRecents({ action: 'open', path }).catch(() => {}); } : undefined}
     library={library} appSettings={appSettings} colorScheme={theme} language={language} history={viewerHistory} whatsNew={whatsNew}
     fullSize={fullSize} update={update} alert={alert}
-    onThumbnail={(png, pictured) => client.keepThumbnail(png, pictured)} />;
+    onThumbnail={remember ? (png, pictured) => client.keepThumbnail(png, pictured) : undefined} />;
 }

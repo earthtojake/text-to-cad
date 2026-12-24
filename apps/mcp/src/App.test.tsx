@@ -49,7 +49,7 @@ class Status { constructor(readonly status: number, readonly body: unknown) {} }
 
 /**
  * A host frame and CAD's server, as the page reaches them: its sync, and the viewer's routes over
- * `cad_http`, answered here as the viewer answers them (`answers`, by path; a route without one, as
+ * the HTTP tunnel, answered here as the viewer answers them (`answers`, by path; a route without one, as
  * what the viewer reads for itself, never answers). `asked(path)` is what the page sent each: its
  * JSON body, or null for a read.
  */
@@ -128,6 +128,17 @@ it.each(['inline', 'fullscreen'] as const)('an inline host in %s mode keeps the 
   const { container } = render(<App bridge={bridge as any} server={server as any} launch={home} presentation="inline" />);
   const frame = container.firstElementChild as HTMLElement;
   expect(frame.style.getPropertyValue('--cad-viewport-corner-right')).toBe('');
+});
+
+it('restoring a T3 card skips background library writes but keeps explicit changes', async () => {
+  const { bridge, server } = host({});
+  const path = '/work/parts/a.stl';
+  render(<App bridge={{ ...bridge, hostInfo: { name: 't3-code' } } as any} server={server as any}
+    launch={{ ...home, page: 'viewer', model: path }} />);
+  expect(viewer.props!.onShown).toBeUndefined();
+  expect(viewer.props!.onThumbnail).toBeUndefined();
+  await viewer.props!.library!.change('pin', { path } as any);
+  expect(server.asked('/api/v1/documents').filter(Boolean)).toEqual([{ action: 'pin', path }]);
 });
 
 it("the home's first list came with its launch: a file's card reads its picture by its document's id", async () => {
