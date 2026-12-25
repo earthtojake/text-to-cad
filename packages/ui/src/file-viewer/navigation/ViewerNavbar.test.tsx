@@ -154,6 +154,30 @@ it("leads with the logo over a file and over the home, the panel's toggle after 
   expect(order()).toEqual(['logo', 'Back', 'Forward']);
 });
 
+it('project mode (history={null}) renders zero history buttons, and the logo still goes home', () => {
+  const onHome = vi.fn();
+  render(<ViewerNavbar file="project-1" name="P" onHome={onHome} history={null} panels={null} />);
+  expect(document.querySelectorAll('[data-navbar-history] button')).toHaveLength(0);
+  expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Forward' })).toBeNull();
+  expect(document.querySelector('[data-navbar-panel]')).toBeNull();
+  fireEvent.click(logo()!);
+  expect(onHome).toHaveBeenCalledTimes(1);
+});
+
+it('centres centerTitle over the header, above the controls, and omits it when not provided', () => {
+  const { rerender } = render(<ViewerNavbar file="project-1" name="Bracket project" onHome={() => {}} centerTitle="bracket.step" />);
+  const title = document.querySelector<HTMLElement>('[data-navbar-center-title]')!;
+  expect(title.textContent).toBe('bracket.step');
+  expect(['absolute', 'left-1/2', 'top-1/2', '-translate-x-1/2', '-translate-y-1/2', 'pointer-events-none', 'truncate'].every(cls => title.className.split(' ').includes(cls))).toBe(true);
+  expect(document.querySelector('[data-file-name]')!.textContent).toBe('Bracket project');
+  expect(title.parentElement).toBe(document.querySelector('[data-viewer-navbar]'));
+  rerender(<ViewerNavbar file="project-1" name="Bracket project" onHome={() => {}} />);
+  expect(document.querySelector('[data-navbar-center-title]')).toBeNull();
+  rerender(<ViewerNavbar file={FILE} name="a.step" />);
+  expect(document.querySelector('[data-navbar-center-title]')).toBeNull();
+});
+
 it('counts a press of Home, and of Back and Forward', () => {
   const reports: { control: string; count: number }[][] = [];
   const history = { canGoBack: true, canGoForward: true, back: vi.fn(), forward: vi.fn() };

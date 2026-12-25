@@ -203,7 +203,7 @@ it('draws the view\'s panel toggle in the navbar right after the logo: the same 
   expect(navbar()!.querySelector('[data-navbar-panel]')).toBeNull();
 });
 
-it('draws the home\'s own controls in its navbar on the grid\'s column: the logo, then Recent and its count, at the left, the search and Open at the right; the filter and the layout in a row over the grid', async () => {
+it('draws the home\'s own controls in its navbar on the grid\'s column: the logo, then Home, at the left, the search and Open at the right; the filter and the layout in a row over the grid, Recent in the page body', async () => {
   const user = userEvent.setup();
   const models = [{ path: '/work/a.step', name: 'a.step', folder: '/work', opened: 1, updated: 1, created: null, pinned: false, missing: false, thumbnail: null, pictured: null },
     { path: 'model-1', name: 'bracket', folder: null, opened: 1, updated: 1, created: null, pinned: false, missing: false, thumbnail: null, pictured: null, kind: 'model' }];
@@ -219,9 +219,12 @@ it('draws the home\'s own controls in its navbar on the grid\'s column: the logo
   const home = navbar()!.querySelector<HTMLElement>('[data-navbar-home]')!;
   const left = home.querySelector('[data-navbar-home-left]')!, right = home.querySelector('[data-navbar-home-right]')!;
   expect([left.querySelector('h1')!.textContent, right.querySelector('input')!.getAttribute('aria-label'), within(right as HTMLElement).getByRole('button', { name: 'Open' }) !== null])
-    .toEqual(['Recent2', 'Search models', true]);
+    .toEqual(['Home', 'Search models', true]);
+  // The page body has its own Recent header, with the count, below the filter row.
+  const recent = document.querySelector('[data-library-heading="recent"]')!;
+  expect([recent.textContent, recent.querySelector('.cad-library-count')!.textContent]).toEqual(['Recent2', '2']);
   // On the grid's column at 1440, (1440 − 1128) / 2 + 24 = 180px from either edge, the background full width: the
-  // logo's mark (16px into its row) at 180, "Recent" after it, and Open ending at 180 from the right: the row's left
+  // logo's mark (16px into its row) at 180, "Home" after it, and Open ending at 180 from the right: the row's left
   // padding, and on the right the home's own margin past the row's 8px, so a trailing control keeps the row's end.
   await waitFor(() => expect([navbar()!.style.paddingLeft, navbar()!.style.paddingRight, home.style.marginRight]).toEqual(['172px', '', '172px']));
   const lead = navbar()!.querySelector('nav')!;
@@ -532,8 +535,8 @@ it('puts Open in › Browser and the host\'s own items (Export) in the file menu
 
 // The contract's example (`GET /api/v1/local/open-in`): a model with its script and a STEP its last build wrote.
 const OPEN_IN = { fileManager: 'finder', targets: [
-  { target: 'source', kind: 'script', name: 'bracket.py', present: true, apps: [{ id: 'vscode', name: 'Visual Studio Code' }, { id: 'cursor', name: 'Cursor' }] },
-  { target: 'export:step', kind: 'step', name: 'bracket.step', present: true, apps: [{ id: 'freecad', name: 'FreeCAD' }, { id: 'bambu', name: 'Bambu Studio' }] },
+  { target: 'source', kind: 'script', name: 'bracket.py', present: true, apps: [{ id: 'vscode', name: 'Visual Agent Code' }, { id: 'cursor', name: 'Cursor' }] },
+  { target: 'export:step', kind: 'step', name: 'bracket.step', present: true, apps: [{ id: 'freecad', name: 'FreeCAD' }, { id: 'bambu', name: 'Bambu Agent' }] },
 ] };
 
 it('Open in adds the apps the host has for the document\'s files as the menu opens: the source\'s, each export\'s, then Default app, a separator between groups', async () => {
@@ -563,7 +566,7 @@ it('Open in adds the apps the host has for the document\'s files as the menu ope
   expect(apps).toHaveBeenCalledWith({ path: id, kind: 'file' }, { signal: expect.any(AbortSignal) });
   expect(drawn()).toEqual(['Finder']);
   await act(async () => answer(OPEN_IN));
-  expect(drawn()).toEqual(['Finder', '—', 'Visual Studio Code', 'Cursor', '—', 'FreeCAD (bracket.step)', 'Bambu Studio (bracket.step)', '—', 'Default app']);
+  expect(drawn()).toEqual(['Finder', '—', 'Visual Agent Code', 'Cursor', '—', 'FreeCAD (bracket.step)', 'Bambu Agent (bracket.step)', '—', 'Default app']);
   await user.click(screen.getByRole('menuitem', { name: 'Cursor' }));
   expect(openApp).toHaveBeenLastCalledWith({ path: id, kind: 'file' }, 'source', 'cursor');
   // Asked again at each opening: the answer may have changed.
@@ -584,9 +587,9 @@ it('Open in adds the apps the host has for the document\'s files as the menu ope
   await screen.findByText('shown');
   await openMenu();
   await act(async () => answer({ ...OPEN_IN, targets: [{ ...OPEN_IN.targets[0], present: false }, OPEN_IN.targets[1],
-    { target: 'export:stl', kind: 'stl', name: 'bracket.stl', present: false, apps: [{ id: 'bambu', name: 'Bambu Studio' }] }] }));
-  expect(drawn()).toEqual(['Browser', 'Finder (disabled)', '—', 'Visual Studio Code (disabled)', 'Cursor (disabled)', '—',
-    'FreeCAD (bracket.step)', 'Bambu Studio (bracket.step)', '—', 'Default app (disabled)']);
+    { target: 'export:stl', kind: 'stl', name: 'bracket.stl', present: false, apps: [{ id: 'bambu', name: 'Bambu Agent' }] }] }));
+  expect(drawn()).toEqual(['Browser', 'Finder (disabled)', '—', 'Visual Agent Code (disabled)', 'Cursor (disabled)', '—',
+    'FreeCAD (bracket.step)', 'Bambu Agent (bracket.step)', '—', 'Default app (disabled)']);
   cleanup();
 
   // A STEP file: its own apps; with none detected, Finder and Default app alone.
@@ -691,4 +694,43 @@ it('takes the keyboard as its file is shown, so a tool key works with no press f
   await screen.findByText('shown');
   expect(document.activeElement).toBe(field);
   field.remove();
+});
+
+it('project mode shows the project name in the navbar slot, the empty placeholder and the floating chat', async () => {
+  const chat = { id: 'chat-1', title: 'Chat', messages: [
+    { id: 'm1', role: 'tool', content: JSON.stringify({ id: 'doc-1', name: 'bracket.py' }), toolName: 'run_model' },
+  ] };
+  const agent = {
+    listProjects: async () => [{ id: 'p1', name: 'Bracket project', files: [] }],
+    createProject: async () => ({}),
+    listChats: async () => [chat],
+    createChat: async () => ({ ...chat, id: 'chat-2' }),
+    getChat: async () => chat,
+    runChat: async () => chat,
+    llm: { load: async () => ({ baseURL: 'http://llm.test/v1', model: 'm', hasApiKey: true }) },
+  };
+  render(<FileViewer file={null} host={host as any} renderers={[renderer]} state={{}} onStateChange={() => {}} agent={agent as any} project={{ id: 'p1', name: 'Bracket project' }} />);
+  expect(fileName().textContent).toBe('Bracket project');
+  expect(document.querySelector('[data-navbar-center-title]')).toBeNull();
+  expect(await screen.findByText('Nothing built yet')).toBeTruthy();
+  expect(screen.queryByLabelText('Models')).toBeNull();
+  await userEvent.setup().click(await screen.findByRole('button', { name: 'Show models' }));
+  expect(await screen.findByLabelText('Models')).toBeTruthy();
+  expect(document.querySelector('[data-agent-empty-viewport]')).toBeTruthy();
+  expect(await screen.findByRole('textbox', { name: 'Describe a change or new asset you want to create' })).toBeTruthy();
+  expect(document.querySelector('[data-agent-chat]')).toBeTruthy();
+});
+
+it('project mode with a loaded model centres the model name, keeping the project name at the left', async () => {
+  render(<FileViewer file={FILE} host={host as any} renderers={[renderer]} state={{}} onStateChange={() => {}} project={{ id: 'p1', name: 'Bracket project' }} />);
+  await screen.findByText('shown');
+  expect(fileName().textContent).toBe('Bracket project');
+  expect(document.querySelector<HTMLElement>('[data-navbar-center-title]')!.textContent).toBe('a.step');
+});
+
+it('non-project mode shows no centred title', async () => {
+  open({});
+  await screen.findByText('shown');
+  expect(fileName().textContent).toBe('a.step');
+  expect(document.querySelector('[data-navbar-center-title]')).toBeNull();
 });

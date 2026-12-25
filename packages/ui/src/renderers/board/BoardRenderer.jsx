@@ -771,6 +771,8 @@ function BoardSurface({ view, data }) {
   // gets the board alone; a payload without its index, the picture and its Display alone.
   const failed = Boolean(alert) && !shown;
   const compact = Boolean(view.appearance?.compact);
+  const hideQuickEdit = Boolean(view.appearance?.hideQuickEdit);
+  const hideFilePanel = Boolean(view.appearance?.hideFilePanel);
   const chromeHidden = document.loading || failed;
   const selectMenu = <BoardSelectFilter value={filter} onChange={changeFilter} disabled={!shown} />;
   const { strip, row } = flatViewTools(tools, { colorScheme, shown, selectMenu, selectBadge: filterBadge(filter, BOARD_SELECT_KINDS), t });
@@ -816,7 +818,7 @@ function BoardSurface({ view, data }) {
     onSide: chooseSide, projection: solid ? { value: projection, onChange: value => { controls.used(`projection_${value}`); setProjection(value); } } : null }) : null;
   return (
     <FlatViewFrame surface={BOARD_SURFACE} viewport={viewport} containerRef={containerRef} busy={document.loading || document.updating}
-      file={file} mobile={mobile} compact={compact} chromeHidden={chromeHidden} failed={failed} loading={document.loading} loadingLabel={t("board.text.reading_board")}
+      file={file} mobile={mobile} compact={compact} hideQuickEdit={hideQuickEdit} hideFilePanel={hideFilePanel} chromeHidden={chromeHidden} failed={failed} loading={document.loading} loadingLabel={t("board.text.reading_board")}
       updating={document.updating} updateStatus={{ pending: true, label: t("board.text.updating_board") }} tools={index ? strip : []} toolRow={index ? row : null} viewGroups={viewGroups}
       panel={panel} panelControl={handover.panelControl} toolStack={handover.toolStack} onToolStackChange={handover.changeToolStack} notice={view.notice}
       quickEdit={index ? handover.quickEdit : null} alert={alert} cardAlert={handover.cardAlert} alertDismissal={handover.alertDismissal}

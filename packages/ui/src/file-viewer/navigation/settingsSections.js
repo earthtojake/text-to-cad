@@ -1,4 +1,4 @@
-import { CircleHelp, Heart, Info, Languages, Monitor, Moon, Palette, Shield, Sun } from "lucide-react";
+import { Bot, CircleHelp, Heart, Info, Languages, Monitor, Moon, Palette, Shield, Sun } from "lucide-react";
 import { VIEWPORT_BACKGROUNDS } from "@cad/core/lib/viewportTheme.js";
 import { LOCALES } from "@cad/ui/i18n";
 
@@ -26,6 +26,8 @@ const SCHEME_ICONS = Object.freeze({ system: Monitor, light: Sun, dark: Moon });
  *   | { kind: "select", value: string, options: { value: string, label: string, lang?: string }[], onChange(value: string): void }
  *   | { kind: "link", label: string, href: string, onClick?(event: any): void }
  *   | { kind: "dialog", label: string, open: boolean, onClick(): void }
+ *   | { kind: "text", value: string, inputType?: "text" | "password" | "number", onCommit(value: string): void }
+ *   | { kind: "action", label: string, testingLabel: string, successLabel: string, failureLabel: string, onClick(): Promise<unknown> }
  *   | { kind: "keys", keys: string[] }} SettingControl
  * @typedef {{ id: string, label: string, description?: string, control: SettingControl | null }} SettingRow
  * @typedef {{ heading?: string, rows: SettingRow[] }} SettingGroup
@@ -37,13 +39,17 @@ const SCHEME_ICONS = Object.freeze({ system: Monitor, light: Sun, dark: Moon });
  * what the navbar offers (Privacy, Community), then About. `menu` is what the file viewer hands the navbar:
  * `colorScheme` (the tab's theme), `display` (the person's Background, Navigation and Show grid), `language`,
  * `appSettings` (Telemetry), `community` (navbar visibility) and `links` (the host's About and community links).
+ * `agent` (the host's LLM config, `load`/`save`) adds the Agent section, loaded into `agentConfig` by the
+ * dialog; absent, there is no such section. Text rows save on blur or Enter (`onCommit`), merging one field
+ * into the loaded config — the backend requires baseURL and model on every PUT — and never send an API key
+ * unless one was typed, so a blank key preserves the stored one.
  * `follow` opens a link the host's way (`useFollow`); `used` counts what a change counts (`usage/controls.js`);
  * `feedback`, where the host sends reports (`ViewerHost.feedback`), is About's Send feedback: whether its dialog is
  * open, and how to open it. `mobile`: a phone, whose Help says its gestures and no key.
  * @returns {SettingSection[][]}
  */
-export function settingsSections(menu, { t, follow = undefined, used = () => {}, feedback = null, mobile = false }) {
-  const { colorScheme = null, display = null, language = null, appSettings = [], community = null, links = null, platform = "" } = menu ?? {};
+export function settingsSections(menu, { t, follow = undefined, used = () => {}, feedback = null, mobile = false, agentConfig = null, onAgentConfigChange = () => {} }) {
+  const { colorScheme = null, display = null, language = null, appSettings = [], community = null, links = null, platform = "", agent = null } = menu ?? {};
   const schemes = word => VIEWPORT_BACKGROUNDS.map(value => ({ value, label: value === "system" ? t("appearance.system") : t(`${word}.${value}`), Icon: SCHEME_ICONS[value] }));
   const appearance = [
     { heading: t("settings.interface"), rows: colorScheme ? [{ id: "theme", label: t("menu.theme"), description: t("settings.themeInfo"),
@@ -86,11 +92,51 @@ export function settingsSections(menu, { t, follow = undefined, used = () => {},
     links?.x && handle ? { id: "made-by", label: t("menu.madeBy", { handle }), description: t("settings.madeByInfo"),
       control: { kind: "link", label: t("settings.open"), href: links.x, onClick: follow } } : null,
   ].filter(Boolean);
+  const agentRows = agent && agentConfig ? (() => {
+    const current = { baseURL: String(agentConfig.baseURL ?? ""), model: String(agentConfig.model ?? "") };
+    if (agentConfig.temperature != null) current.temperature = agentConfig.temperature;
+    if (agentConfig.maxTokens != null) current.maxTokens = agentConfig.maxTokens;
+    const commit = (field, raw) => {
+      if (!agent.save) return;
+      let payload = { ...current };
+      if (field === "apiKey") {
+        if (!raw.trim()) return;  // blank keeps the stored key: it is never sent
+        payload.apiKey = raw.trim();
+      } else if (field === "temperature") {
+        const value = Number(raw); if (raw.trim() === "" || Number.isNaN(value)) return; payload.temperature = value;
+      } else if (field === "maxTokens") {
+        const value = Number(raw); if (raw.trim() === "" || !Number.isInteger(value)) return; payload.maxTokens = value;
+      } else {
+        if (!raw.trim()) return; payload[field] = raw.trim();
+      }
+      if (!payload.baseURL || !payload.model) return;
+      void agent.save(payload).then(() => agent.load ? agent.load().then(onAgentConfigChange).catch(() => {})
+        : onAgentConfigChange({ ...agentConfig, ...payload })).catch(() => {});
+    };
+    const text = (id, label, description, value, inputType, field, optional = false) =>
+      ({ id, label, description: optional ? `${description} ${t("agent.optional")}` : description,
+         control: { kind: "text", value, ...(inputType ? { inputType } : {}), onCommit: raw => commit(field, raw) } });
+    const rows = [
+      text("agent-base-url", t("agent.baseUrl"), t("agent.baseUrlInfo"), current.baseURL, undefined, "baseURL"),
+      text("agent-model", t("agent.model"), t("agent.modelInfo"), current.model, undefined, "model"),
+      text("agent-api-key", t("agent.apiKey"), `${t("agent.apiKeyInfo")} ${t(agentConfig.hasApiKey ? "agent.apiKeySet" : "agent.apiKeyUnset")}`,
+        "", "password", "apiKey", true),
+      text("agent-temperature", t("agent.temperature"), t("agent.temperatureInfo"),
+        agentConfig.temperature == null ? "" : String(agentConfig.temperature), "number", "temperature", true),
+      text("agent-max-tokens", t("agent.maxTokens"), t("agent.maxTokensInfo"),
+        agentConfig.maxTokens == null ? "" : String(agentConfig.maxTokens), "number", "maxTokens", true),
+    ];
+    if (agent.test) rows.push({ id: "agent-test", label: t("agent.test"), description: t("agent.testInfo"),
+      control: { kind: "action", label: t("agent.test"), testingLabel: t("agent.testing"),
+        successLabel: t("agent.testOk"), failureLabel: t("agent.testFailed"), onClick: () => agent.test() } });
+    return rows;
+  })() : [];
   const section = (id, label, Icon, groups) => ({ id, label, Icon, groups: groups.filter(group => group.rows.length) });
   return [
     [section("appearance", t("settings.appearance"), Palette, appearance), section("language", t("menu.language"), Languages, [{ rows: languageRows }])],
     [section("privacy", t("settings.privacy"), Shield, [{ rows: privacy }]), section("community", t("settings.community"), Heart, [{ rows: communityRows }])],
-    [section("help", t("settings.help"), CircleHelp, helpGroups({ t, links, follow, platform, mobile })), section("about", t("settings.about"), Info, [{ rows: about }])],
+    [section("agent", t("agent.title"), Bot, [{ rows: agentRows }]),
+     section("help", t("settings.help"), CircleHelp, helpGroups({ t, links, follow, platform, mobile })), section("about", t("settings.about"), Info, [{ rows: about }])],
   ].map(group => group.filter(found => found.groups.length)).filter(group => group.length);
 }
 

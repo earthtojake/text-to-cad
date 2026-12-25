@@ -318,6 +318,9 @@
 .cad-library-thumbnail img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .cad-library-thumbnail > svg { width: 24px; height: 24px; opacity: .7; }
 .cad-library-card .cad-library-thumbnail { width: 100%; aspect-ratio: 330 / 185; border-bottom: 1px solid var(--border); }
+/* A project card's folder, centred on its preview, over the thumbnail or the neutral area. */
+.cad-library-folder-overlay { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; color: #4a4f55; pointer-events: none; }
+.cad-library-folder-overlay svg { width: 32px; height: 32px; opacity: .85; }
 /* A card's format, a small badge at its picture's top-left: on the picture, so light in both themes. */
 .cad-library-format { position: absolute; left: 8px; top: 8px; z-index: 1; height: 16px; padding: 0 5px; border-radius: 4px;
   font-size: var(--cad-text-tiny); line-height: var(--cad-leading-tiny); font-weight: 500; white-space: nowrap; color: #3d4247;
@@ -365,6 +368,10 @@
 .cad-library-row .cad-library-thumbnail img { padding: 2px; box-sizing: border-box; }
 .cad-library-row .cad-library-thumbnail > svg { width: 14px; height: 14px; }
 .cad-library-row .cad-library-actions { right: 8px; top: 50%; transform: translateY(-50%); }
+/* A project's list row: name and status only, no actions, and its folder icon at row size. */
+[data-agent-projects] .cad-library-table { --cad-library-columns: minmax(0, 1fr) 240px; }
+[data-agent-projects] .cad-library-row .cad-library-open { padding-right: 8px; }
+[data-agent-projects] .cad-library-row .cad-library-folder-overlay svg { width: 14px; height: 14px; }
 @container (max-width: 820px) {
   .cad-library-table { --cad-library-columns: minmax(0, 1fr) 80px 72px 104px; }
   .cad-library-table [data-column=created] { display: none; }

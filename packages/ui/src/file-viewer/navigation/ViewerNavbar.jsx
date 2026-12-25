@@ -361,6 +361,9 @@ function PanelToggleButton({ toggle }) {
  * @param {import("../types.js").ViewerHistory | null} [props.history] The view's own history, where the host keeps one: Back and Forward after the logo.
  * @param {string | null} [props.file] The open file, by its absolute path (a document with no file of its own: its id).
  * @param {string} [props.name] The document's name where its path does not give it (a model's).
+ * @param {string} [props.centerTitle] A title centred over the header, above the lead and trail controls (menus
+ *   still above it); drawn only where provided, for example a selected part's name in project mode, whose
+ *   project name stays at the left as `name`.
  * @param {{ platform: import("./entry-menu.js").Platform, capabilities: ReadonlySet<import("./entry-menu.js").EntryAction>, sourceMissing?: boolean,
  *   apps?: (options: { signal: AbortSignal }) => Promise<import("./entry-menu.js").OpenInFiles | null>,
  *   onAction(action: import("./entry-menu.js").EntryAction | "app", app?: { target: string, app: string }): void, items?: import("react").ReactNode } | null} [props.fileMenu]
@@ -378,7 +381,7 @@ function PanelToggleButton({ toggle }) {
  *   controls, as the ⋯'s first rows (`NavbarViewRowsContext`).
  * @param {string} [props.className]
  */
-export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, history = null, file = null, name, fileMenu = null, trailing = null, actions = null, update = null, viewRows = NO_ROWS, panels = null, homeSlots = null, viewSlot = null, className }) {
+export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, history = null, file = null, name, centerTitle, fileMenu = null, trailing = null, actions = null, update = null, viewRows = NO_ROWS, panels = null, homeSlots = null, viewSlot = null, className }) {
   const { t } = useI18n();
   const usage = useControlUsage();
   const onHome = goHome ? () => { usage.used("home"); goHome(); } : goHome;
@@ -409,6 +412,7 @@ export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, his
     <header ref={header} className={cn(NAVBAR_ROW_CLASS, "relative border-border bg-sidebar text-foreground", mobile && "gap-2", className)} data-viewer-navbar="" data-navbar-touch={mobile ? "" : undefined}
       style={homing ? { ...HOME_ROW_STYLE, ...(homeInsets ? { paddingLeft: HOME_ROW_PAD_PX + homeInsets.left } : null) } : undefined}>
       {leadNav}
+      {centerTitle ? <span className="pointer-events-none absolute left-1/2 top-1/2 z-10 max-w-full -translate-x-1/2 -translate-y-1/2 truncate text-center text-sm" data-navbar-center-title="">{centerTitle}</span> : null}
       {/* Over the home: "Recent" and its count after the logo, the search and Open at the column's right. */}
       {homing ? <div className="flex min-w-0 flex-1 items-center justify-between gap-1" data-navbar-home=""
         style={homeInsets?.right ? { marginRight: homeInsets.right } : undefined}>

@@ -67,6 +67,8 @@ export const ViewerNavbar: ComponentType<{
   file?: string | null;
   /** The document's name where its path does not give it (a model's). */
   name?: string;
+  /** A title centred over the header, above the lead and trail controls (menus still above it); only where provided, e.g. a selected part's name in project mode. */
+  centerTitle?: string;
   /**
    * The ⋯ after the name: Copy path, then Open in (Browser, and the file manager by its name), each
    * where `capabilities` has it, then `items` (the host's own: the viewer's Export submenu). None

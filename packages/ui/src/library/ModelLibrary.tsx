@@ -8,6 +8,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from "../primitives/input.jsx";
 import { Spinner } from "../primitives/spinner.jsx";
 import { useI18n } from "../i18n/index.js";
+import { ProjectsSection } from "../agent/ProjectsSection.jsx";
+import type { AgentProject, AgentSource } from "../agent/types.js";
 import type { LibraryLayout } from "../tab-store/tabRecord.js";
 import { DocumentGlyph } from "../file-viewer/navigation/DocumentGlyph.jsx";
 import { entryMenu } from "../file-viewer/navigation/entry-menu.js";
@@ -189,9 +191,10 @@ function Placeholders({ layout }: { layout: LibraryLayout }) {
  * The host's home: the models opened before, from every view, to open again. The viewer's navbar
  * is over it (its logo, which goes back to Recents here, Settings, the host's update and Full size, as over a file). The page is a centred column (1128px at most, on its own 24px gutters). It
  * starts with its control row, one line of 24px controls: at the
- * left "Recent", the page's heading (the Home's one larger text); at the right the type filter ("All ▾": All, Models, Files),
- * there where models and files are both listed, the search, the grid/list switch and, where the host
- * has a chooser, Open, all there with no models yet too. Then the documents, pinned first, as cards (a picture over the kind's
+ * left the type filter ("All ▾": All, Models, Files), there where models and files are both listed, the search, the grid/list switch and, where the host
+ * has a chooser, Open, all there with no models yet too. Under the row, the "Recent" section
+ * header (with its count) above the documents; the navbar over the home, where there is one,
+ * says "Home" instead. Then the documents, pinned first, as cards (a picture over the kind's
  * glyph, the name and its last activity with its verb: "Edited 2m ago", "Viewed 16m ago") or as rows
  * (Name, Updated, Created), every
  * model a card and a row of its own: its name, its glyph and its age, never where it was built
@@ -206,8 +209,10 @@ function Placeholders({ layout }: { layout: LibraryLayout }) {
  * (`wantsPicture`) is handed to `picture`, where the viewer draws one out of sight — one card at a
  * time, each once while the page is up — and the list is read again once one is kept.
  */
-export function ModelLibrary<Model extends LibraryModel>({ library, layout = "grid", onLayoutChange, picture, fileActions }: {
+export function ModelLibrary<Model extends LibraryModel>({ library, layout = "grid", onLayoutChange, picture, fileActions, agent, onOpenProject }: {
   library: ModelLibrarySource<Model>;
+  agent?: AgentSource;
+  onOpenProject?(project: AgentProject): void;
   /** What the host can do with a file on disk (Copy path, Reveal): each file's menu offers it. */
   fileActions?: FileActions;
   /** Grid or list; the host keeps the choice (the tab's settings). */
@@ -298,8 +303,9 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
   };
   const all = (items ?? []).filter(item => !gone.has(item.path));
   const [kind, setKind] = useState<LibraryKind>("all");
-  // Home's navbar (`file-viewer/navbarSlots.js`): "Recent" and its count, the search and Open go there, on the grid's
-  // column; where there is no navbar they stand in the page's own first row.
+  // Home's navbar (`file-viewer/navbarSlots.js`): "Home" and the search and Open go there, on the grid's
+  // column; "Recent" and its count stay in the page body, above the grid. Where there is no navbar the
+  // search and Open stand in the page's own first row.
   const slots = useNavbarSlots();
   // A narrow navbar (under 700px: `styles/globals.css`) shows the search as its icon until it is pressed.
   const [searchOpen, setSearchOpen] = useState(false);
@@ -416,7 +422,12 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
   // Open, the host's chooser: neutral, as every control of the row is (never a filled primary).
   const openButton = (label: string) => <Button variant="outline" size="xs" className="cad-library-pick h-control gap-1.5 px-2.5 text-ui" onClick={pick ?? undefined}>
     <FolderOpen className="size-4" aria-hidden="true" />{label}</Button>;
-  const heading = <h1 className="cad-library-heading" data-library-heading={slots ? "navbar" : "page"}>{t("home.recentFiles")}{items !== null && shown.length ? <span className="cad-library-count">{shown.length}</span> : null}</h1>;
+  // Two headings, never one: the navbar (where there is one) says "Home", with no count; the page body
+  // says "Recent" with its count, above the model grid, whatever the navbar says.
+  const navbarHeading = <h1 className="cad-library-heading" data-library-heading="navbar">{t("home.home")}</h1>;
+  const recentHeading = slots
+    ? <h2 className="cad-library-heading" data-library-heading="recent">{t("home.recentFiles")}{items !== null && shown.length ? <span className="cad-library-count">{shown.length}</span> : null}</h2>
+    : <h1 className="cad-library-heading" data-library-heading="page">{t("home.recentFiles")}{items !== null && shown.length ? <span className="cad-library-count">{shown.length}</span> : null}</h1>;
   // The type filter: the one value dropdown (`primitives/value-dropdown.jsx`), drawn as the row's ghost control.
   const kindMenu: ReactNode = kinds ? <ValueDropdown value={kind} label={t("home.kindsAria")} align={slots ? "start" : "end"}
     options={(["all", "models", "files"] as const).map(value => ({ value, label: t(`home.kind.${value}`) }))}
@@ -444,11 +455,11 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
       {/* Home's controls: in the navbar where there is one (`slots`), else in this row, which keeps the filter and the
           layout either way, 28px, on the grid's column: the row keeps its shape from the first open to the hundredth. */}
       {slots ? <>
-        {slots.left ? createPortal(heading, slots.left) : null}
+        {slots.left ? createPortal(navbarHeading, slots.left) : null}
         {slots.right ? createPortal(<>{search}{pick ? openButton(t("home.open")) : null}</>, slots.right) : null}
       </> : null}
       <div className="cad-library-toolbar" data-library-toolbar={slots ? "filters" : "page"}>
-        {slots ? (kindMenu ?? <span />) : heading}
+        {slots ? (kindMenu ?? <span />) : <span />}
         <div className="cad-library-controls">
           {slots ? null : kindMenu}
           {slots ? null : search}
@@ -456,6 +467,7 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
           {slots || !pick ? null : openButton(t("home.open"))}
         </div>
       </div>
+      <div className="mb-4">{recentHeading}</div>
       {error ? <div className="cad-library-error" role="alert"><p>{error}</p></div> : null}
       {items === null ? <Placeholders layout={layout} />
         : (query || kind !== "all") && all.length && !shown.length ? <p className="cad-library-empty" role="status">{t("home.noMatchingModels")}</p>
@@ -467,6 +479,7 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
             <p className="cad-library-welcome-formats" aria-hidden="true">{WELCOME_FORMATS}</p>
           </div>
             : models}
+      {agent ? <ProjectsSection source={agent} onOpenProject={onOpenProject} models={all} loadThumbnail={model => load(model as Model)} layout={layout} /> : null}
       {confirm}
     </main>
   </div>;
