@@ -135,22 +135,28 @@ def _findings(report: dict) -> list[Finding]:
     """Violations, unconnected items and parity issues, each once (a through-hole
     pad's violation fires per copper layer)."""
     found: list[Finding] = []
+    seen: set[Finding] = set()
     for key, check in (("violations", "violation"), ("unconnected_items", "unconnected"), ("schematic_parity", "parity")):
         for entry in report.get(key) or []:
             items = entry.get("items") or []
             positions = [item.get("pos") for item in items if isinstance(item.get("pos"), dict)]
-            found.append(
-                Finding(
-                    check=check,
-                    severity=str(entry.get("severity", "error")),
-                    type=str(entry.get("type", "")),
-                    description=str(entry.get("description", "")),
-                    items=tuple(str(item.get("description", "")) for item in items),
-                    at=(float(positions[0].get("x", 0.0)), float(positions[0].get("y", 0.0))) if positions else None,
-                    located=tuple(_item(item) for item in items),
-                )
+            finding = Finding(
+                check=check,
+                severity=str(entry.get("severity", "error")),
+                type=str(entry.get("type", "")),
+                description=str(entry.get("description", "")),
+                items=tuple(str(item.get("description", "")) for item in items),
+                at=(float(positions[0].get("x", 0.0)), float(positions[0].get("y", 0.0))) if positions else None,
+                located=tuple(_item(item) for item in items),
             )
-    return list(dict.fromkeys(found))
+            # Itemless, positionless findings (such as copper slivers) carry no identity
+            # to deduplicate by; collapsing them drops distinct slivers on the same layer.
+            if finding.items or finding.at is not None:
+                if finding in seen:
+                    continue
+                seen.add(finding)
+            found.append(finding)
+    return found
 
 
 def _item(item: dict) -> dict:
