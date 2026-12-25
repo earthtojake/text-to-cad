@@ -404,6 +404,8 @@ function DxfSurface({ view, data }) {
   // gets the drawing alone.
   const failed = Boolean(alert) && !shown;
   const compact = Boolean(view.appearance?.compact);
+  const hideQuickEdit = Boolean(view.appearance?.hideQuickEdit);
+  const hideFilePanel = Boolean(view.appearance?.hideFilePanel);
   const chromeHidden = payload.loading || failed;
   const { strip, row } = flatViewTools(tools, { colorScheme, shown, t });
   // The strip's zoom, and the zoom's keys (`useFlatHandover`'s `zoomKeys`).
@@ -421,7 +423,7 @@ function DxfSurface({ view, data }) {
 
   return (
     <FlatViewFrame surface={DRAWING_SURFACE} viewport={viewport} containerRef={containerRef} busy={payload.loading || payload.updating}
-      file={file} mobile={mobile} compact={compact} chromeHidden={chromeHidden} failed={failed} loading={payload.loading} loadingLabel={t("drawing.reading")}
+      file={file} mobile={mobile} compact={compact} hideQuickEdit={hideQuickEdit} hideFilePanel={hideFilePanel} chromeHidden={chromeHidden} failed={failed} loading={payload.loading} loadingLabel={t("drawing.reading")}
       updating={payload.updating} updateStatus={{ pending: true, label: t("drawing.updating") }} tools={strip} toolRow={row}
       panel={panel} panelControl={handover.panelControl} toolStack={handover.toolStack} onToolStackChange={handover.changeToolStack} notice={view.notice}
       quickEdit={handover.quickEdit} alert={alert} cardAlert={handover.cardAlert} alertDismissal={handover.alertDismissal}

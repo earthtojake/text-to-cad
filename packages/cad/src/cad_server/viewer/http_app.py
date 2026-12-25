@@ -334,6 +334,8 @@ class CadApp:
         # the identity this instance announces is the identity of the code it is actually running.
         self.identity_token = identity if identity is not None else identity_token(self.dist_dir)
         self._recents = None
+        self._studio = None
+        self.studio_keys = None  # studio.KeyVault, made with the studio store
         self._picker = None
         # The files this app knows by id (``remember``); the engine's app keeps them in its server.
         self._files: dict[str, str] = {}
@@ -629,6 +631,8 @@ class CadApp:
             return self._export_jobs(request, response, rest)
         if head == "local":
             return self._local(request, response, rest)
+        if head == "studio":
+            return self._studio_routes(request, response, rest)
         raise ApiError(404, f"no route {pathname}", _ROUTES_HINT)
 
     def _methods(self, request, routes: dict) -> None:
@@ -658,6 +662,189 @@ class CadApp:
 
         return {"background": background.read(), "community": community.read(), "grid": grid.read(), "language": language.read(), "navigation": navigation.read(),
                 "telemetry": self._consent(share) if self.analytics is not None else None, "whats_new": whats_new.read()}
+
+    # --- studio: projects, chats, LLM config, agent loop ------------------
+
+    @property
+    def studio(self):
+        """The studio store (``studio.JsonStudioStore``), read lazily from the state dir."""
+        if self._studio is None:
+            from .studio import JsonStudioStore, KeyVault
+
+            self._studio = JsonStudioStore()
+            self.studio_keys = KeyVault(self._studio.root)
+        return self._studio
+
+    @studio.setter
+    def studio(self, store) -> None:
+        self._studio = store
+        if self.studio_keys is None and getattr(store, "root", None) is not None:
+            from .studio import KeyVault
+
+            self.studio_keys = KeyVault(store.root)
+
+    def _studio_routes(self, request, response, rest) -> None:
+        """``/api/v1/studio/*``: projects, chats, LLM config and the agent loop, behind the
+        dispatch's Host check and cross-site POST guard like every other route."""
+        from .studio import StudioError, StudioLLMError, _require_object, _reject_unknown, _validate_name
+
+        def not_found(error: StudioError):
+            raise ApiError(404, str(error), "check the id") from None
+
+        try:
+            head, tail = (rest[0], rest[1:]) if rest else ("", [])
+            if head == "root" and not tail:
+                from .studio import studio_root
+
+                return self._methods(request, {"GET": lambda: send_json(response, 200,
+                        {"root": str(studio_root(self.start))})})
+            if head == "browse" and not tail:
+                from .studio import browse_studio, studio_root
+
+                return self._methods(request, {"GET": lambda: send_json(response, 200,
+                        browse_studio(studio_root(self.start), request.query.get("path") or ""))})
+            if head == "projects" and not tail:
+                def create_project():
+                    self._limit(request, 65536)
+                    payload = _require_object(json.loads(request.body() or b"{}"), "a project")
+                    _reject_unknown(payload, {"name", "files"}, "a project")
+                    return send_json(response, 201, self.studio.create_project(payload.get("name"), payload.get("files")))
+                return self._methods(request, {"GET": lambda: send_json(response, 200, {"projects": self.studio.list_projects()}),
+                                               "POST": create_project})
+            if head == "projects" and len(tail) == 1:
+                def patch_project():
+                    self._limit(request, 65536)
+                    payload = _require_object(json.loads(request.body() or b"{}"), "a project change")
+                    _reject_unknown(payload, {"name", "files"}, "a project change")
+                    return send_json(response, 200, self.studio.update_project(
+                        tail[0], name=payload.get("name"), files=payload.get("files") if "files" in payload else None))
+                return self._methods(request, {
+                    "GET": lambda: send_json(response, 200, self.studio.get_project(tail[0])),
+                    "PATCH": patch_project,
+                    "DELETE": lambda: (self.studio.delete_project(tail[0]), response.send_empty(204))[1]})
+            if head == "projects" and len(tail) == 2 and tail[1] == "chats":
+                def create_chat():
+                    self._limit(request, 8192)
+                    payload = _require_object(json.loads(request.body() or b"{}"), "a chat")
+                    _reject_unknown(payload, {"title"}, "a chat")
+                    return send_json(response, 201, self.studio.create_chat(tail[0], payload.get("title")))
+                return self._methods(request, {"GET": lambda: send_json(response, 200, {"chats": self.studio.list_chats(tail[0])}),
+                                               "POST": create_chat})
+            if head == "chats" and len(tail) == 1:
+                def patch_chat():
+                    self._limit(request, 8192)
+                    payload = _require_object(json.loads(request.body() or b"{}"), "a chat change")
+                    _reject_unknown(payload, {"title"}, "a chat change")
+                    if "title" not in payload:
+                        raise ValueError("a chat change is {\"title\"}")
+                    return send_json(response, 200, self.studio.update_chat(tail[0], title=_validate_name(payload["title"], "title")))
+                return self._methods(request, {
+                    "GET": lambda: send_json(response, 200, self.studio.get_chat(tail[0])),
+                    "PATCH": patch_chat,
+                    "DELETE": lambda: (self.studio.delete_chat(tail[0]), response.send_empty(204))[1]})
+            if head == "chats" and len(tail) == 2 and tail[1] == "messages" and request.method == "POST":
+                self._limit(request, 65536)
+                payload = _require_object(json.loads(request.body() or b"{}"), "a message")
+                _reject_unknown(payload, {"content"}, "a message")
+                return send_json(response, 201, self.studio.append_message(tail[0], "user", payload.get("content")))
+            if head == "chats" and len(tail) == 2 and tail[1] == "run" and request.method == "POST":
+                return self._studio_run(request, response, tail[0])
+            if head == "chats" and len(tail) == 3 and tail[1] == "run" and tail[2] == "stream" and request.method == "POST":
+                return self._studio_run_stream(request, response, tail[0])
+            if head == "llm" and not tail:
+                def put_llm():
+                    self._limit(request, 8192)
+                    from .studio import StudioError, validate_llm_config
+
+                    stored, api_key = validate_llm_config(json.loads(request.body() or b"{}"))
+                    if self.studio_keys is None:
+                        from .studio import KeyVault
+
+                        self.studio_keys = KeyVault(self.studio.root)
+                    try:
+                        # With apiKey: encrypt + persist. Without: preserve the stored key.
+                        stored = self.studio_keys.apply_config(stored, api_key)
+                    except StudioError as error:
+                        raise ApiError(409, str(error), "delete secrets.key and enter the API key again") from None
+                    return send_json(response, 200, {**stored, "hasApiKey": self.studio_keys.has()})
+
+                def get_llm():
+                    try:
+                        has_key = self.studio_keys.has() if self.studio_keys else False
+                    except StudioError as error:
+                        raise ApiError(409, str(error), "delete secrets.key and enter the API key again") from None
+                    return send_json(response, 200, {**(self.studio.get_llm_config() or {}),
+                                                     "hasApiKey": has_key})
+                return self._methods(request, {"GET": get_llm, "PUT": put_llm})
+            raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
+        except StudioError as error:
+            not_found(error)
+
+    def _studio_run_prep(self, request, chat_id):
+        """Parse a run body, append the user message and preflight the LLM config.
+
+        Returns ``(config, api_key)``; raises ``ApiError`` before any response
+        is written, so both the JSON and SSE routes share the refusal behaviour."""
+        from .studio import StudioError, _require_object, _reject_unknown, validate_attachments
+
+        self._limit(request, 8388608)
+        payload = _require_object(json.loads(request.body() or b"{}"), "a run")
+        _reject_unknown(payload, {"content", "attachments"}, "a run")
+        try:
+            attachments = validate_attachments(payload.get("attachments"))
+            self.studio.get_chat(chat_id)
+            self.studio.append_message(chat_id, "user", payload.get("content") or "",
+                                        **({"attachments": attachments} if attachments else {}))
+        except StudioError as error:
+            raise ApiError(404, str(error), "check the id") from None
+        config = self.studio.get_llm_config()
+        if not config or not str(config.get("baseURL") or "").strip() or not str(config.get("model") or "").strip():
+            raise ApiError(409, "LLM not configured: no base URL and model are set",
+                           "set a base URL and model in Settings -> Studio")
+        try:
+            api_key = self.studio_keys.get() if self.studio_keys else None
+        except StudioError as error:
+            raise ApiError(409, str(error), "delete secrets.key and enter the API key again") from None
+        return config, api_key
+
+    def _studio_run(self, request, response, chat_id) -> None:
+        """``POST /api/v1/studio/chats/<id>/run``: append the user message, run the agent loop,
+        answer with the chat. The LLM config and API key must already be set (``PUT /studio/llm``)."""
+        from .studio import AgentLoop, ChatCompletionsClient, StudioLLMError, build_tool_registry
+
+        config, api_key = self._studio_run_prep(request, chat_id)
+        # A missing key alone is not an error: local endpoints may need none. Only a
+        # 401/403 from the provider (mapped in ChatCompletionsClient) is.
+        try:
+            chat = AgentLoop(self.studio, ChatCompletionsClient(config, api_key),
+                             build_tool_registry(self.studio)).run(chat_id, self)
+        except StudioLLMError as error:
+            raise ApiError(502, str(error), "set the API key in Settings -> Studio and try again") from None
+        send_json(response, 200, chat)
+
+    def _studio_run_stream(self, request, response, chat_id) -> None:
+        """``POST /api/v1/studio/chats/<id>/run/stream``: SSE, one event per agent step.
+
+        ``accepted`` right after the user message is stored, then ``assistant`` /
+        ``tool_call`` / ``tool_result`` as the shared loop yields them, ``error``
+        on failure, and ``done`` with the final chat. Preflight refusals (unknown
+        chat, unconfigured LLM, corrupt key) answer as JSON errors before any
+        event, exactly like ``run``."""
+        from .studio import AgentLoop, ChatCompletionsClient, StudioLLMError, build_tool_registry
+
+        config, api_key = self._studio_run_prep(request, chat_id)
+        response.start_sse()
+        response.send_sse("accepted", {"chatId": chat_id})
+        try:
+            for event in AgentLoop(self.studio, ChatCompletionsClient(config, api_key),
+                                   build_tool_registry(self.studio)).stream(chat_id, self):
+                response.send_sse(event.pop("type"), event)
+        except StudioLLMError as error:
+            response.send_sse("error", {"message": str(error)})
+        except Exception as error:  # noqa: BLE001 - headers are gone; an SSE error event is the only channel left
+            response.send_sse("error", {"message": str(error) or type(error).__name__})
+        response.send_sse("done", {"chat": self.studio.get_chat(chat_id)})
+        response.close_connection()
 
     def _change_settings(self, request) -> dict:
         """``PUT /api/v1/settings`` with part of the settings -- ``{"background": {"mode"}}``, ``{"community": {"donate"?, "discord"?}}``, ``{"grid": {"show"}}``,

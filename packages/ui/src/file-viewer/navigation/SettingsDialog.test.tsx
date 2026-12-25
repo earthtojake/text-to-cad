@@ -253,6 +253,39 @@ it('on a phone it is the whole window, its sections a row, ← and → its keys;
   expect(tabs().at(-1)!.getAttribute('aria-selected')).toBe('true');
 });
 
+it('Studio section appears only with a studio capability and a loaded config, and text rows save on blur without an apiKey when blank', async () => {
+  const user = userEvent.setup({ skipHover: true });
+  const t = (key: string) => key;
+  // No capability: no section. Capability but no loaded config: still none.
+  expect(settingsSections(null, { t }).flat().map((section: { id: string }) => section.id)).not.toContain('studio');
+  expect(settingsSections({ studio: { load: async () => ({}), save: async () => ({}) } }, { t }).flat().map((section: { id: string }) => section.id)).not.toContain('studio');
+  const config = { baseURL: 'https://example.test/v1', model: 'm1', temperature: 0.5, maxTokens: 100, hasApiKey: true };
+  const withConfig = settingsSections({ studio: { load: async () => config, save: async () => ({}) } }, { t, studioConfig: config });
+  const studioSection = withConfig.flat().find((section: { id: string }) => section.id === 'studio')!;
+  expect(studioSection.groups.flatMap((group: { rows: { id: string }[] }) => group.rows.map(row => row.id)))
+    .toEqual(['studio-base-url', 'studio-model', 'studio-api-key', 'studio-temperature', 'studio-max-tokens']);
+
+  const load = vi.fn(async () => config);
+  const save = vi.fn(async () => ({ baseURL: config.baseURL, model: 'm2', temperature: 0.5, maxTokens: 100 }));
+  await user.click(settings({ studio: { load, save } }));
+  await user.click(await screen.findByRole('tab', { name: 'Studio' }));
+  expect(rowsShown()).toEqual(['studio-base-url', 'studio-model', 'studio-api-key', 'studio-temperature', 'studio-max-tokens']);
+  // The password field is never prefilled, and says a key is set.
+  const apiKey = within(row('studio-api-key')).getByLabelText('API key');
+  expect([(apiKey as HTMLInputElement).value, (apiKey as HTMLInputElement).type, /one is set/.test(row('studio-api-key').textContent ?? '')]).toEqual(['', 'password', true]);
+  // Editing the model saves on blur, merged with the loaded config and with no apiKey.
+  const model = within(row('studio-model')).getByLabelText('Model') as HTMLInputElement;
+  await user.clear(model); await user.type(model, 'm2'); await user.tab();
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  expect(save.mock.calls[0][0]).toEqual({ baseURL: 'https://example.test/v1', model: 'm2', temperature: 0.5, maxTokens: 100 });
+  expect('apiKey' in save.mock.calls[0][0]).toBe(false);
+  // Typing a key sends it, on blur.
+  await user.type(apiKey, 'secret-key'); await user.tab();
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+  expect(save.mock.calls[1][0].apiKey).toBe('secret-key');
+  cleanup();
+});
+
 it('as data: a row is there only where the host keeps its setting, and a search with no words finds nothing', () => {
   const t = (key: string) => key;
   // Help's rows are no host's: they are there with nothing handed over, the documentation's link aside.

@@ -1,4 +1,4 @@
-import { useContext, useId, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Search, X } from "lucide-react";
 
 import { Dialog, DialogClose as DialogCloseButton, DialogContent, DialogDescription, DialogTitle } from "@cad/ui/primitives/dialog";
@@ -59,7 +59,17 @@ function SettingsCard({ menu, returnFocus }) {
   const sends = Boolean(useContext(ViewerHostContext)?.feedback);
   const [writing, setWriting] = useState(false);
   const feedback = useMemo(() => (sends ? { open: writing, onOpen: () => setWriting(true) } : null), [sends, writing]);
-  const groups = useMemo(() => settingsSections(menu, { t, follow, used: name => usage.used(name), feedback, mobile }), [menu, t, follow, usage, feedback, mobile]);
+  // The Studio section's config, loaded once the dialog opens; until it lands (or without a studio
+  // capability) there is no Studio section. A text row's save reloads it through `onStudioConfigChange`.
+  const [studioConfig, setStudioConfig] = useState(null);
+  useEffect(() => {
+    if (!menu.studio?.load) return undefined;
+    let live = true;
+    menu.studio.load().then(config => { if (live) setStudioConfig(config); }).catch(() => {});
+    return () => { live = false; };
+  }, [menu.studio]);
+  const groups = useMemo(() => settingsSections(menu, { t, follow, used: name => usage.used(name), feedback, mobile,
+    studioConfig, onStudioConfigChange: setStudioConfig }), [menu, t, follow, usage, feedback, mobile, studioConfig]);
   const sections = groups.flat();
   const [chosen, setChosen] = useState(sections[0]?.id ?? null);
   const [query, setQuery] = useState("");
@@ -88,7 +98,7 @@ function SettingsCard({ menu, returnFocus }) {
   const onSearchKey = event => {
     if (event.key !== "Enter") return;
     event.preventDefault();
-    paneRef.current?.querySelector("[data-setting-control] button, [data-setting-control] a, button[data-setting-control], a[data-setting-control]")?.focus();
+    paneRef.current?.querySelector("[data-setting-control] button, [data-setting-control] a, [data-setting-control] input, [data-setting-control] textarea, button[data-setting-control], a[data-setting-control]")?.focus();
   };
   return <DialogContent className={cn(CARD_CLASS, mobile ? PHONE_CLASS : DESKTOP_CLASS)} aria-describedby={undefined} data-settings-dialog=""
     // It opens on its search, so a person can type at once (the X comes first in the order, not first to hand); a
@@ -177,6 +187,27 @@ function Row({ row }) {
   </div>;
 }
 
+/**
+ * A text row's field: edits locally, saves when it loses focus or Enter is pressed — never per
+ * keystroke. The password variant is never prefilled (`control.value` is always "" for it), and a
+ * commit clears the field at once so the blur after an Enter does not save twice.
+ */
+function TextControl({ control, named }) {
+  const [draft, setDraft] = useState(control.value);
+  const lastCommitted = useRef(control.value);
+  useEffect(() => { setDraft(control.value); lastCommitted.current = control.value; }, [control.value]);
+  const commit = () => {
+    if (draft === lastCommitted.current) return;
+    lastCommitted.current = draft;
+    control.onCommit(draft);
+    if (control.inputType === "password") setDraft("");
+  };
+  return <Input type={control.inputType ?? "text"} value={draft} onChange={event => setDraft(event.target.value)}
+    onBlur={commit}
+    onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); commit(); event.currentTarget.blur(); } }}
+    className="h-control w-56 text-ui" {...named} />;
+}
+
 function Control({ control, label, named }) {
   if (control.kind === "switch") {
     return <Switch checked={control.value} disabled={control.disabled} onCheckedChange={checked => control.onChange(checked === true)} {...named} />;
@@ -195,6 +226,7 @@ function Control({ control, label, named }) {
     return <ValueDropdown value={control.value} options={control.options} onChange={control.onChange} label={label} className="min-w-40"
       optionProps={option => (option.lang ? { lang: option.lang } : {})} />;
   }
+  if (control.kind === "text") return <TextControl control={control} named={named} />;
   return <Button asChild variant="outline" size="control">
     <a href={control.href} target="_blank" rel="noreferrer" onClick={control.onClick}>{control.label}<ArrowUpRight aria-hidden="true" /></a>
   </Button>;

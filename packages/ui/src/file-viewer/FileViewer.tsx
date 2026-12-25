@@ -22,6 +22,8 @@ import type { NavbarViewRow } from "./navbarSlots.js";
 import { ViewerAlertSlotContext } from "./alertSlot.js";
 import type { PanelToggles } from "./panelToggles.js";
 import { PANEL_PEEK_ASIDE_CLASS, PANEL_PEEK_CARD_CLASS, PANEL_PEEK_CARD_STYLE, PANEL_PEEK_CONTENT_STYLE, PanelPeekContext, panelPeekMotionClass, usePanelPeek } from "./panelPeek.js";
+import type { PromptReference } from "@cad/core/prompt";
+import { StudioChatWindow } from "../studio/StudioChatWindow.jsx";
 
 class RenderBoundary extends Component<{ children: ReactNode; title: string; onError?: (error: Error) => void }, { error: Error | null }> {
   state = { error: null as Error | null };
@@ -34,14 +36,15 @@ class RenderBoundary extends Component<{ children: ReactNode; title: string; onE
  * The complete file view: one file, by its absolute path, under the one navbar. Its only knowledge
  * of formats comes from registrations. With no file it shows the host's home.
  */
-export function FileViewer({ file, name, filePath = null, host, renderers, state, onStateChange, colorScheme, language, appSettings, history, notice, navbarActions, update, alert = null, fileMenuItems, overlay, onError, presentation, layout }: FileViewerProps) {
+export function FileViewer({ file, name, filePath = null, host, renderers, state, onStateChange, colorScheme, language, appSettings, history, notice, navbarActions, update, alert = null, fileMenuItems, overlay, onError, presentation, layout, studio, project = null, projectModelName }: FileViewerProps) {
   // The language the host names (`environment.locale`): this frame's own strings, and everything
   // drawn under it (`I18nProvider`), the nodes the host hands it included.
   const locale = host.environment.locale;
   const t = translator(locale);
   const source = host.files;
   const onOpenFile = host.navigation.openFile;
-  const appearance = host.environment;
+  // In project mode the Studio chat window is the chat surface, so Quick Edit stays out of the way.
+  const appearance = useMemo(() => ({ ...host.environment, hideQuickEdit: Boolean(project), hideFilePanel: Boolean(project) }), [host.environment, project]);
   const { loaded, key, path, reload } = useFileDocument(file, source, renderers);
   const currentKey = useRef(key);
   currentKey.current = key;
@@ -83,6 +86,11 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const [viewRows, setViewRows] = useState<readonly NavbarViewRow[]>([]);
   const [navActions, setNavActions] = useState<{ key: string; actions: readonly FileNavigationAction[] } | null>(null);
   const onNavigationActionsChange = useCallback((actions: readonly FileNavigationAction[]) => { if (currentKey.current === key) setNavActions({ key, actions }); }, [key]);
+  // The current selection's references, for the Studio chat window (project mode).
+  const [selectionRefs, setSelectionRefs] = useState<{ key: string; references: readonly PromptReference[]; referenceChips: readonly { key: string; label: string; onRemove?: () => void }[] | null; nameReference: ((reference: PromptReference) => string | { name?: string; words?: string; kind?: string }) | null; onClearReferences: (() => void) | null } | null>(null);
+  const onReferencesChange = useCallback((references: readonly PromptReference[], referenceChips: readonly { key: string; label: string; onRemove?: () => void }[] | null, nameReference: ((reference: PromptReference) => string | { name?: string; words?: string; kind?: string }) | null, onClearReferences: (() => void) | null) => {
+    if (currentKey.current === key) setSelectionRefs({ key, references, referenceChips, nameReference, onClearReferences });
+  }, [key]);
   // The file's own alert cards on screen (`alertSlot.js`): while one is, the host's card waits behind it.
   const [fileCards, setFileCards] = useState(0);
   const alertSlot = useCallback(() => {
@@ -139,11 +147,11 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
     if (!shown) return null;
     const Renderer = shown.prepared.Component;
     return <RenderBoundary key={key} title={t("file.displayFailed")} onError={onError}><PanelTogglesContext.Provider value={setPanelToggles}><PanelFrameContext.Provider value={frameSaid}><FilePanelContext.Provider value={filePanel}><Renderer notice={notice} key={key} file={shown.file} source={source}
-      onPreviewChange={onPreviewChange} onReady={onReady} onNavigationActionsChange={onNavigationActionsChange}
+      onPreviewChange={onPreviewChange} onReady={onReady} onNavigationActionsChange={onNavigationActionsChange} onReferencesChange={onReferencesChange}
       onOpenFile={onOpenFile} appearance={appearance}
       state={rendererState} onStateChange={setRendererState} reload={reload} /></FilePanelContext.Provider></PanelFrameContext.Provider></PanelTogglesContext.Provider></RenderBoundary>;
   }, [shown, key, onError, notice, source, onPreviewChange, onReady,
-    onNavigationActionsChange, onOpenFile, appearance, rendererState, setRendererState, filePanel, reload, t, setPanelToggles, frameSaid]);
+    onNavigationActionsChange, onReferencesChange, onOpenFile, appearance, rendererState, setRendererState, filePanel, reload, t, setPanelToggles, frameSaid]);
 
   // The panel before the view is up — the file read, or the view's chunk loading, or the view mounted but its toggle not
   // said yet: the navbar has its toggle from the page's first frame, in the state the view will open it in (the one
@@ -157,7 +165,7 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   // same lines (`panelToggles.js`'s metrics), so nothing moves as the view takes over. A file that will not open has neither.
   const bodyBox = useRef<HTMLDivElement | null>(null);
   const [bodyWidth, setBodyWidth] = useState(0);
-  const pending = Boolean(path) && (loaded.status === "loading" || (loaded.status === "ready" && saidToggles?.key !== key));
+  const pending = Boolean(path) && !project && (loaded.status === "loading" || (loaded.status === "ready" && saidToggles?.key !== key));
   useLayoutEffect(() => {
     const element = bodyBox.current;
     if (!pending || !element) return undefined;
@@ -225,7 +233,15 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   }, [loaded.status, key]);
 
   let body: ReactNode;
-  if (loaded.status === "empty") body = presentation?.home ?? null;
+  if (loaded.status === "empty") body = project
+    ? <div data-studio-empty-viewport="" className="relative h-full min-h-0 w-full overflow-hidden bg-background"
+        style={{ backgroundImage: "linear-gradient(to right, var(--border) 1px, transparent 1px), linear-gradient(to bottom, var(--border) 1px, transparent 1px), radial-gradient(circle at 50% 45%, var(--accent) 0, transparent 55%)", backgroundSize: "32px 32px, 32px 32px, 100% 100%" }}>
+        <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center">
+          <p className="text-foreground">{t("studio.projectEmptyTitle")}</p>
+          <p className="mt-1 text-muted-foreground">{t("studio.projectEmptyBody")}</p>
+        </div>
+      </div>
+    : presentation?.home ?? null;
   else if (loaded.status === "loading") {
     // The host's own cover where it has one (a CAD host's is on the viewport's Background), else the one indicator, in
     // the app's theme: a host that knows no viewport has none to follow.
@@ -301,16 +317,20 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
     navigation: host.navigationGizmo ?? null, grid: host.showGrid ?? null,
   } : null), [host.background, setBackground, backgroundChoice, host.navigationGizmo, host.showGrid]);
   const community = host.community ?? null;
-  const menu = useMemo(() => host.links || appSettings?.length || colorScheme || language || display
-    ? { links: host.links, appSettings, colorScheme, language, display, community, platform: appearance.platform } : null,
-    [host.links, appSettings, colorScheme, language, display, community, appearance.platform]);
+  // Studio's settings capability, where the host hands one: Settings' Studio section.
+  const studioMenu = useMemo(() => studio?.llm ? { load: studio.llm.load, save: studio.llm.save } : undefined, [studio]);
+  const menu = useMemo(() => {
+    const base = host.links || appSettings?.length || colorScheme || language || display
+      ? { links: host.links, appSettings, colorScheme, language, display, community, platform: appearance.platform } : null;
+    return studioMenu ? { ...base, studio: studioMenu } : base;
+  }, [host.links, appSettings, colorScheme, language, display, community, appearance.platform, studioMenu]);
   // The navbar is drawn over every file and over the host's home — there only the logo (which goes to
   // Recents), Back and Forward where the host keeps the view's history, and the host's
   // actions and update button, as over a file — never over a view drawn small with no chrome
   // (`compact`: an offscreen picture), and not while the renderer's Preview is up, which draws its own
   // bar in its place.
   const home = loaded.status === "empty" && Boolean(presentation?.home);
-  const navbar = (Boolean(path) || home) && !appearance.compact && previewing !== key;
+  const navbar = (Boolean(path) || home || Boolean(project)) && !appearance.compact && previewing !== key;
   const homeSlotRefs = useMemo(() => ({ left: setHomeLeft, right: setHomeRight }), []);
   const homeSlots = useMemo(() => (navbar && !path && home ? { left: homeLeft, right: homeRight, recents } : null), [navbar, path, home, homeLeft, homeRight, recents]);
   // The logo: Home where the host has one (`navigation.home`), a link where the home has an address (`homeHref`); over
@@ -322,11 +342,19 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const hostCard = navbar && alert?.card && !fileCards && loaded.status !== "error" ? alert.card : null;
   return <I18nProvider locale={locale}><ViewerMobileContext.Provider value={mobile}><ViewerHostContext.Provider value={host}><ViewerElementContext.Provider value={viewerElement}><NavbarSlotsContext.Provider value={homeSlots}><NavbarViewSlotContext.Provider value={navbar && path ? viewSlot : null}><NavbarViewRowsContext.Provider value={navbar && path ? setViewRows : null}><PanelPeekContext.Provider value={peek}><div className="text-to-cad-file-viewer text-ui font-normal flex h-full min-h-0 min-w-0 flex-col overflow-hidden" ref={bindElement} data-viewer-layout={layout ? undefined : mobile ? "mobile" : "desktop"} data-viewer-pinned-layout={layout} tabIndex={-1}>
     {navbar ? (path
-      ? <ViewerNavbar onHome={host.navigation.home} homeHref={host.navigation.homeHref} menu={menu} history={history} file={navigationPath ?? path} name={shown?.file.name || name} fileMenu={fileMenu} trailing={trailing} actions={navbarActions}
-        update={update} panels={panelToggles} viewSlot={setViewSlot} viewRows={viewRows} />
+      ? <ViewerNavbar onHome={host.navigation.home} homeHref={host.navigation.homeHref} menu={menu} history={project ? null : history} file={project ? project.id : navigationPath ?? path} name={project ? project.name : shown?.file.name || name} centerTitle={project && shown?.file.name ? shown.file.name : undefined} fileMenu={project ? null : fileMenu} trailing={trailing} actions={navbarActions}
+        update={update} panels={project ? null : panelToggles} viewSlot={setViewSlot} viewRows={viewRows} />
+      : project
+      ? <ViewerNavbar onHome={host.navigation.home} homeHref={host.navigation.homeHref} menu={menu} history={null} file={project.id} name={project.name} trailing={trailing} actions={navbarActions}
+        update={update} />
       : <ViewerNavbar onHome={toRecents} homeHref={host.navigation.homeHref} menu={menu} history={history} trailing={trailing} actions={navbarActions} update={update} homeSlots={home ? homeSlotRefs : null} />) : null}
     <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <ViewerAlertSlotContext.Provider value={alertSlot}><div ref={bodyBox} className="min-w-0 flex-1 overflow-hidden">{body}</div></ViewerAlertSlotContext.Provider>
+      {project && studio && navbar ? <StudioChatWindow source={studio} project={project} nameFor={projectModelName} onOpenDocument={(id: string) => onOpenFile?.(id)}
+        references={selectionRefs?.key === key ? selectionRefs.references : []}
+        referenceChips={selectionRefs?.key === key ? selectionRefs.referenceChips : null}
+        nameReference={selectionRefs?.key === key ? selectionRefs.nameReference : null}
+        onClearReferences={selectionRefs?.key === key ? selectionRefs.onClearReferences : null} /> : null}
       {hostCard ? <div className="contents" data-host-alert="">{hostCard}</div> : null}
       {overlay}
     </div>

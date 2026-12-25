@@ -111,7 +111,7 @@ import { VIEWPORT_INSET_PX, VIEWPORT_STACK_BOTTOM, VIEWPORT_TOP_BAR_PX } from ".
  */
 export default function ViewFrame({ rootRef = null, surface = null, className = "", rootHandlers = null, stageColor = undefined,
   canvasBoxRef = null, busy = undefined, children, underlay = null, overlays = null, file, mobile, compact, chromeHidden, failed = undefined, previewing = false, selecting = false,
-  preview = null, tools, toolRow = null, toolStack = null, status = null, panel = null, panelControl = null,
+  preview = null, tools, toolRow = null, toolStack = null, status = null, panel = null, panelControl = null, hideFilePanel = false,
   layout, onLayoutChange, corner = null, column = null, navbar = null, notice = null, quickEdit = null, bottomCentre = null, loading = null, alert = null,
   contextMenu = null, onCanvasPress = null, inspect = null, viewport = null }) {
   const { t } = useI18n();
@@ -152,7 +152,7 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
   // The panel is there from the view's first frame, the file still loading: its kind says it has one (its tabs fill as
   // the file arrives), so neither it nor its toggle comes in late. A load that failed, or a
   // compact host, has none.
-  const has = sided && !(failed ?? chromeHidden) && !compact;
+  const has = sided && !hideFilePanel && !(failed ?? chromeHidden) && !compact;
   const sidebarState = { frameWidth: flat.frameWidth, choice: kept.open, has: has && !mobile, mobile, phoneHas: has };
   const { mode } = sidebarLayout(sidebarState);
   const stateRef = useRef(sidebarState);

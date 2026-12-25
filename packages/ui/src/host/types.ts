@@ -148,5 +148,5 @@ export interface ViewerHost {
    * resolved it (`@cad/ui/i18n`'s `useLanguage`: the person's choice, else what the context
    * infers); one it does not speak, or none, reads English.
    */
-  environment: { colorScheme: 'light' | 'dark'; locale?: string; platform?: string; reducedMotion?: boolean; compact?: boolean };
+  environment: { colorScheme: 'light' | 'dark'; locale?: string; platform?: string; reducedMotion?: boolean; compact?: boolean; hideQuickEdit?: boolean; hideFilePanel?: boolean };
 }

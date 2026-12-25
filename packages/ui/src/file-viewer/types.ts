@@ -2,6 +2,8 @@ import type { ComponentType, ElementType, ReactNode } from "react";
 import type { EntryAction, Platform } from "./navigation/index.js";
 import type { ViewerHost } from "../host/types.js";
 import type { LanguageSetting } from "../i18n/index.js";
+import type { StudioProjectInfo, StudioSource } from "../studio/types.js";
+import type { PromptReference } from "@cad/core/prompt";
 
 export type { LanguageSetting };
 
@@ -173,6 +175,16 @@ export interface RendererViewProps {
   /** The host's notice: the viewport's top-right once the file is on screen, Quick Edit under it. */
   notice?: ReactNode;
   onNavigationActionsChange?: (actions: readonly FileNavigationAction[]) => void;
+  /**
+   * The current selection's references, as they change (a renderer's picks):
+   * FileViewer holds them for the Studio chat window, which shows them as
+   * chips and sends them with the next message. `referenceChips` and
+   * `nameReference` label them as Quick Edit does; `onClearReferences`
+   * clears the selection. Absent where the view has no selection.
+   */
+  onReferencesChange?: (references: readonly PromptReference[], referenceChips: readonly { key: string; label: string; onRemove?: () => void }[] | null,
+    nameReference: ((reference: PromptReference) => string | { name?: string; words?: string; kind?: string }) | null,
+    onClearReferences: (() => void) | null) => void;
   file: FileMetadata;
   source: FileSource;
   /**
@@ -265,6 +277,15 @@ export interface FileViewerProps {
   history?: ViewerHistory;
   /** The host's notice, shown at the viewport's top-right once the file is on screen (`RendererViewProps.notice`). */
   notice?: ReactNode;
+  /**
+   * The Studio backend, where the host has one: Settings' Studio section
+   * through `studio.llm`. Absent, there is no Studio section.
+   */
+  studio?: StudioSource;
+  /** The project on screen, where project mode is entered: its name stands in the navbar, a document it loads shows in place, and the floating chat window overlays the viewport. */
+  project?: StudioProjectInfo | null;
+  /** A loaded document's name by its id, for the project models list; absent, the id's short form stands. */
+  projectModelName?(id: string): string | undefined;
   /**
    * The viewer's layout pinned, for a viewer that is not the page's own (a picture drawn out of sight,
    * `OffscreenPicture.tsx`): neither measured nor said to the page, so its size never changes the page's.

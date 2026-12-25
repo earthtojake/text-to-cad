@@ -609,6 +609,30 @@ it('a host showing the view small gets the model alone: no tools, no view action
   expect(viewportProps.current.viewCube).toBe(false);
 });
 
+it('hideQuickEdit (project mode) hides Quick Edit but keeps the tools', () => {
+  frame({ appearance: { colorScheme: 'light', hideQuickEdit: true } });
+  expect(document.querySelector('[data-quick-edit]')).toBeNull();
+  expect(document.querySelector('[data-quick-edit-row]')).toBeNull();
+  expect(screen.queryByRole('group', { name: 'Interaction tools' })).not.toBeNull();
+  cleanup();
+  // Without the flag Quick Edit is present, as in normal file view.
+  frame({ appearance: { colorScheme: 'light' } });
+  expect(document.querySelector('[data-quick-edit]')).not.toBeNull();
+});
+
+it('hideFilePanel (project mode) hides the docked file panel and its navbar toggle but keeps the tools', () => {
+  frame({ appearance: { colorScheme: 'light', hideFilePanel: true } });
+  expect(document.querySelector('aside[data-flat-panel]')).toBeNull();
+  expect(document.querySelector('[data-panel-peek]')).toBeNull();
+  expect(document.querySelector('[data-navbar-panel]')).toBeNull();
+  expect(screen.queryByRole('group', { name: 'Interaction tools' })).not.toBeNull();
+  cleanup();
+  // Without the flag the file panel and its toggle are present, as in normal file view.
+  frame({ appearance: { colorScheme: 'light' } });
+  expect(document.querySelector('aside[data-flat-panel]')).not.toBeNull();
+  expect(document.querySelector('[data-navbar-panel]')).not.toBeNull();
+});
+
 it("the strip is the tools alone, Preview the navbar's, and the corner the camera's control alone, the display column at mid-right; a tool taken up leaves the column as it is, and Preview puts it away", async () => {
   const user = userEvent.setup({ skipHover: true });
   const { remount } = frame();

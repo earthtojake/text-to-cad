@@ -528,6 +528,8 @@ function SchematicSurface({ view, data }) {
   // ---- the frame ---------------------------------------------------------------
   const failed = Boolean(alert) && !shown;
   const compact = Boolean(view.appearance?.compact);
+  const hideQuickEdit = Boolean(view.appearance?.hideQuickEdit);
+  const hideFilePanel = Boolean(view.appearance?.hideFilePanel);
   const chromeHidden = document.loading || failed;
   const selectMenu = <SchematicSelectFilter value={filter} onChange={changeFilter} disabled={!shown} />;
   const { strip, row } = flatViewTools(tools, { colorScheme, shown, selectMenu, selectBadge: filterBadge(filter, SCHEMATIC_SELECT_KINDS), t });
@@ -556,7 +558,7 @@ function SchematicSurface({ view, data }) {
   handover.zoomKeys.current = zoom;
   return (
     <FlatViewFrame surface={SCHEMATIC_SURFACE} viewport={viewport} containerRef={containerRef} busy={document.loading || document.updating}
-      file={file} mobile={mobile} compact={compact} chromeHidden={chromeHidden} failed={failed} loading={document.loading} loadingLabel={t("schematic.text.reading_schematic")}
+      file={file} mobile={mobile} compact={compact} hideQuickEdit={hideQuickEdit} hideFilePanel={hideFilePanel} chromeHidden={chromeHidden} failed={failed} loading={document.loading} loadingLabel={t("schematic.text.reading_schematic")}
       updating={document.updating} updateStatus={{ pending: true, label: t("schematic.text.updating_schematic") }} tools={index ? strip : []}
       toolRow={index ? toolRow : null} panel={panel} panelControl={handover.panelControl} toolStack={handover.toolStack} onToolStackChange={handover.changeToolStack} notice={view.notice}
       quickEdit={index ? handover.quickEdit : null} alert={alert} cardAlert={handover.cardAlert} alertDismissal={handover.alertDismissal}

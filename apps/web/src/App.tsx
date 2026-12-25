@@ -18,6 +18,8 @@ import { createBrowserDownloads } from './host/downloads';
 import { browserClipboard, browserClipboardSupportsImages } from './host/clipboard';
 import { createWebPromptContext } from './host/promptContext';
 import { useViewerLinks } from './host/viewerLinks.js';
+import * as studioApi from './studio/studioClient.js';
+import type { StudioProject, StudioProjectInfo, StudioSource } from '@cad/ui/studio';
 import { EngineStopped } from './EngineStopped';
 import { documentHref, readDefaultFileParam, readDocumentId, writeDocumentId } from './client/workbench/fileParam.js';
 import { applyColorSchemeToDocument, resolveColorSchemeMode } from './client/ui/colorScheme.js';
@@ -40,6 +42,19 @@ export function useTabAppearance(tabStore: TabStore): { preference: Appearance; 
 }
 
 const DOCUMENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** The project the URL's query names (`?project=<id>`), or ''. */
+const readProjectId = () => new URLSearchParams(window.location.search).get('project') || '';
+/** Write the URL for a document id and project id, preserving other query params. */
+function writeUrl(id: string, projectId: string | null, history: 'push' | 'replace' = 'push') {
+  const params = new URLSearchParams(window.location.search);
+  if (projectId) params.set('project', projectId); else params.delete('project');
+  const query = params.toString();
+  const next = `/${id || ''}${query ? `?${query}` : ''}${window.location.hash}`;
+  if (next === `${window.location.pathname}${window.location.search}${window.location.hash}`) return;
+  if (history === 'push') window.history.pushState({}, '', next);
+  else window.history.replaceState({}, '', next);
+}
 
 /**
  * The viewer's page: one document at a time, by the id its URL's path names (`/<id>`: a model's,
@@ -76,29 +91,58 @@ export default function App({ client, server, tabStore, language: chosenLanguage
   const [file, setFile] = useState(() => readDocumentId() || '');
   const shownFile = useRef(file);
   shownFile.current = file;
+  // Project mode: `?project=<id>` in the URL. Entering clears the loaded
+  // document; showing a document in project mode keeps the query, so the
+  // document loads in place and the way home clears the project.
+  const [projectId, setProjectId] = useState(() => readProjectId());
+  const projectIdRef = useRef(projectId);
+  projectIdRef.current = projectId;
+  const [project, setProject] = useState<StudioProjectInfo | null>(null);
+  useEffect(() => {
+    if (!projectId) { setProject(null); return; }
+    let live = true;
+    studioApi.listProjects().then(list => {
+      if (!live) return;
+      const found = list.find(candidate => candidate.id === projectId);
+      if (found) setProject({ id: found.id, name: found.name });
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [projectId]);
   const asked = useRef(0);
   /** Show a document by its id, a file by its absolute path (asked for its id), or the home (''): a
    * new step in the browser's history, or this one's place (`history: 'replace'`). */
   const show = useCallback(async (next: string, history: 'push' | 'replace' = 'push') => {
     const turn = ++asked.current;
     const wanted = normalizePath(next);
-    let id = !wanted || DOCUMENT_ID.test(wanted) ? wanted : '';
-    if (wanted && !id) {
+    if (!wanted) {
+      if (projectIdRef.current) setProjectId('');
+      writeUrl('', null, history);
+      if (shownFile.current) setFile('');
+      return;
+    }
+    let id = DOCUMENT_ID.test(wanted) ? wanted : '';
+    if (!id) {
       id = await client.resolveEntry(wanted).then(entry => String(entry.id || ''), () => '');
       if (turn !== asked.current) return;
       if (!id) { setFile(wanted); return; }  // a file that is not there says so, by its path
     }
     if (id === shownFile.current) return;
-    writeDocumentId(id, { history });
+    writeUrl(id, projectIdRef.current || null, history);
     setFile(id);
   }, [client]);
+  const enterProject = useCallback((next: StudioProject) => {
+    setProject({ id: next.id, name: next.name });
+    setProjectId(next.id);
+    setFile('');
+    writeUrl('', next.id, 'push');
+  }, []);
   useEffect(() => {
     if (!file) {
       writeDocumentId('', { history: 'replace' });
       const fallback = readDefaultFileParam();  // a developer's build's default file
       if (fallback) void show(fallback, 'replace');
     }
-    const sync = () => { asked.current += 1; setFile(readDocumentId() || ''); };
+    const sync = () => { asked.current += 1; setFile(readDocumentId() || ''); setProjectId(readProjectId()); };
     window.addEventListener('popstate', sync);
     return () => window.removeEventListener('popstate', sync);
   }, []);
@@ -218,6 +262,21 @@ export default function App({ client, server, tabStore, language: chosenLanguage
   const askedRefused = useEngineReconnect(engineGone, { instance: server.instance, reload,
     ask: () => client.serverInfo({ fresh: true }).then(info => info, error => (isEngineRefused(error) ? { refused: true } : null)) });
   const refused = askedRefused ?? readRefused;
+  // Studio: the viewer's left panel and Settings' Studio section, over the
+  // `/api/v1/studio` client; no Studio UI state lives in the page.
+  const studio = useMemo<StudioSource>(() => ({
+    listProjects: () => studioApi.listProjects(),
+    createProject: (name, files = []) => studioApi.createProject(name, files),
+    updateProject: (id, change) => studioApi.updateProject(id, change),
+    listChats: projectId => studioApi.listChats(projectId),
+    createChat: (projectId, title) => studioApi.createChat(projectId, title),
+    getChat: id => studioApi.getChat(id),
+    runChat: (id, content, attachments) => studioApi.runChat(id, content, attachments),
+    runChatStream: (id, content, attachments, onEvent) => studioApi.runChatStream(id, content, attachments, onEvent),
+    studioRoot: () => studioApi.studioRoot(),
+    browseStudio: path => studioApi.browseStudio(path),
+    llm: { load: () => studioApi.getLlmConfig(), save: config => studioApi.putLlmConfig(config) },
+  }), []);
   return <div className="fixed inset-0 flex flex-col overflow-hidden">{engineGone ? <EngineStopped locale={locale} refused={refused} /> : null}
     {/* The engine gone, its notice is the page's one: what is under it (a view's own "can't reach"
         card among it) is out of reach and unheard until it is back, and out of sight: the page is a stacking
@@ -229,6 +288,8 @@ export default function App({ client, server, tabStore, language: chosenLanguage
       colorScheme={colorScheme} language={language}
       update={updater.shown ? <UpdateButton state={updater.state} phase={updater.phase} onUpdate={updater.update} /> : null}
       alert={updater.alert}
-      whatsNew={engineGone || updating ? undefined : { entry: whatsNew.entry, onDismiss: whatsNew.dismiss }} />
-  </div></div>;
+      whatsNew={engineGone || updating ? undefined : { entry: whatsNew.entry, onDismiss: whatsNew.dismiss }} studio={studio}
+      project={projectId ? (project?.id === projectId ? project : { id: projectId, name: '' }) : null} onOpenProject={enterProject} />
+  </div>
+    </div>;
 }

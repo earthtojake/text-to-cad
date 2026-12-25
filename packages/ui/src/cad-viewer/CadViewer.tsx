@@ -22,6 +22,7 @@ import { WhatsNewDialog } from '../whats-new/WhatsNewDialog.js';
 import { ViewCaptureContext } from '../feedback/screenshots.js';
 import { hostAlertSlot } from './hostAlert.js';
 import { useNavigationGizmo, useShowGrid, useShownButton } from '../renderers/kit/camera/useNavigationGizmo.js';
+import type { StudioProject, StudioProjectInfo, StudioSource } from '../studio/types.js';
 
 // A STEP: read by the engine, at a length its size decides (the home's pictures ask first, as
 // they do for a model's document, by its id).
@@ -114,6 +115,12 @@ export interface CadViewerProps<Model extends LibraryModel = LibraryModel> {
    * icon among the navbar's right-hand controls (`onReopen`); Retry is `onRetry`.
    */
   alert?: HostAlert | null;
+  /** The host's Studio backend, where it has one: the home's Projects section, project mode's floating chat and Settings' Studio section. */
+  studio?: StudioSource;
+  /** The project on screen, where project mode is entered. */
+  project?: StudioProjectInfo | null;
+  /** Enter project mode for a project (from the home's Projects section). */
+  onOpenProject?(project: StudioProject): void;
   /**
    * What's new (`@cad/ui/whats-new`'s `useWhatsNew`): the release whose notes to show, once something
    * is on screen -- the home, or a file's view, never its loading page -- and how they are dismissed.
@@ -137,7 +144,7 @@ const reportError = (error: Error) => console.error(error);
  * navigates: showing a file, or the home, is the host's `onShow`.
  */
 export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, host, tabStore, live, file, name, onShow, homeHref, onShown,
-  library, onThumbnail, colorScheme, language, appSettings, notice, fullSize, update, alert = null, history, whatsNew, onError = reportError }: CadViewerProps<Model>) {
+  library, onThumbnail, colorScheme, language, appSettings, notice, fullSize, update, alert = null, history, whatsNew, onError = reportError, studio, project = null, onOpenProject }: CadViewerProps<Model>) {
   // The language the host names: the pages drawn here (the home, a file that will not open) read in it.
   const locale = host.environment.locale;
   const t = translator(locale);
@@ -260,7 +267,7 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   const goHome = useMemo(() => homed ? <StatusAction onClick={home}>{t("file.goHome")}</StatusAction> : null, [homed, home, t]);
   const presentation = useMemo(() => ({
     home: library ? <ModelLibrary library={library} layout={layout} onLayoutChange={changeLayout} picture={picture}
-      fileActions={host.fileActions} /> : undefined,
+      fileActions={host.fileActions} studio={studio} onOpenProject={onOpenProject} /> : undefined,
     loading: <div className="relative h-full"><ViewerLoadingOverlay viewerLoading /></div>,
     // A document named by its id that the engine does not hold says why, and the command that
     // builds it again (the engine's words), under a title of the state the engine names; a file
@@ -270,7 +277,7 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
         title={isDocumentId(path) ? t(NOT_HELD_TITLES[String((error as { state?: unknown } | null)?.state)] ?? "file.notHeld") : t("file.missing")}
         description={isDocumentId(path) ? message : undefined} />
       : <EmptyState title={t("file.openFailed")} description={message} action={goHome} />,
-  }), [library, layout, changeLayout, path, picture, host.fileActions, entry, goHome, t]);
+  }), [library, layout, changeLayout, path, picture, host.fileActions, entry, goHome, t, studio, onOpenProject]);
   // The host's alert: its card, or put away, the navbar's way back to it (`FileViewer`'s `alert`).
   const hostAlert = useMemo(() => hostAlertSlot(alert, t), [alert, t]);
   // What a person does on the screen is counted for the host (`usage/controls.js`); never what a picture drawn
@@ -279,7 +286,8 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
     <ControlUsageProvider report={host.usage?.controls}>
     <ViewCaptureContext.Provider value={captureView}>
     <ExportControls service={client.exports} downloads={host.downloads} file={shown ?? path}>{({ menu, overlay }) => <FileViewer navbarActions={fullSize} update={update} alert={hostAlert} fileMenuItems={menu} overlay={overlay} file={path || null} name={String(entry?.name || '') || name} filePath={shown} host={viewerHost} renderers={renderers} state={state} onStateChange={onStateChange}
-      colorScheme={colorScheme} language={language} appSettings={appSettings} history={history} notice={notice} onError={onError} presentation={presentation} />}</ExportControls>
+      colorScheme={colorScheme} language={language} appSettings={appSettings} history={history} notice={notice} onError={onError} presentation={presentation} studio={studio} project={project}
+      projectModelName={id => client.entryOf?.(id)?.name || undefined} />}</ExportControls>
     </ViewCaptureContext.Provider>
     </ControlUsageProvider>
     {whatsNew && onScreen ? <WhatsNewDialog entry={whatsNew.entry} onDismiss={whatsNew.onDismiss} /> : null}
