@@ -38,8 +38,8 @@ function latestModel(project, models) {
  *  and an icon-only "+" affordance, project cards mirroring Recent's cards (preview
  *  on top, name and muted meta in the footer) in grid mode, or project rows
  *  mirroring Recent's list rows in list mode, and, while creating, a name input +
- *  Create project form. Absent when the host hands no studio source.
- * @param {{ source: import("./types.js").StudioSource, onOpenProject?: (project: import("./types.js").StudioProject) => void, models?: readonly import("../library/ModelLibrary.js").LibraryModel[], loadThumbnail?: (model: import("../library/ModelLibrary.js").LibraryModel) => Promise<string | null>, layout?: import("../tab-store/tabRecord.js").LibraryLayout }} props
+ *  Create project form. Absent when the host hands no agent source.
+ * @param {{ source: import("./types.js").AgentSource, onOpenProject?: (project: import("./types.js").AgentProject) => void, models?: readonly import("../library/ModelLibrary.js").LibraryModel[], loadThumbnail?: (model: import("../library/ModelLibrary.js").LibraryModel) => Promise<string | null>, layout?: import("../tab-store/tabRecord.js").LibraryLayout }} props
  */
 export function ProjectsSection({ source, onOpenProject, models = [], loadThumbnail, layout = "grid" }) {
   const { t, locale } = useI18n();
@@ -78,32 +78,32 @@ export function ProjectsSection({ source, onOpenProject, models = [], loadThumbn
 
   const status = project => {
     const count = counts[project.id];
-    return [count === undefined ? null : t("studio.chatCount", { count }), project.updated ? ageLabel(project.updated, Date.now(), t, locale) : null]
+    return [count === undefined ? null : t("agent.chatCount", { count }), project.updated ? ageLabel(project.updated, Date.now(), t, locale) : null]
       .filter(Boolean).join(" · ");
   };
 
-  return <section aria-label={t("studio.projects")} data-studio-projects="" className="mt-10">
+  return <section aria-label={t("agent.projects")} data-agent-projects="" className="mt-10">
     <div className="mb-4 flex items-center gap-2">
-      <h2 className="cad-library-heading">{t("studio.projects")}{projects.length ? <span className="cad-library-count">{projects.length}</span> : null}</h2>
-      <Button type="button" variant="ghost" size="icon-xs" className="size-control" aria-label={t("studio.newProjectAria")}
-        title={t("studio.newProjectAria")} aria-expanded={creating}
+      <h2 className="cad-library-heading">{t("agent.projects")}{projects.length ? <span className="cad-library-count">{projects.length}</span> : null}</h2>
+      <Button type="button" variant="ghost" size="icon-xs" className="size-control" aria-label={t("agent.newProjectAria")}
+        title={t("agent.newProjectAria")} aria-expanded={creating}
         onClick={() => setCreating(previous => !previous)}>
         <Plus className="size-4" aria-hidden="true" />
       </Button>
     </div>
     {creating ? <form className="mb-4 flex max-w-md items-center gap-2" onSubmit={event => { event.preventDefault(); void create(); }}>
       <Input value={name} onChange={event => setName(event.target.value)} autoFocus
-        placeholder={t("studio.newProject")} aria-label={t("studio.newProject")} className="h-control min-w-0 flex-1 text-ui" />
-      <Button type="submit" variant="default" size="control">{t("studio.createProject")}</Button>
-      <Button type="button" variant="ghost" size="control" onClick={() => { setCreating(false); setName(""); setError(""); }}>{t("studio.cancel")}</Button>
+        placeholder={t("agent.newProject")} aria-label={t("agent.newProject")} className="h-control min-w-0 flex-1 text-ui" />
+      <Button type="submit" variant="default" size="control">{t("agent.createProject")}</Button>
+      <Button type="button" variant="ghost" size="control" onClick={() => { setCreating(false); setName(""); setError(""); }}>{t("agent.cancel")}</Button>
     </form> : null}
     {error ? <p role="alert" className="mb-4 text-xs text-destructive">{error}</p> : null}
-    {!projects.length && !creating ? <p className="text-muted-foreground">{t("studio.noProjects")}</p> : null}
-    {layout === "list" ? <div className="cad-library-table"><ul className="cad-library-list" aria-label={t("studio.projects")}>
+    {!projects.length && !creating ? <p className="text-muted-foreground">{t("agent.noProjects")}</p> : null}
+    {layout === "list" ? <div className="cad-library-table"><ul className="cad-library-list" aria-label={t("agent.projects")}>
       {projects.map(project => <li key={project.id} className="cad-library-row">
         <div className="cad-library-main">
           <button type="button" className="cad-library-open"
-            aria-label={t("studio.openProjectAria", { name: project.name })} onClick={() => onOpenProject?.(project)}>
+            aria-label={t("agent.openProjectAria", { name: project.name })} onClick={() => onOpenProject?.(project)}>
             <span className="cad-library-name">
               <ProjectPreview model={latestModel(project, models)} loadThumbnail={loadThumbnail} />
               <span className="cad-library-label">{project.name}</span>
@@ -113,10 +113,10 @@ export function ProjectsSection({ source, onOpenProject, models = [], loadThumbn
         </div>
       </li>)}
     </ul></div>
-    : <ul className="cad-library-grid" aria-label={t("studio.projects")}>
+    : <ul className="cad-library-grid" aria-label={t("agent.projects")}>
       {projects.map(project => <li key={project.id} className="cad-library-card">
         <button type="button" className="cad-library-open"
-          aria-label={t("studio.openProjectAria", { name: project.name })} onClick={() => onOpenProject?.(project)}>
+          aria-label={t("agent.openProjectAria", { name: project.name })} onClick={() => onOpenProject?.(project)}>
           <ProjectPreview model={latestModel(project, models)} loadThumbnail={loadThumbnail} />
           <span className="cad-library-body">
             <span className="cad-library-text">

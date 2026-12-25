@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
-import { StudioChatWindow, convertImageToJpeg } from '../../dist/studio/StudioChatWindow.js';
-import { deriveProjectModels } from '../../dist/studio/chatThread.js';
+import { AgentChatWindow, convertImageToJpeg } from '../../dist/agent/AgentChatWindow.js';
+import { deriveProjectModels } from '../../dist/agent/chatThread.js';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -23,7 +23,7 @@ function source(runChat, messages = [], runChatStream, listChatsPayload) {
   };
 }
 
-const renderWindow = (src, extra = {}) => render(<StudioChatWindow source={src} project={project} onOpenDocument={vi.fn()} {...extra} />);
+const renderWindow = (src, extra = {}) => render(<AgentChatWindow source={src} project={project} onOpenDocument={vi.fn()} {...extra} />);
 const openChat = async (user) => { await user.click(await screen.findByRole('button', { name: /Chat/ })); };
 
 it('home list is visible on entry, fades after clicking away, and restores on hover; the window root is borderless', async () => {
@@ -37,22 +37,22 @@ it('home list is visible on entry, fades after clicking away, and restores on ho
   // Entering a project defaults to the chat home screen (chat list), not a chat view.
   expect(screen.queryByRole('button', { name: 'Back to chats' })).toBeNull();
   await screen.findByRole('button', { name: /Chat/ });
-  const homeList = document.querySelector('[data-studio-home-list]');
+  const homeList = document.querySelector('[data-agent-home-list]');
   expect(homeList.className).toContain('opacity-100');
   await user.hover(homeList);
-  await waitFor(() => expect(document.querySelector('[data-studio-home-list]').className).toContain('opacity-100'));
+  await waitFor(() => expect(document.querySelector('[data-agent-home-list]').className).toContain('opacity-100'));
   await user.unhover(homeList);
-  await waitFor(() => expect(document.querySelector('[data-studio-home-list]').className).toContain('opacity-0'));
-  await waitFor(() => expect(document.querySelector('[data-studio-home-list]').className).toContain('pointer-events-none'));
+  await waitFor(() => expect(document.querySelector('[data-agent-home-list]').className).toContain('opacity-0'));
+  await waitFor(() => expect(document.querySelector('[data-agent-home-list]').className).toContain('pointer-events-none'));
 });
 
 it('chat view has no header: the back button is in the prompt row, the placeholder is "Describe a change or new asset you want to create", and the send button is in flow', async () => {
   const user = userEvent.setup({ skipHover: true });
   renderWindow(source(vi.fn(), [{ id: 'm1', role: 'user', content: 'hello', created: nowSec }]));
   await openChat(user);
-  expect(document.querySelector('[data-studio-chat-header]')).toBeNull();
+  expect(document.querySelector('[data-agent-chat-header]')).toBeNull();
   const back = await screen.findByRole('button', { name: 'Back to chats' });
-  const row = document.querySelector('[data-studio-prompt-row]');
+  const row = document.querySelector('[data-agent-prompt-row]');
   expect(row.contains(back)).toBe(true);
   expect(await screen.findByRole('textbox', { name: 'Describe a change or new asset you want to create' })).toBeTruthy();
   const send = screen.getByRole('button', { name: 'Send' });
@@ -61,7 +61,7 @@ it('chat view has no header: the back button is in the prompt row, the placehold
   // No opacity-0 ancestor between the back button and the window root: the
   // prompt row stays visible while the log fades.
   let ancestor = back.parentElement;
-  while (ancestor && !ancestor.hasAttribute('data-studio-chat')) {
+  while (ancestor && !ancestor.hasAttribute('data-agent-chat')) {
     expect(ancestor.className).not.toContain('opacity-0');
     ancestor = ancestor.parentElement;
   }
@@ -71,18 +71,18 @@ it('thread fades when unfocused and focusing the prompt box reveals it again', a
   const user = userEvent.setup({ skipHover: true });
   renderWindow(source(vi.fn(), [{ id: 'm1', role: 'user', content: 'hello', created: nowSec }]));
   await openChat(user);
-  const log = document.querySelector('[data-studio-chat-log]')!;
+  const log = document.querySelector('[data-agent-chat-log]')!;
   await user.hover(log);
   await user.unhover(log);
   // The chat-row click left focus inside the window, so mouse-leave alone
   // keeps the thread visible; moving focus out of the window dismisses it.
-  expect(document.querySelector('[data-studio-thread-fade]').className).toContain('opacity-100');
+  expect(document.querySelector('[data-agent-thread-fade]').className).toContain('opacity-100');
   const composer = await screen.findByRole('textbox', { name: 'Describe a change or new asset you want to create' });
   fireEvent.focus(composer);
   fireEvent.blur(composer, { relatedTarget: document.body });
-  await waitFor(() => expect(document.querySelector('[data-studio-thread-fade]').className).toContain('opacity-0'));
+  await waitFor(() => expect(document.querySelector('[data-agent-thread-fade]').className).toContain('opacity-0'));
   await user.click(composer);
-  await waitFor(() => expect(document.querySelector('[data-studio-thread-fade]').className).toContain('opacity-100'));
+  await waitFor(() => expect(document.querySelector('[data-agent-thread-fade]').className).toContain('opacity-100'));
 });
 
 it('home lists chats most-recent-first with dates and a back button returns to home', async () => {
@@ -91,8 +91,8 @@ it('home lists chats most-recent-first with dates and a back button returns to h
   const newer = { id: 'chat-new', title: 'Newer', created: nowSec - 120, messages: [{ id: 'n1', role: 'user', content: 'new', created: nowSec - 120 }] };
   renderWindow(source(vi.fn(), [], undefined, [older, newer]));
   const rows = await screen.findAllByRole('button', { name: /Older|Newer/ });
-  expect(rows[0].getAttribute('data-studio-chat-row')).toBe('chat-new');
-  expect(rows[1].getAttribute('data-studio-chat-row')).toBe('chat-old');
+  expect(rows[0].getAttribute('data-agent-chat-row')).toBe('chat-new');
+  expect(rows[1].getAttribute('data-agent-chat-row')).toBe('chat-old');
   expect(rows[0].textContent).toContain('2m ago');
   await user.click(rows[0]);
   expect(await screen.findByRole('button', { name: 'Back to chats' })).toBeTruthy();
@@ -262,7 +262,7 @@ it('auto-loads the most recent model, keeps the panel closed by default, and ope
   await user.click(screen.getByRole('button', { name: 'Show models' }));
   const panel = await screen.findByLabelText('Models');
   expect(panel.textContent).toContain('bracket.py');
-  expect(document.querySelector('[data-studio-models]')).toBeNull();
+  expect(document.querySelector('[data-agent-models]')).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Hide models' }));
   expect(screen.queryByLabelText('Models')).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Show models' }));
@@ -278,7 +278,7 @@ it('shows selected-element reference chips and sends them as Selected: lines, cl
   renderWindow(source(runChat), { references, nameReference: () => 'base · face 3', onClearReferences });
   await openChat(user);
   expect(screen.getByText('base · face 3')).toBeTruthy();
-  expect(document.querySelector('[data-studio-reference-chips]')).toBeTruthy();
+  expect(document.querySelector('[data-agent-reference-chips]')).toBeTruthy();
   const composer = await screen.findByRole('textbox', { name: 'Describe a change or new asset you want to create' });
   await user.type(composer, 'round it');
   await user.click(screen.getByRole('button', { name: 'Send' }));
@@ -361,11 +361,11 @@ it('submit sends attachments through runChatStream and clears them on done', asy
     { id: 'm1', role: 'assistant', content: 'Seen it.' },
   ] } });
   release();
-  await waitFor(() => expect(document.querySelector('[data-studio-attachments]')).toBeNull());
+  await waitFor(() => expect(document.querySelector('[data-agent-attachments]')).toBeNull());
   const sentThumb = await screen.findByAltText('sketch.png');
   expect(sentThumb.getAttribute('src')).toBe('data:image/png;base64,QUJD');
   expect(sentThumb.className).toContain('h-16');
-  expect(document.querySelector('[data-studio-attachment-chip="notes.txt"]')).toBeTruthy();
+  expect(document.querySelector('[data-agent-attachment-chip="notes.txt"]')).toBeTruthy();
 });
 
 it('attachment remove is blocked while a home submit is creating the chat', async () => {
@@ -400,12 +400,12 @@ it('keeps models from listChats when getChat fails', async () => {
   expect(await screen.findByRole('button', { name: 'bent_bracket.py' })).toBeTruthy();
 });
 
-const homeListClass = () => document.querySelector('[data-studio-home-list]').className;
+const homeListClass = () => document.querySelector('[data-agent-home-list]').className;
 
 it('keeps the home log visible on mouse-leave while the prompt is focused, hides it on blur, and refocus reveals it', async () => {
   renderWindow(source(vi.fn()));
   await screen.findByRole('button', { name: /Chat/ });
-  const win = document.querySelector('[data-studio-chat]');
+  const win = document.querySelector('[data-agent-chat]');
   const composer = await screen.findByRole('textbox', { name: 'Describe a change or new asset you want to create' });
   expect(homeListClass()).toContain('opacity-100');
   fireEvent.focus(composer);
@@ -521,20 +521,20 @@ const maskOf = (selector) => document.querySelector(selector)?.style.maskImage ?
 it('home list has no top fade when content fits', async () => {
   renderWindow(source(vi.fn()));
   await screen.findByRole('button', { name: /Chat/ });
-  await waitFor(() => expect(document.querySelector('[data-studio-home-list]')).toBeTruthy());
-  expect(maskOf('[data-studio-home-list]')).toBe('');
+  await waitFor(() => expect(document.querySelector('[data-agent-home-list]')).toBeTruthy());
+  expect(maskOf('[data-agent-home-list]')).toBe('');
 });
 
 it('home list has no top fade at the top of overflow, and a fade once scrolled down', async () => {
   renderWindow(source(vi.fn()));
   await screen.findByRole('button', { name: /Chat/ });
-  const homeList = document.querySelector('[data-studio-home-list]');
+  const homeList = document.querySelector('[data-agent-home-list]');
   setScrollMetrics(homeList, { scrollTop: 0, scrollHeight: 999, clientHeight: 100 });
   fireEvent.scroll(homeList);
-  expect(maskOf('[data-studio-home-list]')).toBe('');
+  expect(maskOf('[data-agent-home-list]')).toBe('');
   setScrollMetrics(homeList, { scrollTop: 40, scrollHeight: 999, clientHeight: 100 });
   fireEvent.scroll(homeList);
-  await waitFor(() => expect(maskOf('[data-studio-home-list]')).toContain('linear-gradient'));
+  await waitFor(() => expect(maskOf('[data-agent-home-list]')).toContain('linear-gradient'));
 });
 
 it('thread has no top fade at the top of overflow, and a fade once scrolled down', async () => {
@@ -545,19 +545,19 @@ it('thread has no top fade at the top of overflow, and a fade once scrolled down
   expect(viewport).toBeTruthy();
   setScrollMetrics(viewport, { scrollTop: 0, scrollHeight: 999, clientHeight: 100 });
   fireEvent.scroll(viewport);
-  expect(maskOf('[data-studio-thread]')).toBe('');
+  expect(maskOf('[data-agent-thread]')).toBe('');
   setScrollMetrics(viewport, { scrollTop: 40, scrollHeight: 999, clientHeight: 100 });
   fireEvent.scroll(viewport);
-  await waitFor(() => expect(maskOf('[data-studio-thread]')).toContain('linear-gradient'));
+  await waitFor(() => expect(maskOf('[data-agent-thread]')).toContain('linear-gradient'));
   setScrollMetrics(viewport, { scrollTop: 0, scrollHeight: 999, clientHeight: 100 });
   fireEvent.scroll(viewport);
-  await waitFor(() => expect(maskOf('[data-studio-thread]')).toBe(''));
+  await waitFor(() => expect(maskOf('[data-agent-thread]')).toBe(''));
 });
 
 it('hides the home log on pointerdown outside the window, keeps it on pointerdown inside, and re-shows on hover', async () => {
   renderWindow(source(vi.fn()));
   await screen.findByRole('button', { name: /Chat/ });
-  const win = document.querySelector('[data-studio-chat]');
+  const win = document.querySelector('[data-agent-chat]');
   expect(homeListClass()).toContain('opacity-100');
   fireEvent.pointerDown(win);
   expect(homeListClass()).toContain('opacity-100');
@@ -581,7 +581,7 @@ it('hides the home log on pointerdown outside the window even while the prompt i
 it('keeps the home log visible on blur while hovered, and hides it when the mouse leaves', async () => {
   renderWindow(source(vi.fn()));
   await screen.findByRole('button', { name: /Chat/ });
-  const win = document.querySelector('[data-studio-chat]');
+  const win = document.querySelector('[data-agent-chat]');
   const composer = await screen.findByRole('textbox', { name: 'Describe a change or new asset you want to create' });
   fireEvent.mouseEnter(win);
   fireEvent.focus(composer);

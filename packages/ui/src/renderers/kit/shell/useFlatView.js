@@ -168,7 +168,7 @@ export function useFlatHandover({ view, data, workspace, file, shown, ready, ale
   const quickEditAnnotation = useMemo(() => (annotating || annotation.hasAnnotation
     ? { present: annotation.hasAnnotation, clear: forgetAnnotation } : null), [annotating, annotation.hasAnnotation, forgetAnnotation]);
   const clearQuickEdit = () => { selection.clear(); measure.select([]); if (annotation.hasAnnotation) annotation.forget(); };
-  // The Studio chat window (project mode, Quick Edit hidden) reads the same
+  // The Agent chat window (project mode, Quick Edit hidden) reads the same
   // selection Quick Edit would: report it as it changes (all flat renderers
   // go through this handover).
   const reportReferences = useRef(view.onReferencesChange);

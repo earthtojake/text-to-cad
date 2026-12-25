@@ -1,4 +1,4 @@
-"""Studio HTTP API and agent loop against a mock OpenAI server (no live calls)."""
+"""Agent HTTP API and agent loop against a mock OpenAI server (no live calls)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from pathlib import Path
 
 from cad_server.viewer import handler as handler_module
 from cad_server.viewer.http_app import create_cad_app
-from cad_server.viewer.studio import JsonStudioStore, KeyVault
+from cad_server.viewer.agent import JsonAgentStore, KeyVault
 
 GUARD = {"x-cad-viewer": "1"}
 
@@ -55,19 +55,19 @@ class MockOpenAI:
         self.server.server_close()
 
 
-class StudioApiTestCase(unittest.TestCase):
+class AgentApiTestCase(unittest.TestCase):
     def setUp(self):
         self.base = tempfile.mkdtemp()
-        self._previous_studio_root = os.environ.get("CAD_STUDIO_ROOT")
-        os.environ.pop("CAD_STUDIO_ROOT", None)
+        self._previous_agent_root = os.environ.get("CAD_AGENT_ROOT")
+        os.environ.pop("CAD_AGENT_ROOT", None)
         self._previous_state = os.environ.get("CAD_STATE_DIR")
         os.environ["CAD_STATE_DIR"] = os.path.join(self.base, "state")
         self.dist = os.path.join(self.base, "dist")
         os.makedirs(self.dist)
         Path(self.dist, "index.html").write_text("<!doctype html><title>cad</title>", encoding="utf-8")
         self.app = create_cad_app(host="127.0.0.1", port=0, dist_dir=self.dist, start=self.base)
-        self.app.studio = JsonStudioStore(Path(self.base) / "studio")
-        self.app.studio_keys = KeyVault(Path(self.base) / "studio")
+        self.app.agent = JsonAgentStore(Path(self.base) / "agent")
+        self.app.agent_keys = KeyVault(Path(self.base) / "agent")
         self.server = handler_module.serve(self.app, "127.0.0.1", 0)
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -81,10 +81,10 @@ class StudioApiTestCase(unittest.TestCase):
             os.environ.pop("CAD_STATE_DIR", None)
         else:
             os.environ["CAD_STATE_DIR"] = self._previous_state
-        if self._previous_studio_root is None:
-            os.environ.pop("CAD_STUDIO_ROOT", None)
+        if self._previous_agent_root is None:
+            os.environ.pop("CAD_AGENT_ROOT", None)
         else:
-            os.environ["CAD_STUDIO_ROOT"] = self._previous_studio_root
+            os.environ["CAD_AGENT_ROOT"] = self._previous_agent_root
         shutil.rmtree(self.base, ignore_errors=True)
 
     def request(self, method, target, *, headers=None, body=None):
@@ -104,47 +104,47 @@ class StudioApiTestCase(unittest.TestCase):
             conn.close()
 
     def test_mutations_require_the_guard_header(self):
-        status, _ = self.request("POST", "/api/v1/studio/projects", body={"name": "Nope"})
+        status, _ = self.request("POST", "/api/v1/agent/projects", body={"name": "Nope"})
         self.assertEqual(status, 403)
 
     def test_project_chat_crud_and_llm_validation_over_http(self):
-        status, project = self.request("POST", "/api/v1/studio/projects", headers=GUARD,
+        status, project = self.request("POST", "/api/v1/agent/projects", headers=GUARD,
                                        body={"name": "Proj", "files": ["/tmp/a.step"]})
         self.assertEqual(status, 201, project)
-        status, chats = self.request("GET", f"/api/v1/studio/projects/{project['id']}/chats")
+        status, chats = self.request("GET", f"/api/v1/agent/projects/{project['id']}/chats")
         self.assertEqual((status, chats["chats"]), (200, []))
-        status, chat = self.request("POST", f"/api/v1/studio/projects/{project['id']}/chats",
+        status, chat = self.request("POST", f"/api/v1/agent/projects/{project['id']}/chats",
                                     headers=GUARD, body={"title": "First"})
         self.assertEqual(status, 201, chat)
-        status, _ = self.request("PUT", "/api/v1/studio/llm", headers=GUARD,
+        status, _ = self.request("PUT", "/api/v1/agent/llm", headers=GUARD,
                                   body={"baseURL": "ftp://nope", "model": "m"})
         self.assertEqual(status, 400)
-        status, config = self.request("PUT", "/api/v1/studio/llm", headers=GUARD, body={
+        status, config = self.request("PUT", "/api/v1/agent/llm", headers=GUARD, body={
             "baseURL": f"http://127.0.0.1:{self.mock.port}/v1", "model": "mock-model",
             "apiKey": "sk-MOCK-EXAMPLE"})
         self.assertEqual(status, 200, config)
         self.assertNotIn("apiKey", config)
         self.assertTrue(config["hasApiKey"])
-        status, config = self.request("GET", "/api/v1/studio/llm")
+        status, config = self.request("GET", "/api/v1/agent/llm")
         self.assertEqual(status, 200)
         self.assertNotIn("apiKey", config)
         self.assertNotIn("apiKeyCiphertext", config)
         # PUT without apiKey preserves the stored key; a fresh vault decrypts it.
-        status, config = self.request("PUT", "/api/v1/studio/llm", headers=GUARD, body={
+        status, config = self.request("PUT", "/api/v1/agent/llm", headers=GUARD, body={
             "baseURL": f"http://127.0.0.1:{self.mock.port}/v1", "model": "mock-model-2"})
         self.assertEqual(status, 200, config)
         self.assertTrue(config["hasApiKey"])
-        self.assertEqual(KeyVault(Path(self.base) / "studio").get(), "sk-MOCK-EXAMPLE")
+        self.assertEqual(KeyVault(Path(self.base) / "agent").get(), "sk-MOCK-EXAMPLE")
 
     def test_agent_loop_against_mock_llm(self):
-        _, project = self.request("POST", "/api/v1/studio/projects", headers=GUARD,
+        _, project = self.request("POST", "/api/v1/agent/projects", headers=GUARD,
                                   body={"name": "P", "files": ["/tmp/a.step"]})
-        _, chat = self.request("POST", f"/api/v1/studio/projects/{project['id']}/chats",
+        _, chat = self.request("POST", f"/api/v1/agent/projects/{project['id']}/chats",
                                headers=GUARD, body={})
-        self.request("PUT", "/api/v1/studio/llm", headers=GUARD, body={
+        self.request("PUT", "/api/v1/agent/llm", headers=GUARD, body={
             "baseURL": f"http://127.0.0.1:{self.mock.port}/v1", "model": "mock-model",
             "apiKey": "sk-MOCK-EXAMPLE"})
-        status, result = self.request("POST", f"/api/v1/studio/chats/{chat['id']}/run",
+        status, result = self.request("POST", f"/api/v1/agent/chats/{chat['id']}/run",
                                       headers=GUARD, body={"content": "What files are here?"})
         self.assertEqual(status, 200, result)
         roles = [message["role"] for message in result["messages"]]
@@ -155,7 +155,7 @@ class StudioApiTestCase(unittest.TestCase):
         self.assertEqual(len(self.mock.calls), 2)  # tool round + final round, nothing else
         self.assertIn("tools", self.mock.calls[0])
         # Restart proof: a fresh store on the same root reads the same chat.
-        reopened = JsonStudioStore(Path(self.base) / "studio")
+        reopened = JsonAgentStore(Path(self.base) / "agent")
         self.assertEqual(len(reopened.get_chat(chat["id"])["messages"]), 4)
         # The key never reached disk.
         for path in Path(self.base).rglob("*.json"):
@@ -179,14 +179,14 @@ class StudioApiTestCase(unittest.TestCase):
             conn.close()
 
     def test_stream_run_emits_events_in_order_and_strips_view(self):
-        _, project = self.request("POST", "/api/v1/studio/projects", headers=GUARD,
+        _, project = self.request("POST", "/api/v1/agent/projects", headers=GUARD,
                                   body={"name": "P", "files": ["/tmp/a.step"]})
-        _, chat = self.request("POST", f"/api/v1/studio/projects/{project['id']}/chats",
+        _, chat = self.request("POST", f"/api/v1/agent/projects/{project['id']}/chats",
                                headers=GUARD, body={})
-        self.request("PUT", "/api/v1/studio/llm", headers=GUARD, body={
+        self.request("PUT", "/api/v1/agent/llm", headers=GUARD, body={
             "baseURL": f"http://127.0.0.1:{self.mock.port}/v1", "model": "mock-model",
             "apiKey": "sk-MOCK-EXAMPLE"})
-        status, headers, raw = self.request_raw("POST", f"/api/v1/studio/chats/{chat['id']}/run/stream",
+        status, headers, raw = self.request_raw("POST", f"/api/v1/agent/chats/{chat['id']}/run/stream",
                                                 headers=GUARD, body={"content": "What files are here?"})
         self.assertEqual(status, 200)
         self.assertIn("text/event-stream", {k.lower(): v for k, v in headers.items()}["content-type"])
@@ -211,7 +211,7 @@ class StudioApiTestCase(unittest.TestCase):
         self.assertEqual([m["role"] for m in events[4][1]["chat"]["messages"]],
                          ["user", "assistant", "tool", "assistant"])
         # The stream route is a mutation too: no guard header, no stream.
-        status, _, _ = self.request_raw("POST", f"/api/v1/studio/chats/{chat['id']}/run/stream",
+        status, _, _ = self.request_raw("POST", f"/api/v1/agent/chats/{chat['id']}/run/stream",
                                         body={"content": "again"})
         self.assertEqual(status, 403)
 
@@ -232,14 +232,14 @@ class StudioApiTestCase(unittest.TestCase):
         denying = ThreadingHTTPServer(("127.0.0.1", 0), DenyingHandler)
         threading.Thread(target=denying.serve_forever, daemon=True).start()
         try:
-            _, project = self.request("POST", "/api/v1/studio/projects", headers=GUARD,
+            _, project = self.request("POST", "/api/v1/agent/projects", headers=GUARD,
                                       body={"name": "P", "files": []})
-            _, chat = self.request("POST", f"/api/v1/studio/projects/{project['id']}/chats",
+            _, chat = self.request("POST", f"/api/v1/agent/projects/{project['id']}/chats",
                                    headers=GUARD, body={})
-            self.request("PUT", "/api/v1/studio/llm", headers=GUARD, body={
+            self.request("PUT", "/api/v1/agent/llm", headers=GUARD, body={
                 "baseURL": f"http://127.0.0.1:{denying.server_address[1]}/v1", "model": "m",
                 "apiKey": "sk-BAD-EXAMPLE"})
-            status, _, raw = self.request_raw("POST", f"/api/v1/studio/chats/{chat['id']}/run/stream",
+            status, _, raw = self.request_raw("POST", f"/api/v1/agent/chats/{chat['id']}/run/stream",
                                               headers=GUARD, body={"content": "hi"})
         finally:
             denying.shutdown()
@@ -249,32 +249,32 @@ class StudioApiTestCase(unittest.TestCase):
         self.assertIn("event: error", raw)
         self.assertIn("API key was rejected", raw)
         self.assertIn("event: done", raw)
-        status, payload = self.request("GET", "/api/v1/studio/root")
+        status, payload = self.request("GET", "/api/v1/agent/root")
         self.assertEqual((status, payload), (200, {"root": str(Path(self.base).resolve())}))
         override = Path(self.base) / "browse-root"
         (override / "sub").mkdir(parents=True)
         (override / "part.STEP").write_text("x")
         (override / ".hidden").write_text("x")
-        os.environ["CAD_STUDIO_ROOT"] = str(override)
-        status, payload = self.request("GET", "/api/v1/studio/root")
+        os.environ["CAD_AGENT_ROOT"] = str(override)
+        status, payload = self.request("GET", "/api/v1/agent/root")
         self.assertEqual(payload, {"root": str(override.resolve())})
-        status, payload = self.request("GET", "/api/v1/studio/browse")
+        status, payload = self.request("GET", "/api/v1/agent/browse")
         self.assertEqual(status, 200)
         self.assertEqual(payload["path"], "")
         self.assertIsNone(payload["parent"])
         self.assertEqual([(e["name"], e["kind"], e["isCad"]) for e in payload["entries"]],
                          [("sub", "dir", False), ("part.STEP", "file", True)])
-        status, payload = self.request("GET", "/api/v1/studio/browse?path=sub")
+        status, payload = self.request("GET", "/api/v1/agent/browse?path=sub")
         self.assertEqual((status, payload["parent"], payload["entries"]), (200, "", []))
-        status, _ = self.request("GET", "/api/v1/studio/browse?path=..%2Foutside")
+        status, _ = self.request("GET", "/api/v1/agent/browse?path=..%2Foutside")
         self.assertEqual(status, 400)
-        status, _ = self.request("GET", "/api/v1/studio/browse?path=missing")
+        status, _ = self.request("GET", "/api/v1/agent/browse?path=missing")
         self.assertEqual(status, 404)
 
     def test_run_unconfigured_llm_is_a_clear_error(self):
-        _, project = self.request("POST", "/api/v1/studio/projects", headers=GUARD, body={"name": "P", "files": []})
-        _, chat = self.request("POST", f"/api/v1/studio/projects/{project['id']}/chats", headers=GUARD, body={})
-        status, payload = self.request("POST", f"/api/v1/studio/chats/{chat['id']}/run",
+        _, project = self.request("POST", "/api/v1/agent/projects", headers=GUARD, body={"name": "P", "files": []})
+        _, chat = self.request("POST", f"/api/v1/agent/projects/{project['id']}/chats", headers=GUARD, body={})
+        status, payload = self.request("POST", f"/api/v1/agent/chats/{chat['id']}/run",
                                        headers=GUARD, body={"content": "hi"})
         self.assertEqual(status, 409)
         self.assertIn("LLM not configured", payload["error"])
@@ -297,12 +297,12 @@ class StudioApiTestCase(unittest.TestCase):
         denying = ThreadingHTTPServer(("127.0.0.1", 0), DenyingHandler)
         threading.Thread(target=denying.serve_forever, daemon=True).start()
         try:
-            _, project = self.request("POST", "/api/v1/studio/projects", headers=GUARD, body={"name": "P", "files": []})
-            _, chat = self.request("POST", f"/api/v1/studio/projects/{project['id']}/chats", headers=GUARD, body={})
-            self.request("PUT", "/api/v1/studio/llm", headers=GUARD, body={
+            _, project = self.request("POST", "/api/v1/agent/projects", headers=GUARD, body={"name": "P", "files": []})
+            _, chat = self.request("POST", f"/api/v1/agent/projects/{project['id']}/chats", headers=GUARD, body={})
+            self.request("PUT", "/api/v1/agent/llm", headers=GUARD, body={
                 "baseURL": f"http://127.0.0.1:{denying.server_address[1]}/v1", "model": "m",
                 "apiKey": "sk-BAD-EXAMPLE"})
-            status, payload = self.request("POST", f"/api/v1/studio/chats/{chat['id']}/run",
+            status, payload = self.request("POST", f"/api/v1/agent/chats/{chat['id']}/run",
                                            headers=GUARD, body={"content": "hi"})
         finally:
             denying.shutdown()

@@ -86,7 +86,7 @@ const DOUBLE_PRESS_MS = 600;
  *   (`kit/tools/quick-edit/QuickEdit.jsx`), counted in its header; the file itself always goes. A
  *   renderer that hands none has no Quick Edit: only a view whose picks and annotations a note can
  *   carry offers one. `view.onReferencesChange` reports this selection (with `referenceChips`,
- *   `nameReference` and `onClearReferences`) whenever it changes, for the Studio chat window in
+ *   `nameReference` and `onClearReferences`) whenever it changes, for the Agent chat window in
  *   project mode, where Quick Edit is hidden. `onClearReferences`: the renderer's clear of that selection, as a press on the
  *   background makes it; a note that has gone (Queue, Send) calls it, and clears Annotate's ink too.
  *   Quick Edit has no X: its chips' X drop what they carry.
@@ -259,7 +259,7 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
     ? <AnnotationToolbar annotation={frame.annotation} colorScheme={colorScheme} takeFamily={family => shell.selectTool(family)} />
     : subToolbar;
 
-  // The Studio chat window (project mode, Quick Edit hidden) reads the same
+  // The Agent chat window (project mode, Quick Edit hidden) reads the same
   // selection Quick Edit would: report references/chips/nameReference as they
   // change, so FileViewer can hand them to the chat window.
   const reportReferences = useRef(view.onReferencesChange);
@@ -280,7 +280,7 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
   // A host showing the view small (inline in a conversation: `appearance.compact`) gets the model
   // alone, not the tools, Quick Edit, the view actions or the cube; shown full size, all return.
   const compact = Boolean(view.appearance?.compact);
-  // Project mode: Studio chat is the chat surface, so Quick Edit is hidden (tools stay).
+  // Project mode: Agent chat is the chat surface, so Quick Edit is hidden (tools stay).
   const hideQuickEdit = Boolean(view.appearance?.hideQuickEdit);
   const hideFilePanel = Boolean(view.appearance?.hideFilePanel);
   const toolsHidden = chromeHidden || compact;

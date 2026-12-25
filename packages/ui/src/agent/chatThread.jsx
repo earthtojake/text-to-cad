@@ -50,7 +50,7 @@ export function stripInternal(value) {
 export function ToolMessage({ message }) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
-  const name = message.toolName || t("studio.tool");
+  const name = message.toolName || t("agent.tool");
   const running = !message.content;
   let result = null;
   let parseError = false;
@@ -67,7 +67,7 @@ export function ToolMessage({ message }) {
       <span className="min-w-0 truncate">{name}</span>
       {!running ? <ChevronRight className={`size-3.5 shrink-0 transition-transform ${expanded ? "rotate-90" : ""}`} aria-hidden="true" /> : null}
     </button>
-    {expanded && !running ? <pre aria-label={t("studio.toolDetails")}
+    {expanded && !running ? <pre aria-label={t("agent.toolDetails")}
       className="mt-1.5 max-h-48 overflow-auto rounded border border-border bg-background p-2 font-mono text-xs break-words whitespace-pre-wrap">
       {parseError ? message.content : JSON.stringify(stripInternal(result), null, 2)}
     </pre> : null}
@@ -89,7 +89,7 @@ export function renderChatMessage(message) {
       ))}</div> : null}
       {message.content ? <div className={images.length ? "mt-1.5" : ""}>{message.content}</div> : null}
       {texts.length ? <div className={`flex flex-wrap gap-1 ${images.length || message.content ? "mt-1.5" : ""}`}>{texts.map((attachment, index) => (
-        <span key={`${attachment.name}:${index}`} data-studio-attachment-chip={attachment.name}
+        <span key={`${attachment.name}:${index}`} data-agent-attachment-chip={attachment.name}
           className="inline-flex items-center gap-1 rounded-md bg-primary-foreground/15 px-1.5 py-0.5 text-xs">
           <FileText className="size-3 shrink-0" aria-hidden="true" />{attachment.name}
         </span>
@@ -106,7 +106,7 @@ export function renderChatMessage(message) {
 
 /** A short label for a selected reference: its own `label`, else `nameReference`'s
  *  name (a string, or a compact name's `name`/`words`), else its selectors, its
- *  resource path, or its JSON. Used for Studio's reference chips and the
+ *  resource path, or its JSON. Used for Agent's reference chips and the
  *  `Selected:` lines sent with a message. */
 export function referenceLabel(reference, nameReference) {
   if (!reference || typeof reference !== "object") return String(reference ?? "");

@@ -8,8 +8,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from "../primitives/input.jsx";
 import { Spinner } from "../primitives/spinner.jsx";
 import { useI18n } from "../i18n/index.js";
-import { ProjectsSection } from "../studio/ProjectsSection.jsx";
-import type { StudioProject, StudioSource } from "../studio/types.js";
+import { ProjectsSection } from "../agent/ProjectsSection.jsx";
+import type { AgentProject, AgentSource } from "../agent/types.js";
 import type { LibraryLayout } from "../tab-store/tabRecord.js";
 import { DocumentGlyph } from "../file-viewer/navigation/DocumentGlyph.jsx";
 import { entryMenu } from "../file-viewer/navigation/entry-menu.js";
@@ -209,10 +209,10 @@ function Placeholders({ layout }: { layout: LibraryLayout }) {
  * (`wantsPicture`) is handed to `picture`, where the viewer draws one out of sight — one card at a
  * time, each once while the page is up — and the list is read again once one is kept.
  */
-export function ModelLibrary<Model extends LibraryModel>({ library, layout = "grid", onLayoutChange, picture, fileActions, studio, onOpenProject }: {
+export function ModelLibrary<Model extends LibraryModel>({ library, layout = "grid", onLayoutChange, picture, fileActions, agent, onOpenProject }: {
   library: ModelLibrarySource<Model>;
-  studio?: StudioSource;
-  onOpenProject?(project: StudioProject): void;
+  agent?: AgentSource;
+  onOpenProject?(project: AgentProject): void;
   /** What the host can do with a file on disk (Copy path, Reveal): each file's menu offers it. */
   fileActions?: FileActions;
   /** Grid or list; the host keeps the choice (the tab's settings). */
@@ -479,7 +479,7 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
             <p className="cad-library-welcome-formats" aria-hidden="true">{WELCOME_FORMATS}</p>
           </div>
             : models}
-      {studio ? <ProjectsSection source={studio} onOpenProject={onOpenProject} models={all} loadThumbnail={model => load(model as Model)} layout={layout} /> : null}
+      {agent ? <ProjectsSection source={agent} onOpenProject={onOpenProject} models={all} loadThumbnail={model => load(model as Model)} layout={layout} /> : null}
       {confirm}
     </main>
   </div>;

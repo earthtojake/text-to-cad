@@ -535,8 +535,8 @@ it('puts Open in › Browser and the host\'s own items (Export) in the file menu
 
 // The contract's example (`GET /api/v1/local/open-in`): a model with its script and a STEP its last build wrote.
 const OPEN_IN = { fileManager: 'finder', targets: [
-  { target: 'source', kind: 'script', name: 'bracket.py', present: true, apps: [{ id: 'vscode', name: 'Visual Studio Code' }, { id: 'cursor', name: 'Cursor' }] },
-  { target: 'export:step', kind: 'step', name: 'bracket.step', present: true, apps: [{ id: 'freecad', name: 'FreeCAD' }, { id: 'bambu', name: 'Bambu Studio' }] },
+  { target: 'source', kind: 'script', name: 'bracket.py', present: true, apps: [{ id: 'vscode', name: 'Visual Agent Code' }, { id: 'cursor', name: 'Cursor' }] },
+  { target: 'export:step', kind: 'step', name: 'bracket.step', present: true, apps: [{ id: 'freecad', name: 'FreeCAD' }, { id: 'bambu', name: 'Bambu Agent' }] },
 ] };
 
 it('Open in adds the apps the host has for the document\'s files as the menu opens: the source\'s, each export\'s, then Default app, a separator between groups', async () => {
@@ -566,7 +566,7 @@ it('Open in adds the apps the host has for the document\'s files as the menu ope
   expect(apps).toHaveBeenCalledWith({ path: id, kind: 'file' }, { signal: expect.any(AbortSignal) });
   expect(drawn()).toEqual(['Finder']);
   await act(async () => answer(OPEN_IN));
-  expect(drawn()).toEqual(['Finder', '—', 'Visual Studio Code', 'Cursor', '—', 'FreeCAD (bracket.step)', 'Bambu Studio (bracket.step)', '—', 'Default app']);
+  expect(drawn()).toEqual(['Finder', '—', 'Visual Agent Code', 'Cursor', '—', 'FreeCAD (bracket.step)', 'Bambu Agent (bracket.step)', '—', 'Default app']);
   await user.click(screen.getByRole('menuitem', { name: 'Cursor' }));
   expect(openApp).toHaveBeenLastCalledWith({ path: id, kind: 'file' }, 'source', 'cursor');
   // Asked again at each opening: the answer may have changed.
@@ -587,9 +587,9 @@ it('Open in adds the apps the host has for the document\'s files as the menu ope
   await screen.findByText('shown');
   await openMenu();
   await act(async () => answer({ ...OPEN_IN, targets: [{ ...OPEN_IN.targets[0], present: false }, OPEN_IN.targets[1],
-    { target: 'export:stl', kind: 'stl', name: 'bracket.stl', present: false, apps: [{ id: 'bambu', name: 'Bambu Studio' }] }] }));
-  expect(drawn()).toEqual(['Browser', 'Finder (disabled)', '—', 'Visual Studio Code (disabled)', 'Cursor (disabled)', '—',
-    'FreeCAD (bracket.step)', 'Bambu Studio (bracket.step)', '—', 'Default app (disabled)']);
+    { target: 'export:stl', kind: 'stl', name: 'bracket.stl', present: false, apps: [{ id: 'bambu', name: 'Bambu Agent' }] }] }));
+  expect(drawn()).toEqual(['Browser', 'Finder (disabled)', '—', 'Visual Agent Code (disabled)', 'Cursor (disabled)', '—',
+    'FreeCAD (bracket.step)', 'Bambu Agent (bracket.step)', '—', 'Default app (disabled)']);
   cleanup();
 
   // A STEP file: its own apps; with none detected, Finder and Default app alone.
@@ -700,7 +700,7 @@ it('project mode shows the project name in the navbar slot, the empty placeholde
   const chat = { id: 'chat-1', title: 'Chat', messages: [
     { id: 'm1', role: 'tool', content: JSON.stringify({ id: 'doc-1', name: 'bracket.py' }), toolName: 'run_model' },
   ] };
-  const studio = {
+  const agent = {
     listProjects: async () => [{ id: 'p1', name: 'Bracket project', files: [] }],
     createProject: async () => ({}),
     listChats: async () => [chat],
@@ -709,16 +709,16 @@ it('project mode shows the project name in the navbar slot, the empty placeholde
     runChat: async () => chat,
     llm: { load: async () => ({ baseURL: 'http://llm.test/v1', model: 'm', hasApiKey: true }) },
   };
-  render(<FileViewer file={null} host={host as any} renderers={[renderer]} state={{}} onStateChange={() => {}} studio={studio as any} project={{ id: 'p1', name: 'Bracket project' }} />);
+  render(<FileViewer file={null} host={host as any} renderers={[renderer]} state={{}} onStateChange={() => {}} agent={agent as any} project={{ id: 'p1', name: 'Bracket project' }} />);
   expect(fileName().textContent).toBe('Bracket project');
   expect(document.querySelector('[data-navbar-center-title]')).toBeNull();
   expect(await screen.findByText('Nothing built yet')).toBeTruthy();
   expect(screen.queryByLabelText('Models')).toBeNull();
   await userEvent.setup().click(await screen.findByRole('button', { name: 'Show models' }));
   expect(await screen.findByLabelText('Models')).toBeTruthy();
-  expect(document.querySelector('[data-studio-empty-viewport]')).toBeTruthy();
+  expect(document.querySelector('[data-agent-empty-viewport]')).toBeTruthy();
   expect(await screen.findByRole('textbox', { name: 'Describe a change or new asset you want to create' })).toBeTruthy();
-  expect(document.querySelector('[data-studio-chat]')).toBeTruthy();
+  expect(document.querySelector('[data-agent-chat]')).toBeTruthy();
 });
 
 it('project mode with a loaded model centres the model name, keeping the project name at the left', async () => {

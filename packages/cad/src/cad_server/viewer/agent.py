@@ -1,15 +1,15 @@
-"""Studio: projects, chats and the LLM config for the viewer's agent loop.
+"""Agent: projects, chats and the LLM config for the viewer's agent loop.
 
 Storage is one JSON file per project and per chat (messages inside the chat
-file) under ``<state>/studio`` -- the engine state dir, the same place
+file) under ``<state>/agent`` -- the engine state dir, the same place
 ``settings.json`` and Recents live -- written atomically under a process lock,
 as ``cad_server.settings`` does. JSON, not SQLite, for the reasons in
-``docs/studio-agent-loop-design.md``: single-user local scale, no new
+``docs/agent-agent-loop-design.md``: single-user local scale, no new
 dependency, restart-proof by re-reading files.
 
 The API key is encrypted at rest: ``llm.json`` holds only Fernet ciphertext
 (``apiKeyCiphertext``), sealed with a master key generated once and stored
-owner-only (0600) at ``<state>/studio/secrets.key``. A fresh process decrypts
+owner-only (0600) at ``<state>/agent/secrets.key``. A fresh process decrypts
 the stored key on first use, so the key survives restarts without ever
 appearing in plaintext on disk.
 """
@@ -47,24 +47,24 @@ MAX_SCRIPT = 200_000
 # 8 tool rounds: a create -> run -> fix -> run -> answer cycle is 5 rounds,
 # and 8 leaves room for a second fix cycle instead of stopping mid-repair.
 MAX_STEPS = 8
-# The directory Browse lists: CAD_STUDIO_ROOT when set, else the launch folder (``CadApp.start``).
+# The directory Browse lists: CAD_AGENT_ROOT when set, else the launch folder (``CadApp.start``).
 MAX_BROWSE_ENTRIES = 200
 CAD_EXTENSIONS = frozenset({".step", ".stp", ".stl", ".3mf", ".glb", ".gltf", ".dxf", ".xbf",
                             ".urdf", ".srdf", ".py", ".obj", ".iges", ".igs", ".sldprt", ".f3d"})
 
 
-def studio_root(fallback: str | Path | None = None) -> Path:
-    """The studio browse root: ``CAD_STUDIO_ROOT`` when set, else ``fallback`` (the engine's
+def agent_root(fallback: str | Path | None = None) -> Path:
+    """The agent browse root: ``CAD_AGENT_ROOT`` when set, else ``fallback`` (the engine's
     ``start``), resolved and required to be an existing directory."""
-    override = os.environ.get("CAD_STUDIO_ROOT", "").strip()
+    override = os.environ.get("CAD_AGENT_ROOT", "").strip()
     candidate = Path(override).expanduser() if override else Path(fallback or os.getcwd())
     resolved = candidate.resolve()
     if not resolved.is_dir():
-        raise FileNotFoundError(f"studio root {resolved} does not exist")
+        raise FileNotFoundError(f"agent root {resolved} does not exist")
     return resolved
 
 
-def browse_studio(root: str | Path, rel: str = "") -> dict:
+def browse_agent(root: str | Path, rel: str = "") -> dict:
     """List the directory at ``root/<rel>`` (``rel`` defaults to ``""``, the root itself).
 
     Only entries directly inside the directory, hidden entries skipped, directories
@@ -77,15 +77,15 @@ def browse_studio(root: str | Path, rel: str = "") -> dict:
     root_resolved = Path(root).resolve()
     raw = (rel or "").strip()
     if raw and (raw.startswith(("/", "\\")) or Path(raw).is_absolute() or "\x00" in raw):
-        raise ValueError(f"path {rel!r} is not a relative path inside the studio root")
+        raise ValueError(f"path {rel!r} is not a relative path inside the agent root")
     normalized = posixpath.normpath(raw) if raw else ""
     if normalized == ".":
         normalized = ""
     candidate = (root_resolved / normalized).resolve() if normalized else root_resolved
     if not candidate.is_relative_to(root_resolved):
-        raise ValueError(f"path {rel!r} escapes the studio root")
+        raise ValueError(f"path {rel!r} escapes the agent root")
     if not candidate.is_dir():
-        raise FileNotFoundError(f"no directory {normalized!r} in the studio root")
+        raise FileNotFoundError(f"no directory {normalized!r} in the agent root")
     entries: list[dict] = []
     with os.scandir(candidate) as scan:
         for entry in scan:
@@ -135,11 +135,11 @@ SYSTEM_PROMPT = (
 )
 
 
-class StudioError(Exception):
-    """A studio request refused (unknown id, bad scope)."""
+class AgentError(Exception):
+    """A agent request refused (unknown id, bad scope)."""
 
 
-class StudioLLMError(Exception):
+class AgentLLMError(Exception):
     """The configured LLM endpoint could not be used (network, status, bad reply)."""
 
 
@@ -279,7 +279,7 @@ def validate_llm_config(payload: Any) -> tuple[dict[str, Any], str | None]:
 
 # --- storage -----------------------------------------------------------------
 
-class StudioStore(Protocol):
+class AgentStore(Protocol):
     """Projects, chats, messages and the non-secret LLM config."""
 
     def list_projects(self) -> list[dict]: ...
@@ -297,15 +297,23 @@ class StudioStore(Protocol):
     def save_llm_config(self, config: dict) -> dict: ...
 
 
-class JsonStudioStore:
-    """``StudioStore`` over JSON files under ``root`` (``<state>/studio`` by default)."""
+class JsonAgentStore:
+    """``AgentStore`` over JSON files under ``root`` (``<state>/agent`` by default)."""
 
     def __init__(self, root: Path | None = None) -> None:
         if root is None:
             from cad.engine.places import state_dir
 
-            root = state_dir() / "studio"
+            root = state_dir() / "agent"
         self.root = Path(root)
+        # One-time migration from the pre-rename ``<state>/studio`` layout:
+        # move the whole tree (projects, chats, llm.json and the encrypted
+        # key vault) so existing installs keep their data and API key.
+        legacy = self.root.parent / "studio"
+        if not self.root.exists() and legacy.is_dir():
+            import shutil
+
+            shutil.move(str(legacy), str(self.root))
         self._lock = threading.RLock()
 
     # -- plumbing ---------------------------------------------------------
@@ -319,7 +327,7 @@ class JsonStudioStore:
         except FileNotFoundError:
             return None
         except ValueError:
-            raise StudioError(f"stored {path.name} is not valid JSON") from None
+            raise AgentError(f"stored {path.name} is not valid JSON") from None
         return data if type(data) is dict else None
 
     def _write(self, path: Path, data: dict) -> None:
@@ -351,7 +359,7 @@ class JsonStudioStore:
         with self._lock:
             project = self._read(self._path("projects", project_id))
             if project is None:
-                raise StudioError(f"no project {project_id}")
+                raise AgentError(f"no project {project_id}")
             return project
 
     def update_project(self, project_id: str, *, name: str | None = None, files: list[str] | None = None) -> dict:
@@ -394,7 +402,7 @@ class JsonStudioStore:
         with self._lock:
             chat = self._read(self._path("chats", chat_id))
             if chat is None:
-                raise StudioError(f"no chat {chat_id}")
+                raise AgentError(f"no chat {chat_id}")
             return chat
 
     def update_chat(self, chat_id: str, *, title: str) -> dict:
@@ -455,7 +463,7 @@ class KeyVault:
     owner-only (0600) at ``<root>/secrets.key``; ``llm.json`` holds only the
     Fernet ciphertext under ``apiKeyCiphertext``. A fresh vault on the same
     root decrypts the stored key on first use. A missing or corrupt master
-    key, or undecryptable ciphertext, raises :class:`StudioError` naming the
+    key, or undecryptable ciphertext, raises :class:`AgentError` naming the
     problem instead of looping.
     """
 
@@ -463,7 +471,7 @@ class KeyVault:
         if root is None:
             from cad.engine.places import state_dir
 
-            root = state_dir() / "studio"
+            root = state_dir() / "agent"
         self.root = Path(root)
         self._lock = threading.RLock()
         self._key: str | None = None
@@ -483,8 +491,8 @@ class KeyVault:
 
                 Fernet(data)
             except Exception:
-                raise StudioError(
-                    f"the studio master key at {path} is corrupt; delete it and the stored API key, "
+                raise AgentError(
+                    f"the agent master key at {path} is corrupt; delete it and the stored API key, "
                     "then enter the API key again") from None
             return data
         self.root.mkdir(parents=True, exist_ok=True)
@@ -521,7 +529,7 @@ class KeyVault:
         except FileNotFoundError:
             return {}
         except ValueError:
-            raise StudioError("stored llm.json is not valid JSON") from None
+            raise AgentError("stored llm.json is not valid JSON") from None
         return data if type(data) is dict else {}
 
     def _write_llm(self, data: dict) -> None:
@@ -540,7 +548,7 @@ class KeyVault:
             try:
                 self._key = self._cipher().decrypt(str(ciphertext).encode("ascii")).decode("utf-8")
             except Exception:
-                raise StudioError(
+                raise AgentError(
                     "the stored API key cannot be decrypted: the master key is missing or corrupt, "
                     "or the ciphertext was damaged; enter the API key again") from None
             self._loaded = True
@@ -586,7 +594,7 @@ class ChatCompletionsClient:
     def __init__(self, config: dict, api_key: str | None, *, timeout: float = 300.0) -> None:
         if not isinstance(config, dict) or not str(config.get("baseURL") or "").strip() \
                 or not str(config.get("model") or "").strip():
-            raise StudioLLMError("LLM not configured: set a base URL and model in Settings -> Agent")
+            raise AgentLLMError("LLM not configured: set a base URL and model in Settings -> Agent")
         self.config = config
         self.api_key = api_key or ""
         self.timeout = timeout
@@ -614,20 +622,20 @@ class ChatCompletionsClient:
                 payload = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
             if error.code in (401, 403):
-                raise StudioLLMError(
+                raise AgentLLMError(
                     "the API key was rejected or is missing; set it in Settings -> Agent") from None
-            raise StudioLLMError(f"the LLM endpoint answered HTTP {error.code}") from None
+            raise AgentLLMError(f"the LLM endpoint answered HTTP {error.code}") from None
         except (urllib.error.URLError, ValueError, TimeoutError) as error:
-            raise StudioLLMError(f"the LLM endpoint could not be used: {error}") from None
+            raise AgentLLMError(f"the LLM endpoint could not be used: {error}") from None
         try:
             return payload["choices"][0]["message"]
         except (KeyError, IndexError, TypeError) as error:
-            raise StudioLLMError("the LLM endpoint answered without a choices[0].message") from None
+            raise AgentLLMError("the LLM endpoint answered without a choices[0].message") from None
 
     def ping(self, *, timeout: float = 30.0) -> dict:
         """A minimal one-token request against the saved config, for the
         Settings test button. Nothing is stored; the caller reports the
-        reply (or the StudioLLMError) back to the user."""
+        reply (or the AgentLLMError) back to the user."""
         probe = ChatCompletionsClient({**self.config, "maxTokens": 1}, self.api_key, timeout=timeout)
         return probe.chat([{"role": "user", "content": "Reply with OK."}])
 
@@ -757,7 +765,7 @@ def build_tool_registry(store: Any = None, *, runner: Callable[[Path], RunResult
 
     def _require_store() -> Any:
         if store is None:
-            raise ValueError("write tools need a studio store")
+            raise ValueError("write tools need a agent store")
         return store
 
     def create_model_file(arguments: dict, project: dict, app: Any) -> dict:
@@ -795,12 +803,12 @@ def build_tool_registry(store: Any = None, *, runner: Callable[[Path], RunResult
             return {"error": "cad run succeeded but printed no document id",
                     "path": str(resolved), "stdout": result.stdout[-4000:]}
         found_view = _VIEW_LINE.search(result.stdout)
-        studio = _require_store()
+        agent = _require_store()
         files = list(project.get("files", []))
         for entry in (str(resolved), found_id.group(1)):
             if entry not in files:
                 files.append(entry)
-        studio.update_project(project["id"], files=files)
+        agent.update_project(project["id"], files=files)
         return {"id": found_id.group(1), "view": found_view.group(1) if found_view else None,
                 "path": str(resolved)}
 
@@ -892,7 +900,7 @@ def strip_internal_fields(value: Any) -> Any:
 class AgentLoop:
     """chat -> LLM -> tools -> loop, persisted through the store. At most ``max_steps`` tool rounds."""
 
-    def __init__(self, store: StudioStore, client: ChatCompletionsClient, registry: ToolRegistry,
+    def __init__(self, store: AgentStore, client: ChatCompletionsClient, registry: ToolRegistry,
                  *, max_steps: int = MAX_STEPS) -> None:
         self.store = store
         self.client = client

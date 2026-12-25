@@ -18,8 +18,8 @@ import { createBrowserDownloads } from './host/downloads';
 import { browserClipboard, browserClipboardSupportsImages } from './host/clipboard';
 import { createWebPromptContext } from './host/promptContext';
 import { useViewerLinks } from './host/viewerLinks.js';
-import * as studioApi from './studio/studioClient.js';
-import type { StudioProject, StudioProjectInfo, StudioSource } from '@cad/ui/studio';
+import * as agentApi from './agent/agentClient.js';
+import type { AgentProject, AgentProjectInfo, AgentSource } from '@cad/ui/agent';
 import { EngineStopped } from './EngineStopped';
 import { documentHref, readDefaultFileParam, readDocumentId, writeDocumentId } from './client/workbench/fileParam.js';
 import { applyColorSchemeToDocument, resolveColorSchemeMode } from './client/ui/colorScheme.js';
@@ -97,11 +97,11 @@ export default function App({ client, server, tabStore, language: chosenLanguage
   const [projectId, setProjectId] = useState(() => readProjectId());
   const projectIdRef = useRef(projectId);
   projectIdRef.current = projectId;
-  const [project, setProject] = useState<StudioProjectInfo | null>(null);
+  const [project, setProject] = useState<AgentProjectInfo | null>(null);
   useEffect(() => {
     if (!projectId) { setProject(null); return; }
     let live = true;
-    studioApi.listProjects().then(list => {
+    agentApi.listProjects().then(list => {
       if (!live) return;
       const found = list.find(candidate => candidate.id === projectId);
       if (found) setProject({ id: found.id, name: found.name });
@@ -130,7 +130,7 @@ export default function App({ client, server, tabStore, language: chosenLanguage
     writeUrl(id, projectIdRef.current || null, history);
     setFile(id);
   }, [client]);
-  const enterProject = useCallback((next: StudioProject) => {
+  const enterProject = useCallback((next: AgentProject) => {
     setProject({ id: next.id, name: next.name });
     setProjectId(next.id);
     setFile('');
@@ -262,21 +262,21 @@ export default function App({ client, server, tabStore, language: chosenLanguage
   const askedRefused = useEngineReconnect(engineGone, { instance: server.instance, reload,
     ask: () => client.serverInfo({ fresh: true }).then(info => info, error => (isEngineRefused(error) ? { refused: true } : null)) });
   const refused = askedRefused ?? readRefused;
-  // Studio: the viewer's left panel and Settings' Studio section, over the
-  // `/api/v1/studio` client; no Studio UI state lives in the page.
-  const studio = useMemo<StudioSource>(() => ({
-    listProjects: () => studioApi.listProjects(),
-    createProject: (name, files = []) => studioApi.createProject(name, files),
-    updateProject: (id, change) => studioApi.updateProject(id, change),
-    listChats: projectId => studioApi.listChats(projectId),
-    createChat: (projectId, title) => studioApi.createChat(projectId, title),
-    getChat: id => studioApi.getChat(id),
-    runChat: (id, content, attachments) => studioApi.runChat(id, content, attachments),
-    runChatStream: (id, content, attachments, onEvent) => studioApi.runChatStream(id, content, attachments, onEvent),
-    studioRoot: () => studioApi.studioRoot(),
-    browseStudio: path => studioApi.browseStudio(path),
-    llm: { load: () => studioApi.getLlmConfig(), save: config => studioApi.putLlmConfig(config),
-      test: () => studioApi.testLlmConfig() },
+  // Agent: the viewer's left panel and Settings' Agent section, over the
+  // `/api/v1/agent` client; no Agent UI state lives in the page.
+  const agent = useMemo<AgentSource>(() => ({
+    listProjects: () => agentApi.listProjects(),
+    createProject: (name, files = []) => agentApi.createProject(name, files),
+    updateProject: (id, change) => agentApi.updateProject(id, change),
+    listChats: projectId => agentApi.listChats(projectId),
+    createChat: (projectId, title) => agentApi.createChat(projectId, title),
+    getChat: id => agentApi.getChat(id),
+    runChat: (id, content, attachments) => agentApi.runChat(id, content, attachments),
+    runChatStream: (id, content, attachments, onEvent) => agentApi.runChatStream(id, content, attachments, onEvent),
+    agentRoot: () => agentApi.agentRoot(),
+    browseAgent: path => agentApi.browseAgent(path),
+    llm: { load: () => agentApi.getLlmConfig(), save: config => agentApi.putLlmConfig(config),
+      test: () => agentApi.testLlmConfig() },
   }), []);
   return <div className="fixed inset-0 flex flex-col overflow-hidden">{engineGone ? <EngineStopped locale={locale} refused={refused} /> : null}
     {/* The engine gone, its notice is the page's one: what is under it (a view's own "can't reach"
@@ -289,7 +289,7 @@ export default function App({ client, server, tabStore, language: chosenLanguage
       colorScheme={colorScheme} language={language}
       update={updater.shown ? <UpdateButton state={updater.state} phase={updater.phase} onUpdate={updater.update} /> : null}
       alert={updater.alert}
-      whatsNew={engineGone || updating ? undefined : { entry: whatsNew.entry, onDismiss: whatsNew.dismiss }} studio={studio}
+      whatsNew={engineGone || updating ? undefined : { entry: whatsNew.entry, onDismiss: whatsNew.dismiss }} agent={agent}
       project={projectId ? (project?.id === projectId ? project : { id: projectId, name: '' }) : null} onOpenProject={enterProject} />
   </div>
     </div>;

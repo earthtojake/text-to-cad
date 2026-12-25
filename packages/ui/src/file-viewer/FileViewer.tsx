@@ -23,7 +23,7 @@ import { ViewerAlertSlotContext } from "./alertSlot.js";
 import type { PanelToggles } from "./panelToggles.js";
 import { PANEL_PEEK_ASIDE_CLASS, PANEL_PEEK_CARD_CLASS, PANEL_PEEK_CARD_STYLE, PANEL_PEEK_CONTENT_STYLE, PanelPeekContext, panelPeekMotionClass, usePanelPeek } from "./panelPeek.js";
 import type { PromptReference } from "@cad/core/prompt";
-import { StudioChatWindow } from "../studio/StudioChatWindow.jsx";
+import { AgentChatWindow } from "../agent/AgentChatWindow.jsx";
 
 class RenderBoundary extends Component<{ children: ReactNode; title: string; onError?: (error: Error) => void }, { error: Error | null }> {
   state = { error: null as Error | null };
@@ -36,14 +36,14 @@ class RenderBoundary extends Component<{ children: ReactNode; title: string; onE
  * The complete file view: one file, by its absolute path, under the one navbar. Its only knowledge
  * of formats comes from registrations. With no file it shows the host's home.
  */
-export function FileViewer({ file, name, filePath = null, host, renderers, state, onStateChange, colorScheme, language, appSettings, history, notice, navbarActions, update, alert = null, fileMenuItems, overlay, onError, presentation, layout, studio, project = null, projectModelName }: FileViewerProps) {
+export function FileViewer({ file, name, filePath = null, host, renderers, state, onStateChange, colorScheme, language, appSettings, history, notice, navbarActions, update, alert = null, fileMenuItems, overlay, onError, presentation, layout, agent, project = null, projectModelName }: FileViewerProps) {
   // The language the host names (`environment.locale`): this frame's own strings, and everything
   // drawn under it (`I18nProvider`), the nodes the host hands it included.
   const locale = host.environment.locale;
   const t = translator(locale);
   const source = host.files;
   const onOpenFile = host.navigation.openFile;
-  // In project mode the Studio chat window is the chat surface, so Quick Edit stays out of the way.
+  // In project mode the Agent chat window is the chat surface, so Quick Edit stays out of the way.
   const appearance = useMemo(() => ({ ...host.environment, hideQuickEdit: Boolean(project), hideFilePanel: Boolean(project) }), [host.environment, project]);
   const { loaded, key, path, reload } = useFileDocument(file, source, renderers);
   const currentKey = useRef(key);
@@ -86,7 +86,7 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const [viewRows, setViewRows] = useState<readonly NavbarViewRow[]>([]);
   const [navActions, setNavActions] = useState<{ key: string; actions: readonly FileNavigationAction[] } | null>(null);
   const onNavigationActionsChange = useCallback((actions: readonly FileNavigationAction[]) => { if (currentKey.current === key) setNavActions({ key, actions }); }, [key]);
-  // The current selection's references, for the Studio chat window (project mode).
+  // The current selection's references, for the Agent chat window (project mode).
   const [selectionRefs, setSelectionRefs] = useState<{ key: string; references: readonly PromptReference[]; referenceChips: readonly { key: string; label: string; onRemove?: () => void }[] | null; nameReference: ((reference: PromptReference) => string | { name?: string; words?: string; kind?: string }) | null; onClearReferences: (() => void) | null } | null>(null);
   const onReferencesChange = useCallback((references: readonly PromptReference[], referenceChips: readonly { key: string; label: string; onRemove?: () => void }[] | null, nameReference: ((reference: PromptReference) => string | { name?: string; words?: string; kind?: string }) | null, onClearReferences: (() => void) | null) => {
     if (currentKey.current === key) setSelectionRefs({ key, references, referenceChips, nameReference, onClearReferences });
@@ -234,11 +234,11 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
 
   let body: ReactNode;
   if (loaded.status === "empty") body = project
-    ? <div data-studio-empty-viewport="" className="relative h-full min-h-0 w-full overflow-hidden bg-background"
+    ? <div data-agent-empty-viewport="" className="relative h-full min-h-0 w-full overflow-hidden bg-background"
         style={{ backgroundImage: "linear-gradient(to right, var(--border) 1px, transparent 1px), linear-gradient(to bottom, var(--border) 1px, transparent 1px), radial-gradient(circle at 50% 45%, var(--accent) 0, transparent 55%)", backgroundSize: "32px 32px, 32px 32px, 100% 100%" }}>
         <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center">
-          <p className="text-foreground">{t("studio.projectEmptyTitle")}</p>
-          <p className="mt-1 text-muted-foreground">{t("studio.projectEmptyBody")}</p>
+          <p className="text-foreground">{t("agent.projectEmptyTitle")}</p>
+          <p className="mt-1 text-muted-foreground">{t("agent.projectEmptyBody")}</p>
         </div>
       </div>
     : presentation?.home ?? null;
@@ -317,13 +317,13 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
     navigation: host.navigationGizmo ?? null, grid: host.showGrid ?? null,
   } : null), [host.background, setBackground, backgroundChoice, host.navigationGizmo, host.showGrid]);
   const community = host.community ?? null;
-  // Studio's settings capability, where the host hands one: Settings' Studio section.
-  const studioMenu = useMemo(() => studio?.llm ? { load: studio.llm.load, save: studio.llm.save, test: studio.llm.test } : undefined, [studio]);
+  // Agent's settings capability, where the host hands one: Settings' Agent section.
+  const agentMenu = useMemo(() => agent?.llm ? { load: agent.llm.load, save: agent.llm.save, test: agent.llm.test } : undefined, [agent]);
   const menu = useMemo(() => {
     const base = host.links || appSettings?.length || colorScheme || language || display
       ? { links: host.links, appSettings, colorScheme, language, display, community, platform: appearance.platform } : null;
-    return studioMenu ? { ...base, studio: studioMenu } : base;
-  }, [host.links, appSettings, colorScheme, language, display, community, appearance.platform, studioMenu]);
+    return agentMenu ? { ...base, agent: agentMenu } : base;
+  }, [host.links, appSettings, colorScheme, language, display, community, appearance.platform, agentMenu]);
   // The navbar is drawn over every file and over the host's home — there only the logo (which goes to
   // Recents), Back and Forward where the host keeps the view's history, and the host's
   // actions and update button, as over a file — never over a view drawn small with no chrome
@@ -350,7 +350,7 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
       : <ViewerNavbar onHome={toRecents} homeHref={host.navigation.homeHref} menu={menu} history={history} trailing={trailing} actions={navbarActions} update={update} homeSlots={home ? homeSlotRefs : null} />) : null}
     <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <ViewerAlertSlotContext.Provider value={alertSlot}><div ref={bodyBox} className="min-w-0 flex-1 overflow-hidden">{body}</div></ViewerAlertSlotContext.Provider>
-      {project && studio && navbar ? <StudioChatWindow source={studio} project={project} nameFor={projectModelName} onOpenDocument={(id: string) => onOpenFile?.(id)}
+      {project && agent && navbar ? <AgentChatWindow source={agent} project={project} nameFor={projectModelName} onOpenDocument={(id: string) => onOpenFile?.(id)}
         references={selectionRefs?.key === key ? selectionRefs.references : []}
         referenceChips={selectionRefs?.key === key ? selectionRefs.referenceChips : null}
         nameReference={selectionRefs?.key === key ? selectionRefs.nameReference : null}

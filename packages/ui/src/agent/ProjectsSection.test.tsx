@@ -1,7 +1,7 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
-import { ProjectsSection } from '../../dist/studio/ProjectsSection.js';
+import { ProjectsSection } from '../../dist/agent/ProjectsSection.js';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -55,11 +55,11 @@ it('shows the project count in the heading, and omits it when empty', async () =
     { id: 'p2', name: 'Hinge', files: [], updated: Date.now() / 1000 - 7200 },
   ])} onOpenProject={vi.fn()} />);
   await screen.findByRole('button', { name: 'Open project Hinge' });
-  expect(document.querySelector('[data-studio-projects] h2 .cad-library-count')?.textContent).toBe('2');
+  expect(document.querySelector('[data-agent-projects] h2 .cad-library-count')?.textContent).toBe('2');
   unmount();
   render(<ProjectsSection source={source([])} onOpenProject={vi.fn()} />);
   await screen.findByText('No projects yet. Create one to start chatting.');
-  expect(document.querySelector('[data-studio-projects] h2 .cad-library-count')).toBeNull();
+  expect(document.querySelector('[data-agent-projects] h2 .cad-library-count')).toBeNull();
 });
 
 it('renders rows, not cards, in list mode and opens a project on click', async () => {

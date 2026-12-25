@@ -1,9 +1,9 @@
-# Studio agent loop
+# Agent agent loop
 
 Status: implemented in this branch. The viewer (`apps/web`) gains a chat panel whose
 agent loop runs server-side through the engine's existing `/api/v1` surface. This
 document is the design of record for that change; the code is in
-`packages/cad/src/cad_server/viewer/studio.py` and `apps/web/src/studio/`.
+`packages/cad/src/cad_server/viewer/agent.py` and `apps/web/src/agent/`.
 
 ## Why server-side, and what "in-browser" means here
 
@@ -20,19 +20,19 @@ reasons grounded in this repo:
   loads.
 - The tools reuse the engine's document APIs in process
   (`CadApp.documents`, `CadApp.envelope`) instead of shelling out to `cad`.
-- The studio loop is the one sanctioned exception to the viewer's read-only
+- The agent loop is the one sanctioned exception to the viewer's read-only
   law: its write tools are project-scoped and run through `cad run` (see
   Security). The viewer itself still never changes a design directly.
 
 ## Architecture
 
 ```
-Browser (apps/web/src/studio/ + @cad/ui/src/studio/)
-  ProjectsSection on the home, StudioChatWindow in project mode; LLM config
-  in the existing Settings dialog's Studio section
-    -> fetch /api/v1/studio/*  (same-origin; x-cad-viewer on mutations)
-Engine (cad_server/viewer/http_app.py, _api -> _studio)
-  -> StudioStore (JSON files under <state>/studio/, behind a small interface)
+Browser (apps/web/src/agent/ + @cad/ui/src/agent/)
+  ProjectsSection on the home, AgentChatWindow in project mode; LLM config
+  in the existing Settings dialog's Agent section
+    -> fetch /api/v1/agent/*  (same-origin; x-cad-viewer on mutations)
+Engine (cad_server/viewer/http_app.py, _api -> _agent)
+  -> AgentStore (JSON files under <state>/agent/, behind a small interface)
   -> LlmConfig (validated; non-secret fields persisted, apiKey encrypted
      at rest in llm.json as apiKeyCiphertext)
   -> AgentLoop -> OpenAICompatibleClient (urllib, stdlib only)
@@ -68,7 +68,7 @@ seconds (floats), matching `recents.py`.
 ## Storage choice: JSON files, not SQLite
 
 Chosen: one JSON file per project and per chat (messages inside the chat
-file), under `<state>/studio/` — the engine state dir (`CAD_STATE_DIR`,
+file), under `<state>/agent/` — the engine state dir (`CAD_STATE_DIR`,
 `cad.engine.places.state_dir`), the same place `settings.json` and Recents
 live. Writes go through `cad._internal.atomic_replace.write_bytes_atomic`
 under a process lock, exactly as `settings.update_section` does.
@@ -91,26 +91,26 @@ Justification:
   `settings.json` in the same way.
 
 If chat volume ever outgrows this (thousands of long chats), SQLite behind the
-same `StudioStore` interface is the follow-up; callers do not change.
+same `AgentStore` interface is the follow-up; callers do not change.
 
 ## API
 
-All under `/api/v1/studio`, behind the existing gates: `EngineApp` token /
+All under `/api/v1/agent`, behind the existing gates: `EngineApp` token /
 session checks and `CadApp`'s Host check and `x-cad-viewer` guard on
 mutations. No new auth.
 
 | Route | Purpose |
 |---|---|
-| `GET/POST /studio/projects` | List / create (`{name, files?}`) |
-| `GET/PATCH/DELETE /studio/projects/<id>` | Read / rename or replace files / delete (cascades to chats) |
-| `GET/POST /studio/projects/<id>/chats` | List project chats / create (`{title?}`) |
-| `GET/PATCH/DELETE /studio/chats/<id>` | Read (with messages) / rename / delete |
-| `POST /studio/chats/<id>/messages` | Append a user message (`{content}`), no LLM call |
-| `GET/PUT /studio/llm` | Read config (+ `hasApiKey`) / validate and store config; `apiKey`, when given, is encrypted and persisted; when omitted, the stored key is preserved |
-| `GET /studio/root` | The studio browse root as `{root}` (absolute, existing): `CAD_STUDIO_ROOT` when set, else the engine's `start` (the working folder at launch) |
-| `GET /studio/browse?path=<rel>` | List the directory at `root/<rel>` (`rel` defaults to `""`, the root): `{root, path, parent, entries}` with entries `{name, path, kind, isCad}`, directories first, hidden entries skipped, capped at 200. Paths escaping the root after resolution (including through symlinks) are 400; a missing directory is 404 |
-| `POST /studio/chats/<id>/run` | Append `{content}` as a user message, run the agent loop, answer with the chat (messages including tool calls/results) |
-| `POST /studio/chats/<id>/run/stream` | Same as `run`, but SSE (`text/event-stream`), one event per step — see Streaming below |
+| `GET/POST /agent/projects` | List / create (`{name, files?}`) |
+| `GET/PATCH/DELETE /agent/projects/<id>` | Read / rename or replace files / delete (cascades to chats) |
+| `GET/POST /agent/projects/<id>/chats` | List project chats / create (`{title?}`) |
+| `GET/PATCH/DELETE /agent/chats/<id>` | Read (with messages) / rename / delete |
+| `POST /agent/chats/<id>/messages` | Append a user message (`{content}`), no LLM call |
+| `GET/PUT /agent/llm` | Read config (+ `hasApiKey`) / validate and store config; `apiKey`, when given, is encrypted and persisted; when omitted, the stored key is preserved |
+| `GET /agent/root` | The agent browse root as `{root}` (absolute, existing): `CAD_AGENT_ROOT` when set, else the engine's `start` (the working folder at launch) |
+| `GET /agent/browse?path=<rel>` | List the directory at `root/<rel>` (`rel` defaults to `""`, the root): `{root, path, parent, entries}` with entries `{name, path, kind, isCad}`, directories first, hidden entries skipped, capped at 200. Paths escaping the root after resolution (including through symlinks) are 400; a missing directory is 404 |
+| `POST /agent/chats/<id>/run` | Append `{content}` as a user message, run the agent loop, answer with the chat (messages including tool calls/results) |
+| `POST /agent/chats/<id>/run/stream` | Same as `run`, but SSE (`text/event-stream`), one event per step — see Streaming below |
 
 Unknown fields, wrong types and out-of-range values are 400 `ValueError`
 answers through the existing `_dispatch` funnel, matching other routes.
@@ -118,12 +118,12 @@ Unknown ids are 404 `ApiError`.
 
 ### LLM config validation (no live calls)
 
-`PUT /studio/llm` validates only: `baseURL` is an absolute `http`/`https` URL
+`PUT /agent/llm` validates only: `baseURL` is an absolute `http`/`https` URL
 with a host and no embedded credentials; `model` is a non-empty string;
 `temperature` (if present) is a number in `[0, 2]`; `maxTokens` (if present)
 is an integer in `[1, 128000]`; `apiKey` (if present) is a non-empty string.
 No request is made to the endpoint. Validation lives in
-`studio.validate_llm_config` and is unit-tested directly.
+`agent.validate_llm_config` and is unit-tested directly.
 
 ## Tool set
 
@@ -140,7 +140,7 @@ tools use the project's own script directory and the `cad` subprocess /
 - `get_document` — `{id}` (a document id in the project) → the envelope:
   name, kind, state, exports, source presence. No contents are fetched.
 - `create_model_file` — `{name, code}` → writes a build123d model script
-  into `<state>/studio/projects/<project_id>/scripts/`. `name` must be a
+  into `<state>/agent/projects/<project_id>/scripts/`. `name` must be a
   plain `.py` basename (no directories, `..`, or other suffixes); code is
   capped at 200,000 characters. Returns the absolute path.
 - `run_model` — `{file}` (a script name or absolute path inside the
@@ -176,14 +176,14 @@ LLM failures (network, non-2xx, malformed JSON) abort the run with an error
 the API answers as 502 and persist nothing beyond the user message already
 appended. The loop never retries on its own and never invents a reply. A
 401/403 from the provider answers as a friendly "the API key was rejected or
-is missing; set it in Settings -> Studio" (never the upstream body), and a
+is missing; set it in Settings -> Agent" (never the upstream body), and a
 missing base URL/model answers 409 "LLM not configured" rather than a stack
 trace. A missing API key alone is not an error: local endpoints may need
 none, and only a provider 401/403 is reported as a key problem.
 
 ## Streaming
 
-`POST /studio/chats/<id>/run/stream` is the primary run path; `run` remains
+`POST /agent/chats/<id>/run/stream` is the primary run path; `run` remains
 as the non-streaming fallback. Both drive the same `AgentLoop` — implemented
 once as a generator (`AgentLoop.stream`), which `run` drains to completion.
 The LLM client stays non-streaming: streaming is per-step, not per-token.
@@ -218,23 +218,23 @@ result JSON, pretty-printed and scrollable.
 
 ## Composer draft preservation
 
-`StudioChatWindow.send()` never clears the draft before the send succeeds: the
+`AgentChatWindow.send()` never clears the draft before the send succeeds: the
 draft is cleared only after `runChat` resolves, and on failure the draft is
 kept, the error is shown, and focus returns to the composer. Before sending,
-the chat window preflights the LLM config (via `StudioSource.llm.load()`): with
+the chat window preflights the LLM config (via `AgentSource.llm.load()`): with
 no base URL or no model it shows the same friendly "LLM is not configured"
-error naming Settings -> Studio and does not send. There is no project-files
+error naming Settings -> Agent and does not send. There is no project-files
 UI: the backend `files` field stays, and nothing in the UI reads or writes it.
 
 ## Security
 
 - **Gates.** Every route inherits the Host check, token/session auth and the
   `x-cad-viewer` cross-site POST guard. No CORS headers are added.
-- **API key (encryption at rest).** Accepted on `PUT /studio/llm` and
+- **API key (encryption at rest).** Accepted on `PUT /agent/llm` and
   encrypted with Fernet (`cryptography`, a required dependency) under a
   master key generated once with `secrets.token_bytes`, stored owner-only
-  (0600) at `<state>/studio/secrets.key` (created atomically). `llm.json`
-  holds only the `apiKeyCiphertext`; no file under the studio root contains
+  (0600) at `<state>/agent/secrets.key` (created atomically). `llm.json`
+  holds only the `apiKeyCiphertext`; no file under the agent root contains
   the plaintext. A fresh process decrypts the stored key on first use, so
   restarts keep it. `PUT` without `apiKey` preserves the stored ciphertext;
   `GET` returns `hasApiKey` only. A missing/corrupt master key or
@@ -248,7 +248,7 @@ UI: the backend `files` field stays, and nothing in the UI reads or writes it.
   configured chat-completions endpoint, server-side.
 - **Project scope for writes.** `create_model_file` accepts only a plain
   `.py` basename and writes only under the chat's own
-  `<state>/studio/projects/<project_id>/scripts/`; `run_model` resolves
+  `<state>/agent/projects/<project_id>/scripts/`; `run_model` resolves
   only paths inside that directory (resolved, so `..` and symlinks cannot
   escape) and registers only the script path and the built document id in
   the project; `export_document` only exports documents already in the
@@ -262,10 +262,10 @@ UI: the backend `files` field stays, and nothing in the UI reads or writes it.
 
 ## Viewer UI
 
-`apps/web/src/studio/` holds only `studioClient.js` — the fetch client over
-`/api/v1/studio`, sending the guard header on mutations. The UI lives in
-`@cad/ui` (`src/studio/`), mounted by `App.tsx` through `CadViewer` /
-`FileViewer` as a `StudioSource` wrapping that client:
+`apps/web/src/agent/` holds only `agentClient.js` — the fetch client over
+`/api/v1/agent`, sending the guard header on mutations. The UI lives in
+`@cad/ui` (`src/agent/`), mounted by `App.tsx` through `CadViewer` /
+`FileViewer` as a `AgentSource` wrapping that client:
 
 - Projects live on the home, below Recent: `ProjectsSection.jsx` lists
   project cards (name, chat count, last updated) with a New affordance and
@@ -284,10 +284,10 @@ UI: the backend `files` field stays, and nothing in the UI reads or writes it.
   `id`s in the `listChats` payload directly — which already includes
   full messages — deduped, most-recent first. `getChat` is used only
   for the active chat, so a failed `getChat` never loses a model.
-- In project mode, Quick Edit is hidden in the renderer (Studio chat is the
+- In project mode, Quick Edit is hidden in the renderer (Agent chat is the
   chat surface), the navbar has no history buttons and no renderer file panel
-  (the Studio Models panel is the only left panel).
-- `StudioChatWindow.jsx` is a borderless, floating bottom-centred chat
+  (the Agent Models panel is the only left panel).
+- `AgentChatWindow.jsx` is a borderless, floating bottom-centred chat
   window over the viewport with two screens inside it: home (previous
   chats, most-recently-used first by last message `created`, with a
   prompt box that creates a new chat and sends the message in it) and
@@ -305,33 +305,33 @@ UI: the backend `files` field stays, and nothing in the UI reads or writes it.
 - A chat whose title is still the default "New chat" is auto-named from its
   first user message (first 48 characters, with "…" if truncated), once.
 
-- LLM config lives in the existing Settings dialog as a Studio section
-  (`settingsSections.js`, gated on the `studio` menu capability), opened
+- LLM config lives in the existing Settings dialog as a Agent section
+  (`settingsSections.js`, gated on the `agent` menu capability), opened
   from the navbar cog. Its text/password rows save on blur or Enter through
-  `PUT /studio/llm`; the key field is password-type, never prefilled, and
+  `PUT /agent/llm`; the key field is password-type, never prefilled, and
   is only sent when the person types a new one — a blank key preserves the
   stored key. Locale copy is in the shared UI package's locale files.
 
 ## Tests
 
-- `tests/python/packages/cad_server/viewer/test_studio.py` — store
+- `tests/python/packages/cad_server/viewer/test_agent.py` — store
   round-trip through a fresh store instance on the same root (restart proof),
   project/chat/message CRUD and cascade delete, LLM config validation
   (valid, bad URL, bad ranges, unknown fields), key encryption at rest
   (fresh vault decrypts, `PUT` without key preserves, no plaintext under
-  the studio root, corrupt/missing master key is a clear error), write
+  the agent root, corrupt/missing master key is a clear error), write
   tools (traversal rejection, `run_model` id/view parsing and project-file
   registration against a fake runner, failure as a tool result,
   `export_document` via a stub `ExportJobs`), and a full mock-LLM loop
   that creates and runs a model.
-- `tests/python/packages/cad_server/viewer/test_studio_api.py` — HTTP CRUD
+- `tests/python/packages/cad_server/viewer/test_agent_api.py` — HTTP CRUD
   through `create_cad_app` + `handler.serve` (Host/guard gates included:
   mutation without `x-cad-viewer` is 403), `PUT` without `apiKey`
   preserving the stored key, and the agent loop against a
   mock OpenAI server (stdlib `http.server` in the test process) that first
   answers a `tool_calls` reply and then a final reply; asserts the tool ran
   project-scoped, messages persisted, and no live endpoint was contacted.
-- `apps/web/src/studio/studioClient.test.mjs` — client request shapes and
+- `apps/web/src/agent/agentClient.test.mjs` — client request shapes and
   guard header, node:test.
 
 ## Follow-ups (not in this PR)

@@ -2,7 +2,7 @@ import type { ComponentType, ElementType, ReactNode } from "react";
 import type { EntryAction, Platform } from "./navigation/index.js";
 import type { ViewerHost } from "../host/types.js";
 import type { LanguageSetting } from "../i18n/index.js";
-import type { StudioProjectInfo, StudioSource } from "../studio/types.js";
+import type { AgentProjectInfo, AgentSource } from "../agent/types.js";
 import type { PromptReference } from "@cad/core/prompt";
 
 export type { LanguageSetting };
@@ -177,7 +177,7 @@ export interface RendererViewProps {
   onNavigationActionsChange?: (actions: readonly FileNavigationAction[]) => void;
   /**
    * The current selection's references, as they change (a renderer's picks):
-   * FileViewer holds them for the Studio chat window, which shows them as
+   * FileViewer holds them for the Agent chat window, which shows them as
    * chips and sends them with the next message. `referenceChips` and
    * `nameReference` label them as Quick Edit does; `onClearReferences`
    * clears the selection. Absent where the view has no selection.
@@ -278,12 +278,12 @@ export interface FileViewerProps {
   /** The host's notice, shown at the viewport's top-right once the file is on screen (`RendererViewProps.notice`). */
   notice?: ReactNode;
   /**
-   * The Studio backend, where the host has one: Settings' Studio section
-   * through `studio.llm`. Absent, there is no Studio section.
+   * The Agent backend, where the host has one: Settings' Agent section
+   * through `agent.llm`. Absent, there is no Agent section.
    */
-  studio?: StudioSource;
+  agent?: AgentSource;
   /** The project on screen, where project mode is entered: its name stands in the navbar, a document it loads shows in place, and the floating chat window overlays the viewport. */
-  project?: StudioProjectInfo | null;
+  project?: AgentProjectInfo | null;
   /** A loaded document's name by its id, for the project models list; absent, the id's short form stands. */
   projectModelName?(id: string): string | undefined;
   /**

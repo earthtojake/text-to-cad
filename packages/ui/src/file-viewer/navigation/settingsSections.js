@@ -39,7 +39,7 @@ const SCHEME_ICONS = Object.freeze({ system: Monitor, light: Sun, dark: Moon });
  * what the navbar offers (Privacy, Community), then About. `menu` is what the file viewer hands the navbar:
  * `colorScheme` (the tab's theme), `display` (the person's Background, Navigation and Show grid), `language`,
  * `appSettings` (Telemetry), `community` (navbar visibility) and `links` (the host's About and community links).
- * `studio` (the host's LLM config, `load`/`save`) adds the Studio section, loaded into `studioConfig` by the
+ * `agent` (the host's LLM config, `load`/`save`) adds the Agent section, loaded into `agentConfig` by the
  * dialog; absent, there is no such section. Text rows save on blur or Enter (`onCommit`), merging one field
  * into the loaded config — the backend requires baseURL and model on every PUT — and never send an API key
  * unless one was typed, so a blank key preserves the stored one.
@@ -48,8 +48,8 @@ const SCHEME_ICONS = Object.freeze({ system: Monitor, light: Sun, dark: Moon });
  * open, and how to open it. `mobile`: a phone, whose Help says its gestures and no key.
  * @returns {SettingSection[][]}
  */
-export function settingsSections(menu, { t, follow = undefined, used = () => {}, feedback = null, mobile = false, studioConfig = null, onStudioConfigChange = () => {} }) {
-  const { colorScheme = null, display = null, language = null, appSettings = [], community = null, links = null, platform = "", studio = null } = menu ?? {};
+export function settingsSections(menu, { t, follow = undefined, used = () => {}, feedback = null, mobile = false, agentConfig = null, onAgentConfigChange = () => {} }) {
+  const { colorScheme = null, display = null, language = null, appSettings = [], community = null, links = null, platform = "", agent = null } = menu ?? {};
   const schemes = word => VIEWPORT_BACKGROUNDS.map(value => ({ value, label: value === "system" ? t("appearance.system") : t(`${word}.${value}`), Icon: SCHEME_ICONS[value] }));
   const appearance = [
     { heading: t("settings.interface"), rows: colorScheme ? [{ id: "theme", label: t("menu.theme"), description: t("settings.themeInfo"),
@@ -92,12 +92,12 @@ export function settingsSections(menu, { t, follow = undefined, used = () => {},
     links?.x && handle ? { id: "made-by", label: t("menu.madeBy", { handle }), description: t("settings.madeByInfo"),
       control: { kind: "link", label: t("settings.open"), href: links.x, onClick: follow } } : null,
   ].filter(Boolean);
-  const studioRows = studio && studioConfig ? (() => {
-    const current = { baseURL: String(studioConfig.baseURL ?? ""), model: String(studioConfig.model ?? "") };
-    if (studioConfig.temperature != null) current.temperature = studioConfig.temperature;
-    if (studioConfig.maxTokens != null) current.maxTokens = studioConfig.maxTokens;
+  const agentRows = agent && agentConfig ? (() => {
+    const current = { baseURL: String(agentConfig.baseURL ?? ""), model: String(agentConfig.model ?? "") };
+    if (agentConfig.temperature != null) current.temperature = agentConfig.temperature;
+    if (agentConfig.maxTokens != null) current.maxTokens = agentConfig.maxTokens;
     const commit = (field, raw) => {
-      if (!studio.save) return;
+      if (!agent.save) return;
       let payload = { ...current };
       if (field === "apiKey") {
         if (!raw.trim()) return;  // blank keeps the stored key: it is never sent
@@ -110,32 +110,32 @@ export function settingsSections(menu, { t, follow = undefined, used = () => {},
         if (!raw.trim()) return; payload[field] = raw.trim();
       }
       if (!payload.baseURL || !payload.model) return;
-      void studio.save(payload).then(() => studio.load ? studio.load().then(onStudioConfigChange).catch(() => {})
-        : onStudioConfigChange({ ...studioConfig, ...payload })).catch(() => {});
+      void agent.save(payload).then(() => agent.load ? agent.load().then(onAgentConfigChange).catch(() => {})
+        : onAgentConfigChange({ ...agentConfig, ...payload })).catch(() => {});
     };
     const text = (id, label, description, value, inputType, field, optional = false) =>
-      ({ id, label, description: optional ? `${description} ${t("studio.optional")}` : description,
+      ({ id, label, description: optional ? `${description} ${t("agent.optional")}` : description,
          control: { kind: "text", value, ...(inputType ? { inputType } : {}), onCommit: raw => commit(field, raw) } });
     const rows = [
-      text("studio-base-url", t("studio.baseUrl"), t("studio.baseUrlInfo"), current.baseURL, undefined, "baseURL"),
-      text("studio-model", t("studio.model"), t("studio.modelInfo"), current.model, undefined, "model"),
-      text("studio-api-key", t("studio.apiKey"), `${t("studio.apiKeyInfo")} ${t(studioConfig.hasApiKey ? "studio.apiKeySet" : "studio.apiKeyUnset")}`,
+      text("agent-base-url", t("agent.baseUrl"), t("agent.baseUrlInfo"), current.baseURL, undefined, "baseURL"),
+      text("agent-model", t("agent.model"), t("agent.modelInfo"), current.model, undefined, "model"),
+      text("agent-api-key", t("agent.apiKey"), `${t("agent.apiKeyInfo")} ${t(agentConfig.hasApiKey ? "agent.apiKeySet" : "agent.apiKeyUnset")}`,
         "", "password", "apiKey", true),
-      text("studio-temperature", t("studio.temperature"), t("studio.temperatureInfo"),
-        studioConfig.temperature == null ? "" : String(studioConfig.temperature), "number", "temperature", true),
-      text("studio-max-tokens", t("studio.maxTokens"), t("studio.maxTokensInfo"),
-        studioConfig.maxTokens == null ? "" : String(studioConfig.maxTokens), "number", "maxTokens", true),
+      text("agent-temperature", t("agent.temperature"), t("agent.temperatureInfo"),
+        agentConfig.temperature == null ? "" : String(agentConfig.temperature), "number", "temperature", true),
+      text("agent-max-tokens", t("agent.maxTokens"), t("agent.maxTokensInfo"),
+        agentConfig.maxTokens == null ? "" : String(agentConfig.maxTokens), "number", "maxTokens", true),
     ];
-    if (studio.test) rows.push({ id: "studio-test", label: t("studio.test"), description: t("studio.testInfo"),
-      control: { kind: "action", label: t("studio.test"), testingLabel: t("studio.testing"),
-        successLabel: t("studio.testOk"), failureLabel: t("studio.testFailed"), onClick: () => studio.test() } });
+    if (agent.test) rows.push({ id: "agent-test", label: t("agent.test"), description: t("agent.testInfo"),
+      control: { kind: "action", label: t("agent.test"), testingLabel: t("agent.testing"),
+        successLabel: t("agent.testOk"), failureLabel: t("agent.testFailed"), onClick: () => agent.test() } });
     return rows;
   })() : [];
   const section = (id, label, Icon, groups) => ({ id, label, Icon, groups: groups.filter(group => group.rows.length) });
   return [
     [section("appearance", t("settings.appearance"), Palette, appearance), section("language", t("menu.language"), Languages, [{ rows: languageRows }])],
     [section("privacy", t("settings.privacy"), Shield, [{ rows: privacy }]), section("community", t("settings.community"), Heart, [{ rows: communityRows }])],
-    [section("studio", t("studio.title"), Bot, [{ rows: studioRows }]),
+    [section("agent", t("agent.title"), Bot, [{ rows: agentRows }]),
      section("help", t("settings.help"), CircleHelp, helpGroups({ t, links, follow, platform, mobile })), section("about", t("settings.about"), Info, [{ rows: about }])],
   ].map(group => group.filter(found => found.groups.length)).filter(group => group.length);
 }

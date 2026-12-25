@@ -752,7 +752,7 @@ it("Preview is in Render: the strip, the view's controls, the stack and the pane
 it("Preview is covered from the press until its picture has converged, then shows the finished picture", async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
   try {
-    // The studio frame's progress, as the viewport reports it: samples drawn of those it accumulates.
+    // The agent frame's progress, as the viewport reports it: samples drawn of those it accumulates.
     const picture = { sample: 0, samples: 16 };
     viewportHandle.current = { pictureProgress: () => ({ ...picture }) };
     frame();

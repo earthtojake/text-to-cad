@@ -59,17 +59,17 @@ function SettingsCard({ menu, returnFocus }) {
   const sends = Boolean(useContext(ViewerHostContext)?.feedback);
   const [writing, setWriting] = useState(false);
   const feedback = useMemo(() => (sends ? { open: writing, onOpen: () => setWriting(true) } : null), [sends, writing]);
-  // The Studio section's config, loaded once the dialog opens; until it lands (or without a studio
-  // capability) there is no Studio section. A text row's save reloads it through `onStudioConfigChange`.
-  const [studioConfig, setStudioConfig] = useState(null);
+  // The Agent section's config, loaded once the dialog opens; until it lands (or without a agent
+  // capability) there is no Agent section. A text row's save reloads it through `onAgentConfigChange`.
+  const [agentConfig, setAgentConfig] = useState(null);
   useEffect(() => {
-    if (!menu.studio?.load) return undefined;
+    if (!menu.agent?.load) return undefined;
     let live = true;
-    menu.studio.load().then(config => { if (live) setStudioConfig(config); }).catch(() => {});
+    menu.agent.load().then(config => { if (live) setAgentConfig(config); }).catch(() => {});
     return () => { live = false; };
-  }, [menu.studio]);
+  }, [menu.agent]);
   const groups = useMemo(() => settingsSections(menu, { t, follow, used: name => usage.used(name), feedback, mobile,
-    studioConfig, onStudioConfigChange: setStudioConfig }), [menu, t, follow, usage, feedback, mobile, studioConfig]);
+    agentConfig, onAgentConfigChange: setAgentConfig }), [menu, t, follow, usage, feedback, mobile, agentConfig]);
   const sections = groups.flat();
   const [chosen, setChosen] = useState(sections[0]?.id ?? null);
   const [query, setQuery] = useState("");

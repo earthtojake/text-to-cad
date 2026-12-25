@@ -94,8 +94,8 @@ const isFaded = (element) => Boolean(element) && element.scrollTop > 0 && elemen
  * shown as chips above the textarea and sent as `Selected:` lines;
  * `onClearReferences` clears the selection after a successful send or a
  * chip's X.
- * @typedef {object} StudioChatWindowProps
- * @property {object} source  The studio source (listChats/createChat/runChat…).
+ * @typedef {object} AgentChatWindowProps
+ * @property {object} source  The agent source (listChats/createChat/runChat…).
  * @property {object} project  The project the window is for.
  * @property {(id: string) => void} [onOpenDocument]
  * @property {(id: string) => string | undefined} [nameFor]
@@ -103,8 +103,8 @@ const isFaded = (element) => Boolean(element) && element.scrollTop > 0 && elemen
  * @property {readonly { key: string, label: string, onRemove?: () => void }[] | null} [referenceChips]
  * @property {((reference: import("@cad/core/prompt").PromptReference) => string | { name?: string, words?: string, kind?: string }) | null} [nameReference]
  * @property {(() => void) | null} [onClearReferences]
- * @param {StudioChatWindowProps} props */
-export function StudioChatWindow({ source, project, onOpenDocument, nameFor, references = [], referenceChips = null, nameReference = null, onClearReferences = null }) {
+ * @param {AgentChatWindowProps} props */
+export function AgentChatWindow({ source, project, onOpenDocument, nameFor, references = [], referenceChips = null, nameReference = null, onClearReferences = null }) {
   const { t, locale } = useI18n();
   const [chats, setChats] = useState([]);
   const [chat, setChat] = useState(null);
@@ -130,8 +130,8 @@ export function StudioChatWindow({ source, project, onOpenDocument, nameFor, ref
     const list = [...(files ?? [])];
     if (!list.length) return;
     const room = 4 - attachmentsRef.current.length;
-    if (room <= 0) { setError(t("studio.attachmentsTooMany")); return; }
-    if (list.length > room) setError(t("studio.attachmentsTooMany"));
+    if (room <= 0) { setError(t("agent.attachmentsTooMany")); return; }
+    if (list.length > room) setError(t("agent.attachmentsTooMany"));
     const accepted = [];
     for (const file of list.slice(0, room)) {
       try {
@@ -325,7 +325,7 @@ export function StudioChatWindow({ source, project, onOpenDocument, nameFor, ref
       try {
         const config = await current.current.llm.load();
         if (!config?.baseURL || !config?.model) {
-          setError(t("studio.llmNotConfigured"));
+          setError(t("agent.llmNotConfigured"));
           composerRef.current?.focus();
           setBusy(false);
           return false;
@@ -351,7 +351,7 @@ export function StudioChatWindow({ source, project, onOpenDocument, nameFor, ref
             upsertMessage({ id: `toolcall-${data.id}`, role: "tool", content: JSON.stringify(stripInternal(data.result ?? {})), toolCallId: data.id, toolName: data.name });
             openResult(data.result);
           } else if (type === "error") {
-            failPending(new Error(data.message || t("studio.sendFailed")));
+            failPending(new Error(data.message || t("agent.sendFailed")));
           } else if (type === "done") {
             setChat(data.chat);
             setChats(previous => previous.some(candidate => candidate?.id === data.chat.id)
@@ -363,7 +363,7 @@ export function StudioChatWindow({ source, project, onOpenDocument, nameFor, ref
           }
         });
         setPending(previous => previous && previous.status !== "failed" ? { ...previous, status: "failed" } : previous);
-        if (!sawEvent) throw new Error(t("studio.sendFailed"));
+        if (!sawEvent) throw new Error(t("agent.sendFailed"));
       } else {
         const updated = await current.current.runChat(chatId, content, ...(sendAttachments.length ? [sendAttachments] : []));
         setChat(updated);
@@ -469,50 +469,50 @@ export function StudioChatWindow({ source, project, onOpenDocument, nameFor, ref
   }, [referenceChips, references, nameReference]);
 
   return <>
-    {modelsOpen ? <aside aria-label={t("studio.models")} data-studio-models-panel=""
+    {modelsOpen ? <aside aria-label={t("agent.models")} data-agent-models-panel=""
       className="absolute inset-y-0 left-0 z-30 flex min-h-0 flex-col border-r border-border bg-background text-ui"
       style={{ width: DEFAULT_PANEL_WIDTH }}>
       <div className="flex shrink-0 items-center justify-between px-3" style={{ height: PANEL_HEAD_ROW }}>
-        <h2 className="truncate text-ui font-medium">{t("studio.models")}</h2>
+        <h2 className="truncate text-ui font-medium">{t("agent.models")}</h2>
         <Button type="button" variant="ghost" size="icon-xs" className="size-control shrink-0"
-          aria-label={t("studio.hideModels")} aria-expanded="true" onClick={() => setPanelOpen(false)}>
+          aria-label={t("agent.hideModels")} aria-expanded="true" onClick={() => setPanelOpen(false)}>
           <ChevronLeft className="size-4" aria-hidden="true" />
         </Button>
       </div>
       <div className="h-px shrink-0 bg-border" />
       <nav className="min-h-0 flex-1 overflow-y-auto py-1">
-        {models.map(model => <button key={model.id} type="button" data-studio-model={model.id}
+        {models.map(model => <button key={model.id} type="button" data-agent-model={model.id}
           className="flex w-full items-center px-3 py-1.5 text-left text-ui hover:bg-accent hover:text-accent-foreground"
           onClick={() => onOpenDocument?.(model.id)}>{model.name}</button>)}
       </nav>
     </aside> : <Button type="button" variant="ghost" size="icon-xs"
       className="absolute top-2 left-2 z-30 size-control border border-border bg-background/90 shadow backdrop-blur"
-      aria-label={t("studio.showModels")} aria-expanded="false" onClick={() => setPanelOpen(true)}>
+      aria-label={t("agent.showModels")} aria-expanded="false" onClick={() => setPanelOpen(true)}>
       <ChevronRight className="size-4" aria-hidden="true" />
     </Button>}
 
-    <div ref={chatWindowRef} data-studio-chat="" aria-label={t("studio.title")} {...logHandlers}
+    <div ref={chatWindowRef} data-agent-chat="" aria-label={t("agent.title")} {...logHandlers}
       className="pointer-events-auto absolute bottom-4 left-1/2 z-30 flex w-[min(720px,92%)] -translate-x-1/2 flex-col gap-2">
       {/* The prompt row below stays always visible (the anchor that reveals
           the log); only the home list and the thread fade, via logClass. */}
-      <div data-studio-chat-log="" className="opacity-100">
-        {view === "home" ? <div ref={homeListRef} data-studio-home-list="" className={`${logClass} flex max-h-64 flex-col gap-1 overflow-y-auto px-1 py-2`}
+      <div data-agent-chat-log="" className="opacity-100">
+        {view === "home" ? <div ref={homeListRef} data-agent-home-list="" className={`${logClass} flex max-h-64 flex-col gap-1 overflow-y-auto px-1 py-2`}
           onScroll={(event) => updateHomeFade(event.currentTarget)}
           style={fadeStyle(homeFaded)}>
           {sortChatsByLastUsed(chats).map(candidate => {
             const label = dateLabel(candidate);
-            return <button key={candidate.id} type="button" data-studio-chat-row={candidate.id}
+            return <button key={candidate.id} type="button" data-agent-chat-row={candidate.id}
               className="flex items-baseline gap-3 rounded-md bg-background/80 px-2.5 py-1.5 text-left text-ui backdrop-blur hover:bg-accent"
               onClick={() => selectChat(candidate.id)}>
-              <span className="min-w-0 flex-1 truncate">{chatDisplayName(candidate, t("studio.chatTitle"))}</span>
+              <span className="min-w-0 flex-1 truncate">{chatDisplayName(candidate, t("agent.chatTitle"))}</span>
               {label ? <span className="shrink-0 text-xs text-muted-foreground">{label}</span> : null}
             </button>;
           })}
-          {!chats.length ? <p className="px-2.5 py-1.5 text-muted-foreground">{t("studio.noChats")}</p> : null}
+          {!chats.length ? <p className="px-2.5 py-1.5 text-muted-foreground">{t("agent.noChats")}</p> : null}
           {error && !busy ? <p role="alert" className="px-2.5 text-xs text-destructive">{error}</p> : null}
         </div> : <>
-          <div data-studio-thread-fade="" className={logClass}>
-          <ScrollArea className="min-h-0 max-h-64" data-studio-thread="" viewportRef={threadViewportRef}
+          <div data-agent-thread-fade="" className={logClass}>
+          <ScrollArea className="min-h-0 max-h-64" data-agent-thread="" viewportRef={threadViewportRef}
             viewportProps={{ onScroll: (event) => updateThreadFade(event.currentTarget) }}
             style={fadeStyle(threadFaded)}>
             <div className="flex flex-col gap-2 px-3 py-3">
@@ -520,12 +520,12 @@ export function StudioChatWindow({ source, project, onOpenDocument, nameFor, ref
               {pending ? <div key={pending.id} data-pending={pending.status}
                 className={`max-w-[85%] self-end whitespace-pre-wrap rounded-md px-2.5 py-1.5 text-primary-foreground ${pending.status === "failed" ? "bg-destructive opacity-80" : "bg-primary opacity-70"}`}>
                 {pending.content}
-                {pending.status === "pending" ? <span className="block text-xs opacity-80">{t("studio.sending")}</span> : null}
-                {pending.status === "failed" ? <span className="block text-xs">{t("studio.sendFailed")}</span> : null}
+                {pending.status === "pending" ? <span className="block text-xs opacity-80">{t("agent.sending")}</span> : null}
+                {pending.status === "failed" ? <span className="block text-xs">{t("agent.sendFailed")}</span> : null}
               </div> : null}
-              {!chat?.messages?.length && !pending ? <p className="text-muted-foreground">{t("studio.emptyThread")}</p> : null}
+              {!chat?.messages?.length && !pending ? <p className="text-muted-foreground">{t("agent.emptyThread")}</p> : null}
               {busy ? <div className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
-                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />{t("studio.working")}
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />{t("agent.working")}
               </div> : null}
               {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
             </div>
@@ -534,14 +534,14 @@ export function StudioChatWindow({ source, project, onOpenDocument, nameFor, ref
         </>}
       </div>
       <form className="shrink-0" onSubmit={event => { event.preventDefault(); void submit(); }}>
-        <div data-studio-prompt-row="" className="flex items-end gap-1 rounded-[calc(var(--cad-radius-control)+6px)] border border-border bg-background/90 p-[5px] backdrop-blur transition-[border-color,box-shadow,background-color] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20">
+        <div data-agent-prompt-row="" className="flex items-end gap-1 rounded-[calc(var(--cad-radius-control)+6px)] border border-border bg-background/90 p-[5px] backdrop-blur transition-[border-color,box-shadow,background-color] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20">
           {view === "chat" ? <Button type="button" variant="ghost" size="icon-xs" className="size-control shrink-0"
-            aria-label={t("studio.backToChats")} onClick={goHome}>
+            aria-label={t("agent.backToChats")} onClick={goHome}>
             <ArrowLeft className="size-4" aria-hidden="true" />
           </Button> : null}
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            {chips.length ? <div data-studio-reference-chips="" className="flex min-w-0 flex-wrap items-center gap-1 pl-1">
-              {chips.map(chip => <span key={chip.key} data-studio-reference-chip={chip.key}
+            {chips.length ? <div data-agent-reference-chips="" className="flex min-w-0 flex-wrap items-center gap-1 pl-1">
+              {chips.map(chip => <span key={chip.key} data-agent-reference-chip={chip.key}
                 className="inline-flex max-w-full items-center gap-0.5 rounded-md border border-border bg-muted px-1.5 py-0.5 text-xs">
                 <span className="min-w-0 truncate">{chip.label}</span>
                 <button type="button" className="shrink-0 rounded-sm text-muted-foreground hover:text-foreground"
@@ -551,8 +551,8 @@ export function StudioChatWindow({ source, project, onOpenDocument, nameFor, ref
                 </button>
               </span>)}
             </div> : null}
-            {attachments.length ? <div data-studio-attachments="" className="flex min-w-0 flex-wrap items-center gap-1 pl-1">
-              {attachments.map(attachment => <span key={attachment.id} data-studio-attachment={attachment.name}
+            {attachments.length ? <div data-agent-attachments="" className="flex min-w-0 flex-wrap items-center gap-1 pl-1">
+              {attachments.map(attachment => <span key={attachment.id} data-agent-attachment={attachment.name}
                 className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-muted px-1 py-0.5 text-xs">
                 {attachment.kind === "image" && attachment.previewUrl
                   ? <img src={attachment.previewUrl} alt={attachment.name} className="h-10 w-10 rounded object-cover" />
@@ -566,20 +566,20 @@ export function StudioChatWindow({ source, project, onOpenDocument, nameFor, ref
             </div> : null}
             <Textarea ref={composerRef} value={draft} onChange={event => setDraft(event.target.value)} onPaste={handlePaste}
               onKeyDown={event => handleComposerKeyDown(event, () => void submit())} disabled={busy}
-              placeholder={t("studio.ask")}
-              aria-label={t("studio.ask")} rows={1}
+              placeholder={t("agent.ask")}
+              aria-label={t("agent.ask")} rows={1}
               className="min-h-[max(2rem,var(--cad-control))] w-full resize-none border-0 px-1.5 py-1.5 text-ui shadow-none focus-visible:ring-0" />
           </div>
-          <input ref={fileInputRef} type="file" multiple hidden aria-label={t("studio.attachFiles")}
+          <input ref={fileInputRef} type="file" multiple hidden aria-label={t("agent.attachFiles")}
             accept="image/*,.txt,.md,.json,.csv,.py,.js,.ts,.tsx,.jsx,.yaml,.yml,.log,.html,.css"
             onChange={event => { void addFiles(event.target.files); event.target.value = ""; }} />
           <Button type="button" variant="ghost" size="icon-xs" className="size-control shrink-0"
-            aria-label={t("studio.attachFiles")} disabled={busy}
+            aria-label={t("agent.attachFiles")} disabled={busy}
             onClick={() => fileInputRef.current?.click()}>
             <Plus className="size-4" aria-hidden="true" />
           </Button>
           <Button type="submit" variant="default" size="icon-sm" className="size-control shrink-0"
-            aria-label={t("studio.send")} disabled={(!draft.trim() && !attachments.length) || busy}>
+            aria-label={t("agent.send")} disabled={(!draft.trim() && !attachments.length) || busy}>
             {busy ? <Loader2 className="size-glyph-sm animate-spin" aria-hidden="true" /> : <ArrowUp className="size-glyph-sm" aria-hidden="true" />}
           </Button>
         </div>

@@ -1,4 +1,4 @@
-"""Studio store, LLM config validation and key handling (``cad_server.viewer.studio``)."""
+"""Agent store, LLM config validation and key handling (``cad_server.viewer.agent``)."""
 
 from __future__ import annotations
 
@@ -8,9 +8,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from cad_server.viewer.studio import (ChatCompletionsClient, JsonStudioStore, KeyVault,
-                                      StudioLLMError, SYSTEM_PROMPT, _to_wire, browse_studio,
-                                      build_tool_registry, studio_root, validate_attachments,
+from cad_server.viewer.agent import (ChatCompletionsClient, JsonAgentStore, KeyVault,
+                                      AgentLLMError, SYSTEM_PROMPT, _to_wire, browse_agent,
+                                      build_tool_registry, agent_root, validate_attachments,
                                       validate_llm_config)
 
 
@@ -27,14 +27,22 @@ class SystemPromptTest(unittest.TestCase):
         self.assertIn("BuildSketch", SYSTEM_PROMPT)
 
 
-class StudioStoreTest(unittest.TestCase):
+class AgentStoreTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name) / "studio"
-        self.store = JsonStudioStore(self.root)
+        self.root = Path(self.tmp.name) / "agent"
+        self.store = JsonAgentStore(self.root)
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_migrates_the_legacy_studio_state_dir(self):
+        legacy = Path(self.tmp.name) / "studio"
+        legacy.mkdir(parents=True)
+        (legacy / "llm.json").write_text('{"baseURL": "http://llm.test/v1", "model": "m"}\n')
+        store = JsonAgentStore(self.root)
+        self.assertEqual(store.get_llm_config()["model"], "m")
+        self.assertFalse(legacy.exists())
 
     def test_round_trip_survives_a_new_store_instance(self):
         project = self.store.create_project("Brackets", ["/tmp/a.step", "/tmp/b.step", "/tmp/a.step"])
@@ -42,7 +50,7 @@ class StudioStoreTest(unittest.TestCase):
         chat = self.store.create_chat(project["id"], "What is here?")
         self.store.append_message(chat["id"], "user", "List the files.")
         # A fresh store on the same root is a server restart.
-        reopened = JsonStudioStore(self.root)
+        reopened = JsonAgentStore(self.root)
         self.assertEqual(reopened.get_project(project["id"])["name"], "Brackets")
         messages = reopened.get_chat(chat["id"])["messages"]
         self.assertEqual(len(messages), 1)
@@ -60,12 +68,12 @@ class StudioStoreTest(unittest.TestCase):
             self.store.create_project("   ", [])
         with self.assertRaises(ValueError):
             self.store.update_project(project["id"], files=["ok", ""])
-        from cad_server.viewer.studio import StudioError
+        from cad_server.viewer.agent import AgentError
 
-        with self.assertRaises(StudioError):
+        with self.assertRaises(AgentError):
             self.store.get_project("missing")
         self.store.delete_project(project["id"])
-        with self.assertRaises(StudioError):
+        with self.assertRaises(AgentError):
             self.store.get_chat(chat["id"])  # cascade
 
     def test_first_user_message_auto_names_a_default_titled_chat(self):
@@ -120,15 +128,15 @@ class StudioStoreTest(unittest.TestCase):
                 self.assertNotIn("sk-PERSIST-EXAMPLE", path.read_bytes().decode("utf-8", errors="ignore"))
 
     def test_corrupt_or_missing_master_key_is_a_clear_error(self):
-        from cad_server.viewer.studio import StudioError
+        from cad_server.viewer.agent import AgentError
 
         KeyVault(self.root).apply_config({"baseURL": "https://llm.example.test/v1", "model": "m"}, "sk-CORRUPT")
         (self.root / "secrets.key").write_bytes(b"not-a-key")
-        with self.assertRaises(StudioError) as caught:
+        with self.assertRaises(AgentError) as caught:
             KeyVault(self.root).get()
         self.assertIn("corrupt", str(caught.exception))
         (self.root / "secrets.key").unlink()
-        with self.assertRaises(StudioError):
+        with self.assertRaises(AgentError):
             KeyVault(self.root).get()
 
 
@@ -161,8 +169,8 @@ class LlmConfigValidationTest(unittest.TestCase):
 class WriteToolsTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name) / "studio"
-        self.store = JsonStudioStore(self.root)
+        self.root = Path(self.tmp.name) / "agent"
+        self.store = JsonAgentStore(self.root)
         self.project = self.store.create_project("P", [])
 
     def tearDown(self):
@@ -232,7 +240,7 @@ class WriteToolsTest(unittest.TestCase):
                                                {"id": "doc-1", "format": "pdf"}, project, App()))
         self.assertIn("error", refused)
     def test_full_loop_creates_and_runs_a_model(self):
-        from cad_server.viewer.studio import AgentLoop
+        from cad_server.viewer.agent import AgentLoop
 
         class Result:
             returncode, stdout, stderr = 0, "built\n  id: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\n  view: http://127.0.0.1:9/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\n", ""
@@ -282,27 +290,27 @@ class BrowseTest(unittest.TestCase):
         (self.root / ".hidden").write_text("x")
         (self.root / ".hdir").mkdir()
         (self.root / "adir" / "inner.stl").write_text("x")
-        self._prev_env = os.environ.pop("CAD_STUDIO_ROOT", None)
+        self._prev_env = os.environ.pop("CAD_AGENT_ROOT", None)
 
     def tearDown(self):
         if self._prev_env is None:
-            os.environ.pop("CAD_STUDIO_ROOT", None)
+            os.environ.pop("CAD_AGENT_ROOT", None)
         else:
-            os.environ["CAD_STUDIO_ROOT"] = self._prev_env
+            os.environ["CAD_AGENT_ROOT"] = self._prev_env
         self.tmp.cleanup()
 
-    def test_studio_root_defaults_to_fallback_and_honours_env(self):
-        self.assertEqual(studio_root(self.root), self.root.resolve())
+    def test_agent_root_defaults_to_fallback_and_honours_env(self):
+        self.assertEqual(agent_root(self.root), self.root.resolve())
         override = self.base / "other"
         override.mkdir()
-        os.environ["CAD_STUDIO_ROOT"] = str(override)
-        self.assertEqual(studio_root(self.root), override.resolve())
-        os.environ["CAD_STUDIO_ROOT"] = str(self.base / "missing")
+        os.environ["CAD_AGENT_ROOT"] = str(override)
+        self.assertEqual(agent_root(self.root), override.resolve())
+        os.environ["CAD_AGENT_ROOT"] = str(self.base / "missing")
         with self.assertRaises(FileNotFoundError):
-            studio_root(self.root)
+            agent_root(self.root)
 
     def test_browse_lists_direct_entries_dirs_first_hidden_skipped(self):
-        result = browse_studio(self.root, "")
+        result = browse_agent(self.root, "")
         self.assertEqual(result["root"], str(self.root.resolve()))
         self.assertEqual(result["path"], "")
         self.assertIsNone(result["parent"])
@@ -311,28 +319,28 @@ class BrowseTest(unittest.TestCase):
         self.assertEqual(by_name["adir"], {"name": "adir", "path": "adir", "kind": "dir", "isCad": False})
         self.assertTrue(by_name["B.STEP"]["isCad"])
         self.assertFalse(by_name["a.txt"]["isCad"])
-        sub = browse_studio(self.root, "adir")
+        sub = browse_agent(self.root, "adir")
         self.assertEqual((sub["path"], sub["parent"]), ("adir", ""))
         self.assertEqual(sub["entries"][0]["path"], "adir/inner.stl")
 
     def test_browse_rejects_escape_and_missing(self):
         for bad in ("..", "../outside", "adir/../../outside", "/etc"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
-                browse_studio(self.root, bad)
+                browse_agent(self.root, bad)
         outside = self.base / "outside"
         outside.mkdir()
         (self.root / "escape").symlink_to(outside, target_is_directory=True)
         with self.assertRaises(ValueError):  # symlink resolving outside the root
-            browse_studio(self.root, "escape")
+            browse_agent(self.root, "escape")
         with self.assertRaises(FileNotFoundError):
-            browse_studio(self.root, "nope")
+            browse_agent(self.root, "nope")
         with self.assertRaises(FileNotFoundError):  # a file is not a directory
-            browse_studio(self.root, "a.txt")
+            browse_agent(self.root, "a.txt")
 
     def test_browse_caps_at_200_entries(self):
         for index in range(205):
             (self.root / f"f{index:03}.txt").write_text("x")
-        self.assertEqual(len(browse_studio(self.root)["entries"]), 200)
+        self.assertEqual(len(browse_agent(self.root)["entries"]), 200)
 
 
 class LlmClientErrorTest(unittest.TestCase):
@@ -345,7 +353,7 @@ class LlmClientErrorTest(unittest.TestCase):
 
     def test_unconfigured_config_is_a_clear_error(self):
         for config in ({}, {"baseURL": "http://llm.test/v1"}, {"model": "m"}, None):
-            with self.subTest(config=config), self.assertRaises(StudioLLMError) as caught:
+            with self.subTest(config=config), self.assertRaises(AgentLLMError) as caught:
                 ChatCompletionsClient(config, "key")  # type: ignore[arg-type]
             self.assertIn("LLM not configured", str(caught.exception))
 
@@ -354,7 +362,7 @@ class LlmClientErrorTest(unittest.TestCase):
 
         for code in (401, 403):
             with self.subTest(code=code), patch("urllib.request.urlopen", side_effect=self._http_error(code)), \
-                    self.assertRaises(StudioLLMError) as caught:
+                    self.assertRaises(AgentLLMError) as caught:
                 ChatCompletionsClient({"baseURL": "http://llm.test/v1", "model": "m"}, "bad").chat([{"role": "user", "content": "hi"}])
             self.assertIn("API key was rejected or is missing", str(caught.exception))
             self.assertIn("Settings -> Agent", str(caught.exception))
@@ -550,7 +558,7 @@ class ToWireAttachmentsTest(unittest.TestCase):
         from pathlib import Path
 
         with tempfile.TemporaryDirectory() as tmp:
-            store = JsonStudioStore(Path(tmp) / "studio")
+            store = JsonAgentStore(Path(tmp) / "agent")
             chat = store.create_chat(store.create_project("P", [])["id"])
             stored = store.append_message(chat["id"], "user", "", attachments=[
                 {"name": "notes.txt", "kind": "text", "text": "hi"}])
