@@ -318,7 +318,7 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   } : null), [host.background, setBackground, backgroundChoice, host.navigationGizmo, host.showGrid]);
   const community = host.community ?? null;
   // Studio's settings capability, where the host hands one: Settings' Studio section.
-  const studioMenu = useMemo(() => studio?.llm ? { load: studio.llm.load, save: studio.llm.save } : undefined, [studio]);
+  const studioMenu = useMemo(() => studio?.llm ? { load: studio.llm.load, save: studio.llm.save, test: studio.llm.test } : undefined, [studio]);
   const menu = useMemo(() => {
     const base = host.links || appSettings?.length || colorScheme || language || display
       ? { links: host.links, appSettings, colorScheme, language, display, community, platform: appearance.platform } : null;

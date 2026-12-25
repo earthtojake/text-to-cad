@@ -27,6 +27,7 @@ const SCHEME_ICONS = Object.freeze({ system: Monitor, light: Sun, dark: Moon });
  *   | { kind: "link", label: string, href: string, onClick?(event: any): void }
  *   | { kind: "dialog", label: string, open: boolean, onClick(): void }
  *   | { kind: "text", value: string, inputType?: "text" | "password" | "number", onCommit(value: string): void }
+ *   | { kind: "action", label: string, testingLabel: string, successLabel: string, failureLabel: string, onClick(): Promise<unknown> }
  *   | { kind: "keys", keys: string[] }} SettingControl
  * @typedef {{ id: string, label: string, description?: string, control: SettingControl | null }} SettingRow
  * @typedef {{ heading?: string, rows: SettingRow[] }} SettingGroup
@@ -112,18 +113,23 @@ export function settingsSections(menu, { t, follow = undefined, used = () => {},
       void studio.save(payload).then(() => studio.load ? studio.load().then(onStudioConfigChange).catch(() => {})
         : onStudioConfigChange({ ...studioConfig, ...payload })).catch(() => {});
     };
-    const text = (id, label, description, value, inputType, field) =>
-      ({ id, label, description, control: { kind: "text", value, ...(inputType ? { inputType } : {}), onCommit: raw => commit(field, raw) } });
-    return [
+    const text = (id, label, description, value, inputType, field, optional = false) =>
+      ({ id, label, description: optional ? `${description} ${t("studio.optional")}` : description,
+         control: { kind: "text", value, ...(inputType ? { inputType } : {}), onCommit: raw => commit(field, raw) } });
+    const rows = [
       text("studio-base-url", t("studio.baseUrl"), t("studio.baseUrlInfo"), current.baseURL, undefined, "baseURL"),
       text("studio-model", t("studio.model"), t("studio.modelInfo"), current.model, undefined, "model"),
       text("studio-api-key", t("studio.apiKey"), `${t("studio.apiKeyInfo")} ${t(studioConfig.hasApiKey ? "studio.apiKeySet" : "studio.apiKeyUnset")}`,
-        "", "password", "apiKey"),
+        "", "password", "apiKey", true),
       text("studio-temperature", t("studio.temperature"), t("studio.temperatureInfo"),
-        studioConfig.temperature == null ? "" : String(studioConfig.temperature), "number", "temperature"),
+        studioConfig.temperature == null ? "" : String(studioConfig.temperature), "number", "temperature", true),
       text("studio-max-tokens", t("studio.maxTokens"), t("studio.maxTokensInfo"),
-        studioConfig.maxTokens == null ? "" : String(studioConfig.maxTokens), "number", "maxTokens"),
+        studioConfig.maxTokens == null ? "" : String(studioConfig.maxTokens), "number", "maxTokens", true),
     ];
+    if (studio.test) rows.push({ id: "studio-test", label: t("studio.test"), description: t("studio.testInfo"),
+      control: { kind: "action", label: t("studio.test"), testingLabel: t("studio.testing"),
+        successLabel: t("studio.testOk"), failureLabel: t("studio.testFailed"), onClick: () => studio.test() } });
+    return rows;
   })() : [];
   const section = (id, label, Icon, groups) => ({ id, label, Icon, groups: groups.filter(group => group.rows.length) });
   return [

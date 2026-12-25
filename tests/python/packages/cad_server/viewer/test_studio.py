@@ -357,7 +357,7 @@ class LlmClientErrorTest(unittest.TestCase):
                     self.assertRaises(StudioLLMError) as caught:
                 ChatCompletionsClient({"baseURL": "http://llm.test/v1", "model": "m"}, "bad").chat([{"role": "user", "content": "hi"}])
             self.assertIn("API key was rejected or is missing", str(caught.exception))
-            self.assertIn("Settings -> Studio", str(caught.exception))
+            self.assertIn("Settings -> Agent", str(caught.exception))
             self.assertNotIn("SECRET-UPSTREAM-BODY", str(caught.exception))
 
     def test_local_endpoint_without_key_sends_no_authorization(self):
@@ -372,6 +372,22 @@ class LlmClientErrorTest(unittest.TestCase):
                 [{"role": "user", "content": "hi"}])
         self.assertEqual(reply["content"], "ok")
         self.assertNotIn("Authorization", dict(urlopen.call_args.args[0].header_items()))
+
+    def test_ping_sends_a_one_token_probe_without_touching_saved_max_tokens(self):
+        import json as json_mod
+        from unittest.mock import MagicMock, patch
+
+        response = MagicMock()
+        response.read.return_value = json_mod.dumps(
+            {"choices": [{"message": {"role": "assistant", "content": "OK"}}]}).encode()
+        response.__enter__.return_value = response
+        with patch("urllib.request.urlopen", return_value=response) as urlopen:
+            reply = ChatCompletionsClient(
+                {"baseURL": "http://llm.test/v1", "model": "m", "maxTokens": 4096}, "key").ping()
+        self.assertEqual(reply["content"], "OK")
+        sent = json_mod.loads(urlopen.call_args.args[0].data)
+        self.assertEqual(sent["max_tokens"], 1)
+        self.assertEqual(sent["messages"], [{"role": "user", "content": "Reply with OK."}])
 
 
 class AttachmentsValidationTest(unittest.TestCase):

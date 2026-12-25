@@ -278,7 +278,7 @@ class StudioApiTestCase(unittest.TestCase):
                                        headers=GUARD, body={"content": "hi"})
         self.assertEqual(status, 409)
         self.assertIn("LLM not configured", payload["error"])
-        self.assertIn("Settings -> Studio", payload["hint"])
+        self.assertIn("Settings -> Agent", payload["hint"])
 
     def test_run_401_maps_to_friendly_key_error(self):
         class DenyingHandler(BaseHTTPRequestHandler):
@@ -309,7 +309,7 @@ class StudioApiTestCase(unittest.TestCase):
             denying.server_close()
         self.assertEqual(status, 502, payload)
         self.assertIn("API key was rejected or is missing", payload["error"])
-        self.assertIn("Settings -> Studio", payload["hint"])
+        self.assertIn("Settings -> Agent", payload["hint"])
         self.assertNotIn("SECRET-UPSTREAM-BODY", json.dumps(payload))
 
 

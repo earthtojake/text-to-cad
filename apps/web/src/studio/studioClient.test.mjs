@@ -89,3 +89,12 @@ test('putLlmConfig sends the standard OpenAI-compatible fields only', async () =
   assert.deepEqual(JSON.parse(capture[0].init.body),
     { baseURL: 'https://example.test/v1', model: 'example-model', apiKey: 'sk-EXAMPLE' });
 });
+
+test('testLlmConfig posts to the llm test route with the viewer guard header', async () => {
+  const capture = [];
+  stubFetch(capture);
+  await studio.testLlmConfig();
+  assert.equal(capture[0].path, '/api/v1/studio/llm/test');
+  assert.equal(capture[0].init.method, 'POST');
+  assert.equal(capture[0].init.headers['x-cad-viewer'], '1');
+});

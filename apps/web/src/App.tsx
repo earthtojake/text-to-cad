@@ -275,7 +275,8 @@ export default function App({ client, server, tabStore, language: chosenLanguage
     runChatStream: (id, content, attachments, onEvent) => studioApi.runChatStream(id, content, attachments, onEvent),
     studioRoot: () => studioApi.studioRoot(),
     browseStudio: path => studioApi.browseStudio(path),
-    llm: { load: () => studioApi.getLlmConfig(), save: config => studioApi.putLlmConfig(config) },
+    llm: { load: () => studioApi.getLlmConfig(), save: config => studioApi.putLlmConfig(config),
+      test: () => studioApi.testLlmConfig() },
   }), []);
   return <div className="fixed inset-0 flex flex-col overflow-hidden">{engineGone ? <EngineStopped locale={locale} refused={refused} /> : null}
     {/* The engine gone, its notice is the page's one: what is under it (a view's own "can't reach"

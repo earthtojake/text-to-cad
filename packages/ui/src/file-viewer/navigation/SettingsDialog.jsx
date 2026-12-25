@@ -208,6 +208,25 @@ function TextControl({ control, named }) {
     className="h-control w-56 text-ui" {...named} />;
 }
 
+/** A one-shot action row (the Agent test button): runs on click, shows its
+ *  outcome under the button until the next press. */
+function ActionControl({ control }) {
+  const [state, setState] = useState(null); // null | "testing" | { ok, message }
+  const run = async () => {
+    setState("testing");
+    try { await control.onClick(); setState({ ok: true, message: control.successLabel }); }
+    catch (error) { setState({ ok: false, message: `${control.failureLabel}: ${error?.message ?? String(error)}` }); }
+  };
+  return <div className="flex flex-col items-end gap-1">
+    <Button type="button" variant="outline" size="control" disabled={state === "testing"} onClick={run}>
+      {state === "testing" ? control.testingLabel : control.label}
+    </Button>
+    {state && state !== "testing"
+      ? <span role="status" className={state.ok ? "text-xs text-muted-foreground" : "text-xs text-destructive"}>{state.message}</span>
+      : null}
+  </div>;
+}
+
 function Control({ control, label, named }) {
   if (control.kind === "switch") {
     return <Switch checked={control.value} disabled={control.disabled} onCheckedChange={checked => control.onChange(checked === true)} {...named} />;
@@ -227,6 +246,7 @@ function Control({ control, label, named }) {
       optionProps={option => (option.lang ? { lang: option.lang } : {})} />;
   }
   if (control.kind === "text") return <TextControl control={control} named={named} />;
+  if (control.kind === "action") return <ActionControl control={control} />;
   return <Button asChild variant="outline" size="control">
     <a href={control.href} target="_blank" rel="noreferrer" onClick={control.onClick}>{control.label}<ArrowUpRight aria-hidden="true" /></a>
   </Button>;

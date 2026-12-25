@@ -751,6 +751,23 @@ class CadApp:
                 return self._studio_run(request, response, tail[0])
             if head == "chats" and len(tail) == 3 and tail[1] == "run" and tail[2] == "stream" and request.method == "POST":
                 return self._studio_run_stream(request, response, tail[0])
+            if head == "llm" and tail == ["test"] and request.method == "POST":
+                from .studio import ChatCompletionsClient, StudioLLMError
+
+                config = self.studio.get_llm_config()
+                if not config or not str(config.get("baseURL") or "").strip() or not str(config.get("model") or "").strip():
+                    raise ApiError(409, "LLM not configured: no base URL and model are set",
+                                   "set a base URL and model in Settings -> Agent")
+                try:
+                    api_key = self.studio_keys.get() if self.studio_keys else None
+                except StudioError as error:
+                    raise ApiError(409, str(error), "delete secrets.key and enter the API key again") from None
+                try:
+                    message = ChatCompletionsClient(config, api_key).ping()
+                except StudioLLMError as error:
+                    raise ApiError(502, str(error), "check the base URL, model and API key in Settings -> Agent") from None
+                return send_json(response, 200, {"ok": True, "model": config["model"],
+                                                 "reply": str(message.get("content") or "")[:200]})
             if head == "llm" and not tail:
                 def put_llm():
                     self._limit(request, 8192)
@@ -800,7 +817,7 @@ class CadApp:
         config = self.studio.get_llm_config()
         if not config or not str(config.get("baseURL") or "").strip() or not str(config.get("model") or "").strip():
             raise ApiError(409, "LLM not configured: no base URL and model are set",
-                           "set a base URL and model in Settings -> Studio")
+                           "set a base URL and model in Settings -> Agent")
         try:
             api_key = self.studio_keys.get() if self.studio_keys else None
         except StudioError as error:
@@ -819,7 +836,7 @@ class CadApp:
             chat = AgentLoop(self.studio, ChatCompletionsClient(config, api_key),
                              build_tool_registry(self.studio)).run(chat_id, self)
         except StudioLLMError as error:
-            raise ApiError(502, str(error), "set the API key in Settings -> Studio and try again") from None
+            raise ApiError(502, str(error), "set the API key in Settings -> Agent and try again") from None
         send_json(response, 200, chat)
 
     def _studio_run_stream(self, request, response, chat_id) -> None:

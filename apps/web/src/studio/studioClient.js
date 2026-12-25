@@ -79,6 +79,8 @@ export async function runChatStream(id, content, attachments, onEvent) {
 
 export const getLlmConfig = () => request('/api/v1/studio/llm');
 export const putLlmConfig = config => request('/api/v1/studio/llm', { method: 'PUT', body: config });
+/** Ping the saved LLM config (a one-token request; nothing is stored). */
+export const testLlmConfig = () => request('/api/v1/studio/llm/test', { method: 'POST' });
 
 export const studioRoot = () => request('/api/v1/studio/root');
 export const browseStudio = path => request(`/api/v1/studio/browse?path=${encodeURIComponent(path)}`);

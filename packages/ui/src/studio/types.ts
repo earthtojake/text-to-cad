@@ -89,6 +89,8 @@ export interface StudioSource {
   llm?: {
     load(): Promise<StudioLlmConfig>;
     save(config: Record<string, unknown>): Promise<unknown>;
+    /** Ping the saved config for the Settings test button. */
+    test?(): Promise<unknown>;
   };
 }
 

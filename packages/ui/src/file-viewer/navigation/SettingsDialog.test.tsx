@@ -268,7 +268,7 @@ it('Studio section appears only with a studio capability and a loaded config, an
   const load = vi.fn(async () => config);
   const save = vi.fn(async () => ({ baseURL: config.baseURL, model: 'm2', temperature: 0.5, maxTokens: 100 }));
   await user.click(settings({ studio: { load, save } }));
-  await user.click(await screen.findByRole('tab', { name: 'Studio' }));
+  await user.click(await screen.findByRole('tab', { name: 'Agent' }));
   expect(rowsShown()).toEqual(['studio-base-url', 'studio-model', 'studio-api-key', 'studio-temperature', 'studio-max-tokens']);
   // The password field is never prefilled, and says a key is set.
   const apiKey = within(row('studio-api-key')).getByLabelText('API key');
@@ -283,6 +283,25 @@ it('Studio section appears only with a studio capability and a loaded config, an
   await user.type(apiKey, 'secret-key'); await user.tab();
   await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
   expect(save.mock.calls[1][0].apiKey).toBe('secret-key');
+  cleanup();
+});
+
+it('Agent section marks optional fields and its Test button reports the ping result', async () => {
+  const user = userEvent.setup({ skipHover: true });
+  const config = { baseURL: 'https://example.test/v1', model: 'm1', hasApiKey: false };
+  const load = vi.fn(async () => config);
+  const test = vi.fn(async () => ({ ok: true, model: 'm1', reply: 'OK' }));
+  await user.click(settings({ studio: { load, save: vi.fn(async () => ({})), test } }));
+  await user.click(await screen.findByRole('tab', { name: 'Agent' }));
+  expect(rowsShown()).toEqual(['studio-base-url', 'studio-model', 'studio-api-key', 'studio-temperature', 'studio-max-tokens', 'studio-test']);
+  for (const id of ['studio-api-key', 'studio-temperature', 'studio-max-tokens'])
+    expect(row(id).textContent).toContain('(optional)');
+  expect(row('studio-base-url').textContent).not.toContain('(optional)');
+  expect(row('studio-model').textContent).not.toContain('(optional)');
+  await user.click(within(row('studio-test')).getByRole('button', { name: 'Test' }));
+  await waitFor(() => expect(test).toHaveBeenCalledTimes(1));
+  const status = await within(row('studio-test')).findByRole('status');
+  expect(status.textContent).toMatch(/Connection OK/);
   cleanup();
 });
 

@@ -586,7 +586,7 @@ class ChatCompletionsClient:
     def __init__(self, config: dict, api_key: str | None, *, timeout: float = 300.0) -> None:
         if not isinstance(config, dict) or not str(config.get("baseURL") or "").strip() \
                 or not str(config.get("model") or "").strip():
-            raise StudioLLMError("LLM not configured: set a base URL and model in Settings -> Studio")
+            raise StudioLLMError("LLM not configured: set a base URL and model in Settings -> Agent")
         self.config = config
         self.api_key = api_key or ""
         self.timeout = timeout
@@ -615,7 +615,7 @@ class ChatCompletionsClient:
         except urllib.error.HTTPError as error:
             if error.code in (401, 403):
                 raise StudioLLMError(
-                    "the API key was rejected or is missing; set it in Settings -> Studio") from None
+                    "the API key was rejected or is missing; set it in Settings -> Agent") from None
             raise StudioLLMError(f"the LLM endpoint answered HTTP {error.code}") from None
         except (urllib.error.URLError, ValueError, TimeoutError) as error:
             raise StudioLLMError(f"the LLM endpoint could not be used: {error}") from None
@@ -623,6 +623,13 @@ class ChatCompletionsClient:
             return payload["choices"][0]["message"]
         except (KeyError, IndexError, TypeError) as error:
             raise StudioLLMError("the LLM endpoint answered without a choices[0].message") from None
+
+    def ping(self, *, timeout: float = 30.0) -> dict:
+        """A minimal one-token request against the saved config, for the
+        Settings test button. Nothing is stored; the caller reports the
+        reply (or the StudioLLMError) back to the user."""
+        probe = ChatCompletionsClient({**self.config, "maxTokens": 1}, self.api_key, timeout=timeout)
+        return probe.chat([{"role": "user", "content": "Reply with OK."}])
 
 
 # --- tools --------------------------------------------------------------------

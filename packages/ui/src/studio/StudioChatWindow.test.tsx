@@ -29,7 +29,7 @@ const openChat = async (user) => { await user.click(await screen.findByRole('but
 it('home list is visible on entry, fades after clicking away, and restores on hover; the window root is borderless', async () => {
   const user = userEvent.setup();
   renderWindow(source(vi.fn()));
-  const win = await screen.findByLabelText('Studio');
+  const win = await screen.findByLabelText('Agent');
   expect(win.className).not.toContain('border');
   expect(win.className).not.toContain('rounded-xl');
   expect(win.className).not.toContain('shadow-lg');
