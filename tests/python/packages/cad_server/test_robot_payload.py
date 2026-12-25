@@ -335,6 +335,25 @@ class FourBar(_Workspace):
         self.assertAlmostEqual(at(-200), at(160), places=9)
         self.assertAlmostEqual(at(40), math.degrees(four_bar_input_angle(WIPER, math.radians(40))), delta=FOUR_BAR_CURVE_TOLERANCE_DEG)
 
+    def test_a_four_bar_crossing_the_pi_seam_stays_continuous_through_zero(self) -> None:
+        # Grashof double-crank (drag-link): the crank wraps across +/-pi between driver=-180 and 0 deg.
+        # Unwrapping must shift the whole branch to pass through 0 rather than zeroing only the x=0 key.
+        drag_link = {"ground_length": 0.10, "input_length": 0.25, "coupler_length": 0.30, "output_length": 0.28, "output_zero": 2.5}
+        drag_link["input_zero"] = robot_payload._four_bar_candidates(drag_link, 0.0)[0]
+        drag_link["branch"] = robot_payload._four_bar_branch(drag_link)
+        urdf = four_bar_urdf(drag_link, driver_type="continuous", crank_type="continuous",
+                             driver_origin=f'xyz="0.1 0 0" rpy="0 0 {drag_link["output_zero"]!r}"')
+        articulation = read_robot_description(self.write("drag_link.urdf", urdf))["articulation"]
+        curve = {joint["id"]: joint for joint in articulation["joints"]}["input_joint"]["turn"]["curve"]
+        zero_index = curve["input"].index(0.0)
+        self.assertEqual(curve["output"][zero_index], 0.0)
+        for before, after in zip(curve["output"], curve["output"][1:]):
+            self.assertLess(abs(after - before), 90.0, "no 360-degree seam jump between adjacent keys")
+        for driver_deg in (-1.4, 0.0, 1.4):
+            played = joint_values(articulation, {"output_joint": driver_deg})["input_joint"]["turn"]
+            exact = math.degrees(four_bar_input_angle(drag_link, math.radians(driver_deg)))
+            self.assertAlmostEqual(played, exact, delta=FOUR_BAR_CURVE_TOLERANCE_DEG)
+
     def test_a_mimic_of_the_crank_follows_the_curve_scaled(self) -> None:
         urdf = four_bar_urdf(extra_links='<link name="pointer"/>',
                              extra_joints='<joint name="pointer_joint" type="revolute"><parent link="ground"/><child link="pointer"/><axis xyz="0 0 1"/>'

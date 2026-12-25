@@ -751,18 +751,22 @@ def _four_bar_curve(joint: _Joint, driver: _Joint, *, where: str) -> dict[str, A
 
     ordered = sorted(keys)
     wrapped = [keys[x] for x in ordered]
+    unwrapped: list[float] = []
+    for value in wrapped:
+        unwrapped.append(value if not unwrapped else near(value, unwrapped[-1]))
+    if 0.0 in keys:
+        zero_index = ordered.index(0.0)
+        offset = 2.0 * math.pi * round(unwrapped[zero_index] / (2.0 * math.pi))
+        if offset:
+            unwrapped = [value - offset for value in unwrapped]
+        unwrapped[zero_index] = 0.0
     if joint.type != "continuous" and joint.lower is not None and joint.upper is not None:
-        low_deg, high_deg = math.degrees(min(wrapped)), math.degrees(max(wrapped))
+        low_deg, high_deg = math.degrees(min(unwrapped)), math.degrees(max(unwrapped))
         if low_deg < math.degrees(joint.lower) - _FOUR_BAR_JOINT_LIMIT_TOLERANCE_DEG or high_deg > math.degrees(joint.upper) + _FOUR_BAR_JOINT_LIMIT_TOLERANCE_DEG:
             raise RobotReadError(
                 f"{where} derives {low_deg:g} to {high_deg:g} deg over the range of its driver {driver.name!r}, outside its own limits "
                 f"[{math.degrees(joint.lower):g}, {math.degrees(joint.upper):g}] deg; widen them to contain the derived range"
             )
-    unwrapped: list[float] = []
-    for value in wrapped:
-        unwrapped.append(value if not unwrapped else near(value, unwrapped[-1]))
-    if 0.0 in keys:
-        unwrapped[ordered.index(0.0)] = 0.0
     curve: dict[str, Any] = {"input": [math.degrees(x) for x in ordered], "output": unwrapped}
     if period is not None:
         curve["period"] = period
