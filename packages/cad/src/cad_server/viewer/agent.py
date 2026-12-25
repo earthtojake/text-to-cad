@@ -297,6 +297,26 @@ class AgentStore(Protocol):
     def save_llm_config(self, config: dict) -> dict: ...
 
 
+def _rewrite_legacy_paths(agent_root: Path, legacy: str, current: str) -> None:
+    """Point stored paths at the renamed state tree after a migration.
+
+    The moved tree's own project files (``projects/*.json`` ``files`` arrays)
+    and the sibling document records (``../documents/*/document.json``
+    ``source.script``) still name the old ``<state>/studio`` prefix; left
+    as-is they read as missing files, which suppresses thumbnails and
+    blocks opening. Chat history is left alone: it is a record of what
+    happened, not a live path."""
+    targets = list(agent_root.glob("projects/*.json"))
+    targets += list(agent_root.parent.glob("documents/*/document.json"))
+    for target in targets:
+        try:
+            text = target.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if legacy in text:
+            target.write_text(text.replace(legacy, current), encoding="utf-8")
+
+
 class JsonAgentStore:
     """``AgentStore`` over JSON files under ``root`` (``<state>/agent`` by default)."""
 
@@ -314,6 +334,7 @@ class JsonAgentStore:
             import shutil
 
             shutil.move(str(legacy), str(self.root))
+            _rewrite_legacy_paths(self.root, str(legacy), str(self.root))
         self._lock = threading.RLock()
 
     # -- plumbing ---------------------------------------------------------

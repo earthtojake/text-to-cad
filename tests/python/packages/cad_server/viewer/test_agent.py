@@ -38,10 +38,19 @@ class AgentStoreTest(unittest.TestCase):
 
     def test_migrates_the_legacy_studio_state_dir(self):
         legacy = Path(self.tmp.name) / "studio"
-        legacy.mkdir(parents=True)
-        (legacy / "llm.json").write_text('{"baseURL": "http://llm.test/v1", "model": "m"}\n')
+        (legacy / "projects").mkdir(parents=True)
+        (legacy / "projects" / "p1.json").write_text(
+            '{"id": "p1", "name": "P", "files": ["%s/projects/p1/scripts/a.py"]}\n' % legacy)
+        docs = Path(self.tmp.name) / "documents" / "d1"
+        docs.mkdir(parents=True)
+        (docs / "document.json").write_text(
+            '{"id": "d1", "source": {"script": "%s/projects/p1/scripts/a.py"}}\n' % legacy)
         store = JsonAgentStore(self.root)
-        self.assertEqual(store.get_llm_config()["model"], "m")
+        self.assertEqual(store.get_project("p1")["files"],
+                         [str(self.root / "projects" / "p1" / "scripts" / "a.py")])
+        import json as json_mod
+        self.assertEqual(json_mod.loads((docs / "document.json").read_text())["source"]["script"],
+                         str(self.root / "projects" / "p1" / "scripts" / "a.py"))
         self.assertFalse(legacy.exists())
 
     def test_round_trip_survives_a_new_store_instance(self):
