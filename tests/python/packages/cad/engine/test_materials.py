@@ -230,6 +230,41 @@ class MaterialsTest(unittest.TestCase):
         self.assertEqual(materials(written((("QTY", ""), ("PTC_COMMON_NAME", "block.prt")))), ([None], [None]))
         self.assertEqual(materials(written((("PTC_MATERIAL_NAME", "STEEL"),))), (["STEEL"], ["STEEL"]))
 
+    def test_occt_s_attributes_leave_a_part_its_declared_material(self):
+        """OCCT writes an attribute's ``GENERAL_PROPERTY`` with ``$`` for its description, and its reader takes each
+        for a material: a part keeps the material it declares, and one declaring none reads none, unless an
+        attribute names one."""
+        from OCP.STEPCAFControl import STEPCAFControl_Writer
+        from OCP.TCollection import TCollection_ExtendedString, TCollection_HAsciiString
+        from OCP.TDocStd import TDocStd_Document
+        from OCP.XCAFDoc import XCAFDoc_DocumentTool
+
+        shop = {"PART_NUMBER": "P-1001", "STOCK": "sheet t3 EN 10051", "FINISH": "RAL 1011"}
+
+        def read(material: str | None, attributes: dict[str, str]) -> tuple:
+            doc = TDocStd_Document(TCollection_ExtendedString("XCAF"))
+            shapes = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
+            label = shapes.AddShape(bd.Box(10, 10, 10).wrapped, False)
+            if material:
+                XCAFDoc_DocumentTool.MaterialTool_s(doc.Main()).SetMaterial(
+                    label, TCollection_HAsciiString(material), TCollection_HAsciiString(""), 7.85,
+                    TCollection_HAsciiString("density"), TCollection_HAsciiString("POSITIVE_RATIO_MEASURE"))
+            named = shapes.GetNamedProperties(label, True)
+            for name, value in attributes.items():
+                named.SetString(TCollection_ExtendedString(name), TCollection_ExtendedString(value))
+            path = self.folder / "occt.step"
+            writer = STEPCAFControl_Writer()
+            writer.Transfer(doc)
+            writer.Write(str(path))
+            loaded = export.Source.read(path).structure["prototypes"][0]
+            parsed = reader._parse(str(path))[0]["products"][0]
+            return tuple((part.get("material") or {}).get("material", {}).get("name") for part in (loaded, parsed))
+
+        self.assertEqual(read("S235JR", shop), ("S235JR", "S235JR"))
+        self.assertEqual(read(None, shop), (None, None))
+        self.assertEqual(read("S235JR", {"PTC_MATERIAL_NAME": "STEEL"}), ("S235JR", "S235JR"))
+        self.assertEqual(read(None, {**shop, "PTC_MATERIAL_NAME": "STEEL"}), ("STEEL", "STEEL"))
+
     def test_inherited_material_and_equal_placements_share_a_prototype(self):
         left = bd.Box(2, 3, 4)
         right = left.moved(bd.Location((10, 0, 0)))
