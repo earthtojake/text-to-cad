@@ -55,6 +55,45 @@ class MockOpenAI:
         self.server.server_close()
 
 
+class MockQuestionsOpenAI:
+    """First call asks a follow-up question, then answers from the tool result."""
+
+    def __init__(self):
+        self.calls = []
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):  # noqa: N802 - BaseHTTPRequestHandler API
+                length = int(self.headers.get("Content-Length") or 0)
+                outer.calls.append(json.loads(self.rfile.read(length) or b"{}"))
+                if len(outer.calls) == 1:
+                    payload = {"choices": [{"message": {"role": "assistant", "content": "",
+                        "tool_calls": [{"id": "call-q", "type": "function",
+                                        "function": {"name": "ask_questions", "arguments": json.dumps(
+                                            {"questions": [{"question": "Which material?",
+                                                            "options": [{"label": "Steel"},
+                                                                        {"label": "Aluminium"}]}]})}}]}}]}
+                else:
+                    payload = {"choices": [{"message": {"role": "assistant", "content": "Building it in steel."}}]}
+                body = json.dumps(payload).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
 class AgentApiTestCase(unittest.TestCase):
     def setUp(self):
         self.base = tempfile.mkdtemp()
@@ -161,6 +200,42 @@ class AgentApiTestCase(unittest.TestCase):
         for path in Path(self.base).rglob("*.json"):
             self.assertNotIn("sk-MOCK-EXAMPLE", path.read_text(encoding="utf-8", errors="ignore"))
 
+
+    def test_ask_questions_pauses_and_answer_resumes_over_http(self):
+        _, project = self.request("POST", "/api/v1/agent/projects", headers=GUARD,
+                                  body={"name": "P", "files": []})
+        _, chat = self.request("POST", f"/api/v1/agent/projects/{project['id']}/chats",
+                               headers=GUARD, body={})
+        self.mock.close()
+        self.mock = MockQuestionsOpenAI()
+        self.request("PUT", "/api/v1/agent/llm", headers=GUARD, body={
+            "baseURL": f"http://127.0.0.1:{self.mock.port}/v1", "model": "mock-model",
+            "apiKey": "sk-MOCK-EXAMPLE"})
+        status, paused = self.request("POST", f"/api/v1/agent/chats/{chat['id']}/run",
+                                      headers=GUARD, body={"content": "Make a bracket."})
+        self.assertEqual(status, 200, paused)
+        self.assertEqual(paused["pending"]["toolCallId"], "call-q")
+        self.assertEqual(paused["pending"]["questions"][0]["question"], "Which material?")
+        self.assertEqual([m["role"] for m in paused["messages"]], ["user", "assistant"])
+        self.assertEqual(len(self.mock.calls), 1)  # paused: no further LLM round
+        # Answering with a non-option is a 400 and keeps the pause.
+        status, _ = self.request("POST", f"/api/v1/agent/chats/{chat['id']}/answer",
+                                 headers=GUARD, body={"answers": [{"questionId": "q1", "answer": "Titanium"}]})
+        self.assertEqual(status, 400)
+        self.assertIsNotNone(self.app.agent.get_chat(chat["id"])["pending"])
+        status, resumed = self.request("POST", f"/api/v1/agent/chats/{chat['id']}/answer",
+                                       headers=GUARD, body={"answers": [{"questionId": "q1", "answer": "Steel"}]})
+        self.assertEqual(status, 200, resumed)
+        self.assertIsNone(resumed["pending"])
+        self.assertEqual([m["role"] for m in resumed["messages"]],
+                         ["user", "assistant", "tool", "assistant"])
+        self.assertEqual(json.loads(resumed["messages"][2]["content"]),
+                         {"answers": [{"questionId": "q1", "answer": "Steel"}]})
+        self.assertEqual(resumed["messages"][3]["content"], "Building it in steel.")
+        # A second answer has nothing pending.
+        status, _ = self.request("POST", f"/api/v1/agent/chats/{chat['id']}/answer",
+                                 headers=GUARD, body={"answers": [{"questionId": "q1", "answer": "Steel"}]})
+        self.assertEqual(status, 409)
 
     def request_raw(self, method, target, *, headers=None, body=None):
         """Like ``request`` but returns ``(status, headers, raw body)`` — for SSE."""

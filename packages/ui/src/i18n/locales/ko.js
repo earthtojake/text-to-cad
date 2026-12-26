@@ -1178,4 +1178,10 @@ export default {
   "agent.testing": "테스트 중…",
   "agent.testOk": "연결 OK — 모델이 응답했습니다.",
   "agent.testFailed": "연결 실패",
+  "agent.questions": "추가 질문",
+  "agent.questionsProgress": "질문 {current}/{total}",
+  "agent.questionsClose": "질문 닫기",
+  "agent.questionsBack": "뒤로",
+  "agent.questionsCustom": "다른 답변…",
+  "agent.questionsUseAnswer": "이 답변 사용",
 };

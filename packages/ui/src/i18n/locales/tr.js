@@ -1204,4 +1204,10 @@ export default {
   "agent.testing": "Test ediliyor…",
   "agent.testOk": "Bağlantı tamam — model yanıt verdi.",
   "agent.testFailed": "Bağlantı başarısız",
+  "agent.questions": "Takip soruları",
+  "agent.questionsProgress": "{total} sorudan {current}.",
+  "agent.questionsClose": "Soruları kapat",
+  "agent.questionsBack": "Geri",
+  "agent.questionsCustom": "Başka bir yanıt…",
+  "agent.questionsUseAnswer": "Bu yanıtı kullan",
 };

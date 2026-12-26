@@ -273,6 +273,8 @@ export default function App({ client, server, tabStore, language: chosenLanguage
     getChat: id => agentApi.getChat(id),
     runChat: (id, content, attachments) => agentApi.runChat(id, content, attachments),
     runChatStream: (id, content, attachments, onEvent) => agentApi.runChatStream(id, content, attachments, onEvent),
+    answerChat: (id, answers) => agentApi.answerChat(id, answers),
+    answerChatStream: (id, answers, onEvent) => agentApi.answerChatStream(id, answers, onEvent),
     agentRoot: () => agentApi.agentRoot(),
     browseAgent: path => agentApi.browseAgent(path),
     llm: { load: () => agentApi.getLlmConfig(), save: config => agentApi.putLlmConfig(config),

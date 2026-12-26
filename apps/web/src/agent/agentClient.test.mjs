@@ -82,6 +82,35 @@ test('agentRoot and browseAgent read the server browse routes', async () => {
   assert.equal(capture[1].path, '/api/v1/agent/browse?path=sub%20dir');
 });
 
+test('answerChat posts the answers to the chat answer route', async () => {
+  const capture = [];
+  stubFetch(capture);
+  await agent.answerChat('chat-1', [{ questionId: 'q1', answer: 'Steel' }]);
+  assert.equal(capture[0].path, '/api/v1/agent/chats/chat-1/answer');
+  assert.deepEqual(JSON.parse(capture[0].init.body), { answers: [{ questionId: 'q1', answer: 'Steel' }] });
+});
+
+test('answerChatStream parses SSE frames and sends the guard header', async () => {
+  const capture = [];
+  const encoder = new TextEncoder();
+  globalThis.fetch = async (path, init) => {
+    capture.push({ path, init });
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode('event: accepted\ndata: {"chatId":"chat-1"}\n\nevent: done\ndata: {"chat":{"id":"chat-1","messages":[]}}\n\n'));
+        controller.close();
+      },
+    });
+    return { ok: true, status: 200, body: stream, text: async () => '' };
+  };
+  const events = [];
+  await agent.answerChatStream('chat-1', [{ questionId: 'q1', answer: 'Steel' }], (type, data) => events.push([type, data]));
+  assert.equal(capture[0].path, '/api/v1/agent/chats/chat-1/answer/stream');
+  assert.equal(capture[0].init.headers['x-cad-viewer'], '1');
+  assert.deepEqual(JSON.parse(capture[0].init.body), { answers: [{ questionId: 'q1', answer: 'Steel' }] });
+  assert.deepEqual(events, [['accepted', { chatId: 'chat-1' }], ['done', { chat: { id: 'chat-1', messages: [] } }]]);
+});
+
 test('putLlmConfig sends the standard OpenAI-compatible fields only', async () => {
   const capture = [];
   stubFetch(capture);

@@ -49,6 +49,14 @@ MAX_SCRIPT = 200_000
 MAX_STEPS = 8
 # The directory Browse lists: CAD_AGENT_ROOT when set, else the launch folder (``CadApp.start``).
 MAX_BROWSE_ENTRIES = 200
+# Follow-up questions: a batch is small, one screenful of choices each.
+MAX_QUESTIONS = 5
+MAX_OPTIONS = 6
+MAX_QUESTION_CHARS = 500
+MAX_OPTION_CHARS = 200
+# Screenshot_model renders at this edge by default (the wire normalizer caps
+# any larger picture at MAX_ATTACHMENT_IMAGE_EDGE).
+MAX_SCREENSHOT_EDGE = 1024
 CAD_EXTENSIONS = frozenset({".step", ".stp", ".stl", ".3mf", ".glb", ".gltf", ".dxf", ".xbf",
                             ".urdf", ".srdf", ".py", ".obj", ".iges", ".igs", ".sldprt", ".f3d"})
 
@@ -111,6 +119,14 @@ SYSTEM_PROMPT = (
     "open documents; never claim to have opened or built something you have not done with a tool. "
     "Write tools only touch this project's own script directory; do not try to touch other projects "
     "or files outside it. "
+    "When a request is ambiguous enough that a guess would change the model (material, size, "
+    "orientation, which part to change), ask the user with ask_questions instead of guessing; "
+    "the run pauses until they answer. "
+    "Self-evaluation: after every successful run_model, call screenshot_model on the built "
+    "document and compare the picture with the user's input images (and their description) "
+    "before finishing. If the shape, proportions, orientation, count of parts or features "
+    "disagree, fix the script, run_model again, and screenshot again -- do not stop while the "
+    "result is visibly wrong. Without input images, screenshot once anyway as a sanity check. "
     "Every model script MUST follow this canonical pattern exactly:\n"
     "```python\n"
     "import build123d as bd\n"
@@ -247,6 +263,95 @@ def validate_attachments(value: Any) -> list[dict]:
     return validated
 
 
+def validate_questions(arguments: Any) -> list[dict]:
+    """Validate an ``ask_questions`` call's arguments; returns normalized questions.
+
+    Each question is ``{"id", "question", "options": [{"label", "value"}], "allowFreeText"}``:
+    1-``MAX_QUESTIONS`` questions, each with 2-``MAX_OPTIONS`` distinct options. A
+    missing ``id`` is assigned ``q1``, ``q2`` ... in order, and a missing option
+    ``value`` defaults to its ``label``."""
+    _require_object(arguments, "ask_questions arguments")
+    _reject_unknown(arguments, {"questions"}, "ask_questions arguments")
+    raw = arguments.get("questions")
+    if type(raw) is not list or not 1 <= len(raw) <= MAX_QUESTIONS:
+        raise ValueError(f"questions is a list of 1 to {MAX_QUESTIONS} questions")
+    validated: list[dict] = []
+    seen_ids: set[str] = set()
+    for index, entry in enumerate(raw):
+        _require_object(entry, "a question")
+        _reject_unknown(entry, {"id", "question", "options", "allowFreeText"}, "a question")
+        question_id = entry.get("id")
+        if question_id is None:
+            question_id = f"q{index + 1}"
+        if type(question_id) is not str or not question_id.strip():
+            raise ValueError("a question id is a non-empty string")
+        if question_id in seen_ids:
+            raise ValueError(f"question ids are unique ({question_id!r} repeats)")
+        seen_ids.add(question_id)
+        question = entry.get("question")
+        if type(question) is not str or not question.strip() or len(question) > MAX_QUESTION_CHARS:
+            raise ValueError(f"a question is a non-empty string of at most {MAX_QUESTION_CHARS} characters")
+        raw_options = entry.get("options")
+        if type(raw_options) is not list or not 2 <= len(raw_options) <= MAX_OPTIONS:
+            raise ValueError(f"a question has 2 to {MAX_OPTIONS} options")
+        options: list[dict] = []
+        seen_values: set[str] = set()
+        for option in raw_options:
+            _require_object(option, "an option")
+            _reject_unknown(option, {"label", "value"}, "an option")
+            label = option.get("label")
+            if type(label) is not str or not label.strip() or len(label) > MAX_OPTION_CHARS:
+                raise ValueError(f"an option label is a non-empty string of at most {MAX_OPTION_CHARS} characters")
+            value = option.get("value", label)
+            if type(value) is not str or not value.strip():
+                raise ValueError("an option value is a non-empty string")
+            if value in seen_values:
+                raise ValueError(f"option values are unique within a question ({value!r} repeats)")
+            seen_values.add(value)
+            options.append({"label": label, "value": value})
+        allow_free = entry.get("allowFreeText", False)
+        if type(allow_free) is not bool:
+            raise ValueError("allowFreeText is a boolean")
+        validated.append({"id": question_id, "question": question, "options": options,
+                          "allowFreeText": allow_free})
+    return validated
+
+
+def validate_answers(questions: list[dict], answers: Any) -> list[dict]:
+    """Validate answers against pending ``questions``; returns normalized answers.
+
+    Every question must be answered exactly once (``{"questionId", "answer"}``).
+    The answer must match one of the question's option labels or values, unless
+    the question allows free text, in which case any non-empty string is taken."""
+    if type(answers) is not list:
+        raise ValueError("answers is a list")
+    by_id = {question["id"]: question for question in questions}
+    validated: list[dict] = []
+    seen: set[str] = set()
+    for entry in answers:
+        _require_object(entry, "an answer")
+        _reject_unknown(entry, {"questionId", "answer"}, "an answer")
+        question_id = entry.get("questionId")
+        if type(question_id) is not str or question_id not in by_id:
+            raise ValueError(f"answer questionId names a pending question ({question_id!r})")
+        if question_id in seen:
+            raise ValueError(f"question {question_id!r} is answered once")
+        seen.add(question_id)
+        answer = entry.get("answer")
+        if type(answer) is not str or not answer.strip():
+            raise ValueError("an answer is a non-empty string")
+        question = by_id[question_id]
+        allowed = {option["label"] for option in question["options"]} | \
+                  {option["value"] for option in question["options"]}
+        if not question.get("allowFreeText") and answer not in allowed:
+            raise ValueError(f"answer for {question_id!r} is one of its options")
+        validated.append({"questionId": question_id, "answer": answer})
+    missing = [question["id"] for question in questions if question["id"] not in seen]
+    if missing:
+        raise ValueError(f"every pending question is answered (missing: {', '.join(missing)})")
+    return validated
+
+
 def validate_llm_config(payload: Any) -> tuple[dict[str, Any], str | None]:
     """Validate an LLM config (no live call). Returns ``(stored, api_key)`` where
     ``stored`` holds only the non-secret fields to persist and ``api_key`` is the
@@ -293,6 +398,8 @@ class AgentStore(Protocol):
     def update_chat(self, chat_id: str, *, title: str) -> dict: ...
     def delete_chat(self, chat_id: str) -> None: ...
     def append_message(self, chat_id: str, role: str, content: str, **extra: Any) -> dict: ...
+    def set_pending(self, chat_id: str, pending: dict) -> None: ...
+    def answer_questions(self, chat_id: str, answers: Any) -> dict: ...
     def get_llm_config(self) -> dict | None: ...
     def save_llm_config(self, config: dict) -> dict: ...
 
@@ -458,6 +565,42 @@ class JsonAgentStore:
                     chat["title"] = derived[:AUTO_TITLE_MAX].rstrip() + (
                         "…" if len(derived) > AUTO_TITLE_MAX else "")
             messages.append(message)
+            chat["updated"] = message["created"]
+            self._write(self._path("chats", chat_id), chat)
+            return message
+
+    def set_pending(self, chat_id: str, pending: dict) -> None:
+        """Record the follow-up questions a paused run is waiting on.
+
+        Kept on the chat record (``pending``) so a reload or restart re-shows
+        the questionnaire instead of losing the run's place."""
+        with self._lock:
+            chat = self.get_chat(chat_id)
+            chat["pending"] = pending
+            chat["updated"] = time.time()
+            self._write(self._path("chats", chat_id), chat)
+
+    def answer_questions(self, chat_id: str, answers: Any) -> dict:
+        """Answer the chat's pending questions, resuming it as a tool result.
+
+        Validates ``answers`` against the stored questions, appends the
+        ``ask_questions`` tool message (the wire format the LLM resumes from),
+        clears ``pending``, and returns the stored tool message. Raises
+        :class:`AgentError` when the chat has no pending questions, and
+        ``ValueError`` for malformed or incomplete answers."""
+        with self._lock:
+            chat = self.get_chat(chat_id)
+            pending = chat.get("pending")
+            if not isinstance(pending, dict) or not isinstance(pending.get("questions"), list):
+                raise AgentError(f"chat {chat_id} has no pending questions")
+            validated = validate_answers(pending["questions"], answers)
+            result = {"answers": validated}
+            message = {"id": str(uuid.uuid4()), "chatId": chat_id, "role": "tool",
+                       "content": json.dumps(result, ensure_ascii=False),
+                       "created": time.time(), "toolCallId": pending.get("toolCallId", ""),
+                       "toolName": "ask_questions"}
+            chat.setdefault("messages", []).append(message)
+            chat["pending"] = None
             chat["updated"] = message["created"]
             self._write(self._path("chats", chat_id), chat)
             return message
@@ -740,12 +883,40 @@ def _script_dir(store: Any, project: dict) -> Path:
     return store.root / "projects" / project_id / "scripts"
 
 
-def build_tool_registry(store: Any = None, *, runner: Callable[[Path], RunResult] | None = None) -> ToolRegistry:
+def _subprocess_snapshotter(ident: str, out: Path, camera: str, width: int, height: int) -> RunResult:
+    """Render a held document with ``cad snapshot`` (the engine worker draws
+    it; the server process never imports the kernel)."""
+    import shutil
+
+    return subprocess.run([shutil.which("cad") or "cad", "model", "snapshot", ident, str(out),
+                           "--camera", camera, "--width", str(width), "--height", str(height), "--json"],
+                          capture_output=True, text=True, timeout=180)
+
+
+_SCREENSHOT_CAMERAS = frozenset({"iso", "front", "back", "left", "right", "top", "bottom"})
+_SCREENSHOT_CAMERA_ANGLE = re.compile(r"^-?\d+(?:\.\d+)?:-?\d+(?:\.\d+)?$")
+
+
+def _subprocess_cli(argv: list[str]) -> RunResult:
+    """Run a `cad model …` inspection verb (inspect/dfm/…); a failed
+    invocation is a tool result, never a crash (the handlers parse it)."""
+    import shutil
+
+    return subprocess.run([shutil.which("cad") or "cad", *argv],
+                          capture_output=True, text=True, timeout=600)
+
+
+def build_tool_registry(store: Any = None, *, runner: Callable[[Path], RunResult] | None = None,
+                        snapshotter: Callable[..., RunResult] | None = None,
+                        cli_runner: Callable[[list[str]], RunResult] | None = None) -> ToolRegistry:
     """Project-scoped tools. ``store`` is needed by the write tools (script
     directory + registering built documents); read-only tools work without
-    it. ``runner`` builds a script (default: subprocess ``cad run``)."""
+    it. ``runner`` builds a script (default: subprocess ``cad run``);
+    ``snapshotter`` renders a screenshot (default: subprocess ``cad snapshot``)."""
     registry = ToolRegistry()
     run_script = runner or _subprocess_runner
+    take_snapshot = snapshotter or _subprocess_snapshotter
+    run_cli = cli_runner or _subprocess_cli
 
     def list_project_files(arguments: dict, project: dict, app: Any) -> dict:
         from cad.engine.ids import file_id, is_id
@@ -771,6 +942,31 @@ def build_tool_registry(store: Any = None, *, runner: Callable[[Path], RunResult
                 "state": envelope.get("state"), "version": envelope.get("version"),
                 "exports": envelope.get("exports", []),
                 "source": envelope.get("source")}
+
+    def ask_questions_handler(arguments: dict, project: dict, app: Any) -> dict:
+        # The loop intercepts this tool before execute(): it pauses the run and
+        # waits for the user's answers instead of producing a result. Reaching
+        # this handler would mean the pause was bypassed.
+        raise ValueError("ask_questions pauses for the user; it is not executed")
+
+    registry.register("ask_questions",
+                      "Ask the user follow-up questions and wait for their answers before continuing. "
+                      "Use when the request is ambiguous and a guess would change the model. "
+                      "Provide 1-5 questions, each with 2-6 options; the run pauses until the "
+                      "user answers every question, and the answers arrive as the tool result.",
+                      {"type": "object",
+                       "properties": {"questions": {"type": "array", "maxItems": MAX_QUESTIONS,
+                           "items": {"type": "object",
+                               "properties": {
+                                   "id": {"type": "string"},
+                                   "question": {"type": "string"},
+                                   "options": {"type": "array", "minItems": 2, "maxItems": MAX_OPTIONS,
+                                       "items": {"type": "object",
+                                           "properties": {"label": {"type": "string"}, "value": {"type": "string"}},
+                                           "required": ["label"]}},
+                                   "allowFreeText": {"type": "boolean"}},
+                               "required": ["question", "options"]}}},
+                       "required": ["questions"], "additionalProperties": False}, ask_questions_handler)
 
     registry.register("list_project_files",
                       "List the CAD files in this project. Call first when you do not know what is here.",
@@ -853,11 +1049,190 @@ def build_tool_registry(store: Any = None, *, runner: Callable[[Path], RunResult
                       {"type": "object", "properties": {"name": {"type": "string"},
                        "code": {"type": "string"}}, "required": ["name", "code"],
                        "additionalProperties": False}, create_model_file)
+    def screenshot_model(arguments: dict, project: dict, app: Any) -> dict:
+        value = arguments.get("id")
+        if type(value) is not str or not _in_project(project, value):
+            raise ValueError("id is a document of this project (see list_project_files)")
+        camera = arguments.get("camera", "iso")
+        if type(camera) is not str or (camera not in _SCREENSHOT_CAMERAS
+                                       and not _SCREENSHOT_CAMERA_ANGLE.match(camera)):
+            raise ValueError("camera is a preset (iso, front, back, left, right, top, bottom) or azimuth:elevation")
+        width, height = arguments.get("width", MAX_SCREENSHOT_EDGE), arguments.get("height", MAX_SCREENSHOT_EDGE)
+        if type(width) is not int or type(height) is not int or not 256 <= width <= 2048 or not 256 <= height <= 2048:
+            raise ValueError("width and height are integers from 256 to 2048")
+        ident = _resolve_id(value, project)
+        agent = _require_store()
+        out_dir = agent.root / "screenshots" / project["id"]
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out = out_dir / f"{ident}.png"
+        try:
+            result = take_snapshot(ident, out, camera, width, height)
+        except Exception as error:  # a failed render is a tool result, not a crash
+            return {"error": f"cad snapshot could not be invoked: {error}", "id": ident}
+        if result.returncode != 0:
+            return {"error": f"cad snapshot failed (exit {result.returncode})", "id": ident,
+                    "stdout": result.stdout[-2000:], "stderr": result.stderr[-2000:]}
+        if not out.is_file():
+            return {"error": "cad snapshot succeeded but wrote no picture", "id": ident}
+        # The loop lifts `screenshot` out of the result, normalizes it to JPEG
+        # and stores it as the tool message's attachment, so the next round
+        # sees the picture next to the user's input images.
+        return {"id": ident, "camera": camera, "width": width, "height": height, "path": str(out),
+                "screenshot": base64.b64encode(out.read_bytes()).decode("ascii")}
+
     registry.register("run_model",
                       "Build a script from this project's script directory with `cad run`. Returns the "
                       "document id and view URL on success, or the build error to fix.",
                       {"type": "object", "properties": {"file": {"type": "string"}}, "required": ["file"],
                        "additionalProperties": False}, run_model)
+    registry.register("screenshot_model",
+                      "Render a screenshot of a built document of this project. The picture is shown "
+                      "to you on the next round, next to the user's input images, so you can compare "
+                      "shape, proportions, orientation and features and fix what disagrees. Call it "
+                      "after every successful run_model before finishing.",
+                      {"type": "object",
+                       "properties": {"id": {"type": "string"},
+                                      "camera": {"type": "string", "description": "iso, front, back, left, right, top, bottom, or azimuth:elevation"},
+                                      "width": {"type": "integer", "minimum": 256, "maximum": 2048},
+                                      "height": {"type": "integer", "minimum": 256, "maximum": 2048}},
+                       "required": ["id"], "additionalProperties": False}, screenshot_model)
+    # -- CLI inspection verbs (cad model … --json) ---------------------------
+    # All gated on the project, all failures are results. A verb that finds
+    # problems (dfm FAILED, interference pairs) exits non-zero but still
+    # prints its JSON report, so a parsed report wins over the exit code.
+    def _project_id(arguments: dict, project: dict) -> str:
+        value = arguments.get("id")
+        if type(value) is not str or not _in_project(project, value):
+            raise ValueError("id is a document of this project (see list_project_files)")
+        return _resolve_id(value, project)
+
+    def _run_verb(operation: str, ident: str, flags: list[str]) -> dict:
+        try:
+            result = run_cli(["model", operation, "--json", *flags, ident])
+        except Exception as error:  # a failed invocation is a tool result
+            return {"error": f"cad model {operation} could not be invoked: {error}", "id": ident}
+        try:
+            report = json.loads(result.stdout)
+        except ValueError:
+            if result.returncode == 0:
+                return {"error": f"cad model {operation} printed no JSON report", "id": ident,
+                        "stdout": result.stdout[-2000:]}
+            return {"error": f"cad model {operation} failed (exit {result.returncode})", "id": ident,
+                    "stdout": result.stdout[-2000:], "stderr": result.stderr[-2000:]}
+        if isinstance(report, dict):
+            report.setdefault("id", ident)
+            report["exitCode"] = result.returncode
+            return report
+        return {"id": ident, "exitCode": result.returncode, "report": report}
+
+    def inspect_model(arguments: dict, project: dict, app: Any) -> dict:
+        ident = _project_id(arguments, project)
+        ref = arguments.get("ref")
+        if ref is not None and (type(ref) is not str or not ref.strip()):
+            raise ValueError("ref is a non-empty string (e.g. 'hand/finger.2' or 'f:Face1')")
+        return _run_verb("inspect", ident, [ref] if ref else [])
+
+    def check_dfm(arguments: dict, project: dict, app: Any) -> dict:
+        ident = _project_id(arguments, project)
+        process = arguments.get("process")
+        if type(process) is not str or process not in ("cnc", "sheet", "molding", "printing"):
+            raise ValueError("process is one of cnc, sheet, molding, printing")
+        flags = ["--process", process]
+        material = arguments.get("material")
+        if material is not None:
+            if type(material) is not str or not material.strip():
+                raise ValueError("material is a non-empty string")
+            flags += ["--material", material]
+        return _run_verb("dfm", ident, flags)
+
+    def check_interference(arguments: dict, project: dict, app: Any) -> dict:
+        ident = _project_id(arguments, project)
+        flags: list[str] = []
+        poses = arguments.get("poses")
+        if poses is not None:
+            if type(poses) is not list or not all(type(p) is str and p.strip() for p in poses):
+                raise ValueError("poses is a list of pose names or joint JSON strings")
+            for pose in poses:
+                flags += ["--pose", pose]
+        fits = arguments.get("fits")
+        if fits is not None:
+            if type(fits) is not list or not all(type(f) is list and len(f) == 2
+                                                 and all(type(x) is str and x.strip() for x in f) for f in fits):
+                raise ValueError("fits is a list of [part A, part B] name pairs")
+            for pair in fits:
+                flags += ["--fit", pair[0], pair[1]]
+        return _run_verb("interference", ident, flags)
+
+    def joint_ranges(arguments: dict, project: dict, app: Any) -> dict:
+        ident = _project_id(arguments, project)
+        flags: list[str] = []
+        joint = arguments.get("joint")
+        if joint is not None:
+            if type(joint) is not str or not joint.strip():
+                raise ValueError("joint is a non-empty string")
+            flags += ["--joint", joint]
+        for key, flag in (("step", "--step"), ("clearance", "--clearance")):
+            value = arguments.get(key)
+            if value is not None:
+                if type(value) not in (int, float) or isinstance(value, bool) or value <= 0:
+                    raise ValueError(f"{key} is a positive number")
+                flags += [flag, str(value)]
+        return _run_verb("ranges", ident, flags)
+
+    def solve_model(arguments: dict, project: dict, app: Any) -> dict:
+        ident = _project_id(arguments, project)
+        flags: list[str] = []
+        study = arguments.get("study")
+        if study is not None:
+            if type(study) is not str or not study.strip():
+                raise ValueError("study is a JSON string (fixed faces, loads, material)")
+            try:
+                json.loads(study)
+            except ValueError:
+                raise ValueError("study is valid JSON") from None
+            out_dir = _require_store().root / "solves" / project["id"]
+            out_dir.mkdir(parents=True, exist_ok=True)
+            flags += ["--study", study, "--out", str(out_dir)]
+        return _run_verb("solve", ident, flags)
+
+    registry.register("inspect_model",
+                      "Inspect what a built document of this project holds (parts, bounds, volume, "
+                      "materials, joints, parameters, build closure); with ref, one part or element. "
+                      "Use it to verify what a build actually produced before answering.",
+                      {"type": "object", "properties": {"id": {"type": "string"}, "ref": {"type": "string"}},
+                       "required": ["id"], "additionalProperties": False}, inspect_model)
+    registry.register("check_dfm",
+                      "Check a built document can be made for a process (cnc, sheet, molding or "
+                      "printing) against cited manufacturability rules. Returns findings; fix "
+                      "errors the design caused.",
+                      {"type": "object",
+                       "properties": {"id": {"type": "string"},
+                                      "process": {"type": "string", "enum": ["cnc", "sheet", "molding", "printing"]},
+                                      "material": {"type": "string"}},
+                       "required": ["id", "process"], "additionalProperties": False}, check_dfm)
+    registry.register("check_interference",
+                      "Which parts of a built document share volume, as built and at the given "
+                      "poses. Named fits are reported apart; use it to catch colliding parts.",
+                      {"type": "object",
+                       "properties": {"id": {"type": "string"},
+                                      "poses": {"type": "array", "items": {"type": "string"}},
+                                      "fits": {"type": "array", "items": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2}}},
+                       "required": ["id"], "additionalProperties": False}, check_interference)
+    registry.register("joint_ranges",
+                      "Find each joint's stops from the geometry (where its parts first meet "
+                      "another part). Use it to check a mechanism's travel.",
+                      {"type": "object",
+                       "properties": {"id": {"type": "string"}, "joint": {"type": "string"},
+                                      "step": {"type": "number"}, "clearance": {"type": "number"}},
+                       "required": ["id"], "additionalProperties": False}, joint_ranges)
+    registry.register("solve_model",
+                      "Linear static stress study of a part or bonded assembly. Without study, "
+                      "lists the parts, touching pairs and faces a study can name. With study "
+                      "(a JSON string: fixed faces, loads, material), runs the solve and "
+                      "returns its results (peak stress, safety factor).",
+                      {"type": "object", "properties": {"id": {"type": "string"}, "study": {"type": "string"}},
+                       "required": ["id"], "additionalProperties": False}, solve_model)
+
     registry.register("export_document",
                       "Start an export job for a document of this project (the browser downloads it from "
                       "/api/v1/exports). Returns the job id and state.",
@@ -966,14 +1341,43 @@ class AgentLoop:
                     arguments = json.loads(call.get("function", {}).get("arguments") or "{}")
                 except ValueError:
                     arguments = {}
+                if name == "ask_questions":
+                    # Pause: validate, persist the pending questions on the
+                    # chat, and stop. The answer endpoint appends the tool
+                    # result and re-enters the loop from the stored history.
+                    try:
+                        questions = validate_questions(arguments)
+                    except ValueError as error:
+                        result = {"error": str(error)}
+                        self.store.append_message(chat_id, "tool", json.dumps(result), toolCallId=call_id, toolName=name)
+                        yield {"type": "tool_result", "id": call_id, "name": name, "result": result}
+                        continue
+                    self.store.set_pending(chat_id, {"toolCallId": call_id, "questions": questions})
+                    yield {"type": "questions", "id": call_id, "name": name, "questions": questions}
+                    return
                 raw_result = self.registry.execute(name, arguments, project, app)
+                attachment = None
                 try:
                     result = strip_internal_fields(json.loads(raw_result))
+                    if isinstance(result, dict) and isinstance(result.get("screenshot"), str):
+                        # A screenshot: keep the picture out of the stored JSON
+                        # (it would duplicate the attachment) and hand it to
+                        # the next round as an image_url part via _to_wire.
+                        raw_image = base64.b64decode(result.pop("screenshot"), validate=True)
+                        try:
+                            attachment = {"name": f"{result.get('id', 'screenshot')}.png", "kind": "image",
+                                          "mime": "image/jpeg",
+                                          "dataBase64": _normalize_image_attachment(raw_image)}
+                        except ValueError:
+                            attachment = None  # undecodable render: keep the metadata, drop the picture
                     stored_result = json.dumps(result, ensure_ascii=False)
-                except ValueError:
+                except (ValueError, binascii.Error):
                     result, stored_result = raw_result, raw_result
-                self.store.append_message(chat_id, "tool", stored_result, toolCallId=call_id, toolName=name)
-                yield {"type": "tool_result", "id": call_id, "name": name, "result": result}
+                    attachment = None
+                self.store.append_message(chat_id, "tool", stored_result, toolCallId=call_id, toolName=name,
+                                          **({"attachments": [attachment]} if attachment else {}))
+                yield {"type": "tool_result", "id": call_id, "name": name, "result": result,
+                       **({"attachment": attachment} if attachment else {})}
             chat = self.store.get_chat(chat_id)
             project = self.store.get_project(chat["projectId"])  # write tools may have registered files
         else:

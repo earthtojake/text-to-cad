@@ -1210,4 +1210,10 @@ export default {
   "agent.testing": "Testing…",
   "agent.testOk": "Connection OK — the model replied.",
   "agent.testFailed": "Connection failed",
+  "agent.questions": "Follow-up questions",
+  "agent.questionsProgress": "Question {current} of {total}",
+  "agent.questionsClose": "Close questions",
+  "agent.questionsBack": "Back",
+  "agent.questionsCustom": "Other answer…",
+  "agent.questionsUseAnswer": "Use this answer",
 };

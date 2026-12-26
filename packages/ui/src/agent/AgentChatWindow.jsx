@@ -7,6 +7,7 @@ import { useI18n } from "../i18n/index.js";
 import { ageLabel } from "../lib/age.js";
 import { DEFAULT_PANEL_WIDTH, PANEL_HEAD_ROW } from "../file-viewer/panelToggles.js";
 import { autoGrowTextarea, chatDisplayName, chatLastUsed, deriveProjectModels, handleComposerKeyDown, referenceLabel, renderChatMessage, scrollToBottom, sortChatsByLastUsed, stripInternal, toEpochSeconds } from "./chatThread.jsx";
+import { Questionnaire } from "./Questionnaire.jsx";
 
 const messageOf = (failure) => failure instanceof Error ? failure.message : String(failure);
 
@@ -175,6 +176,8 @@ export function AgentChatWindow({ source, project, onOpenDocument, nameFor, refe
   };
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState(null);
+  const [questionnaire, setQuestionnaire] = useState(null);
+  const dismissedQuestionsRef = useRef(null);
   const [error, setError] = useState("");
   const [panelOpen, setPanelOpen] = useState(undefined);
   const [logHovered, setLogHovered] = useState(false);
@@ -197,6 +200,7 @@ export function AgentChatWindow({ source, project, onOpenDocument, nameFor, refe
 
   useEffect(() => {
     setChats([]); setChat(null); setView("home"); setPanelOpen(undefined);
+    setQuestionnaire(null); dismissedQuestionsRef.current = null;
     logHoveredRef.current = false; setLogHovered(false);
     logFocusedRef.current = false; setLogFocused(false);
     setLogDismissed(false);
@@ -282,9 +286,17 @@ export function AgentChatWindow({ source, project, onOpenDocument, nameFor, refe
     onOpenDocument?.(models[0].id);
   }, [projectId, models, onOpenDocument]);
 
+  const showPendingQuestions = (loaded) => {
+    const pendingQuestions = loaded?.pending;
+    if (pendingQuestions?.questions?.length && dismissedQuestionsRef.current !== pendingQuestions.toolCallId) {
+      setQuestionnaire({ toolCallId: pendingQuestions.toolCallId, questions: pendingQuestions.questions });
+    }
+  };
+
   const selectChat = (id) => {
     current.current.getChat(id).then(loaded => {
       setChat(loaded);
+      showPendingQuestions(loaded);
       setChats(previous => previous.some(candidate => candidate?.id === id)
         ? previous.map(candidate => candidate?.id === id ? loaded : candidate) : [...previous, loaded]);
       setView("chat");
@@ -315,6 +327,40 @@ export function AgentChatWindow({ source, project, onOpenDocument, nameFor, refe
     if (result && typeof result === "object" && result.id) onOpenDocument?.(result.id);
   }, [onOpenDocument]);
 
+  // Shared SSE handler for runs and answer-resumes. Returns true on `done`.
+  // A `questions` event pauses the run: the questionnaire replaces the
+  // composer until the user answers (or dismisses it).
+  const handleStreamEvent = useCallback((type, data, { fromAnswer = false } = {}) => {
+    if (type === "accepted") {
+      setPending(previous => previous ? { ...previous, status: "accepted" } : previous);
+    } else if (type === "assistant") {
+      upsertMessage({ id: data.id, role: "assistant", content: data.content });
+    } else if (type === "tool_call") {
+      upsertMessage({ id: `toolcall-${data.id}`, role: "tool", content: "", toolCallId: data.id, toolName: data.name });
+    } else if (type === "tool_result") {
+      upsertMessage({ id: `toolcall-${data.id}`, role: "tool", content: JSON.stringify(stripInternal(data.result ?? {})),
+        toolCallId: data.id, toolName: data.name, ...(data.attachment ? { attachments: [data.attachment] } : {}) });
+      openResult(data.result);
+    } else if (type === "questions") {
+      dismissedQuestionsRef.current = null;
+      setQuestionnaire({ toolCallId: data.id, questions: data.questions });
+    } else if (type === "error") {
+      if (fromAnswer) { setQuestionnaire(null); setError(data.message || t("agent.sendFailed")); }
+      else failPending(new Error(data.message || t("agent.sendFailed")));
+    } else if (type === "done") {
+      setChat(data.chat);
+      setChats(previous => previous.some(candidate => candidate?.id === data.chat.id)
+        ? previous.map(candidate => candidate?.id === data.chat.id ? data.chat : candidate) : [...previous, data.chat]);
+      setPending(null);
+      setDraft("");
+      clearAttachments();
+      setQuestionnaire(null);
+      showPendingQuestions(data.chat);
+      return true;
+    }
+    return false;
+  }, [clearAttachments, failPending, openResult, t, upsertMessage]);
+
   const sendTo = useCallback(async (chatId, content, sendAttachments = []) => {
     if (!chatId || (!content && !sendAttachments.length) || busy) return false;
     // Block the whole prompt UI (textarea, attach, send, attachment ×) from
@@ -337,32 +383,15 @@ export function AgentChatWindow({ source, project, onOpenDocument, nameFor, refe
     setPending({ id: pendingId, content, status: "pending" });
     setBusy(true); setError("");
     let sawEvent = false;
+    let paused = false;
     try {
       if (current.current.runChatStream) {
         await current.current.runChatStream(chatId, content, ...(sendAttachments.length ? [sendAttachments] : []), (type, data) => {
           sawEvent = true;
-          if (type === "accepted") {
-            setPending(previous => previous ? { ...previous, status: "accepted" } : previous);
-          } else if (type === "assistant") {
-            upsertMessage({ id: data.id, role: "assistant", content: data.content });
-          } else if (type === "tool_call") {
-            upsertMessage({ id: `toolcall-${data.id}`, role: "tool", content: "", toolCallId: data.id, toolName: data.name });
-          } else if (type === "tool_result") {
-            upsertMessage({ id: `toolcall-${data.id}`, role: "tool", content: JSON.stringify(stripInternal(data.result ?? {})), toolCallId: data.id, toolName: data.name });
-            openResult(data.result);
-          } else if (type === "error") {
-            failPending(new Error(data.message || t("agent.sendFailed")));
-          } else if (type === "done") {
-            setChat(data.chat);
-            setChats(previous => previous.some(candidate => candidate?.id === data.chat.id)
-              ? previous.map(candidate => candidate?.id === data.chat.id ? data.chat : candidate) : [...previous, data.chat]);
-            setPending(null);
-            setDraft("");
-            clearAttachments();
-            succeeded = true;
-          }
+          if (type === "questions") { paused = true; setPending(null); }
+          if (handleStreamEvent(type, data)) succeeded = true;
         });
-        setPending(previous => previous && previous.status !== "failed" ? { ...previous, status: "failed" } : previous);
+        if (!paused) setPending(previous => previous && previous.status !== "failed" ? { ...previous, status: "failed" } : previous);
         if (!sawEvent) throw new Error(t("agent.sendFailed"));
       } else {
         const updated = await current.current.runChat(chatId, content, ...(sendAttachments.length ? [sendAttachments] : []));
@@ -396,7 +425,48 @@ export function AgentChatWindow({ source, project, onOpenDocument, nameFor, refe
       }
     } finally { setBusy(false); }
     return succeeded;
-  }, [busy, clearAttachments, failPending, openResult, t, upsertMessage]);
+  }, [busy, clearAttachments, failPending, handleStreamEvent, openResult, t, upsertMessage]);
+
+  const submitAnswers = useCallback(async (answers) => {
+    if (!chat || busy) return false;
+    setBusy(true); setError("");
+    let succeeded = false;
+    let sawEvent = false;
+    try {
+      if (current.current.answerChatStream) {
+        await current.current.answerChatStream(chat.id, answers, (type, data) => {
+          sawEvent = true;
+          if (handleStreamEvent(type, data, { fromAnswer: true })) succeeded = true;
+        });
+        if (!sawEvent) throw new Error(t("agent.sendFailed"));
+      } else if (current.current.answerChat) {
+        const updated = await current.current.answerChat(chat.id, answers);
+        setChat(updated);
+        setChats(previous => previous.some(candidate => candidate?.id === updated.id)
+          ? previous.map(candidate => candidate?.id === updated.id ? updated : candidate) : [...previous, updated]);
+        setQuestionnaire(null);
+        showPendingQuestions(updated);
+        succeeded = true;
+      } else {
+        setError(t("agent.sendFailed"));
+      }
+    } catch (failure) {
+      if (!sawEvent && current.current.answerChatStream && current.current.answerChat) {
+        try {
+          const updated = await current.current.answerChat(chat.id, answers);
+          setChat(updated);
+          setChats(previous => previous.some(candidate => candidate?.id === updated.id)
+            ? previous.map(candidate => candidate?.id === updated.id ? updated : candidate) : [...previous, updated]);
+          setQuestionnaire(null);
+          showPendingQuestions(updated);
+          succeeded = true;
+        } catch (fallbackFailure) { setError(messageOf(fallbackFailure)); }
+      } else {
+        setError(messageOf(failure));
+      }
+    } finally { setBusy(false); }
+    return succeeded;
+  }, [busy, chat, handleStreamEvent, t]);
 
   // The selection, as lines the agent can read, ahead of what the user wrote.
   const withReferences = (content) => {
@@ -406,7 +476,7 @@ export function AgentChatWindow({ source, project, onOpenDocument, nameFor, refe
   };
   const submit = async () => {
     const content = draft.trim();
-    if ((!content && !attachments.length) || busy) return;
+    if ((!content && !attachments.length) || busy || questionnaire) return;
     const sent = content ? withReferences(content) : withReferences("").trimEnd();
     const wireAttachments = attachments.map(attachment => attachment.kind === "image"
       ? { name: attachment.name, kind: "image", mime: attachment.mime, dataBase64: attachment.dataBase64 }
@@ -455,7 +525,10 @@ export function AgentChatWindow({ source, project, onOpenDocument, nameFor, refe
   };
   // Chat-view thread and home list: fade only once dismissed (clicked away); home starts visible.
   const logClass = `transition-opacity duration-200 ${logHovered || logFocused || !logDismissed ? "opacity-100" : "opacity-0 pointer-events-none"}`;
-  const goHome = () => { setLogDismissed(false); setView("home"); };
+  const goHome = () => { setQuestionnaire(null); dismissedQuestionsRef.current = null; setLogDismissed(false); setView("home"); };
+  // While a questionnaire is open the loop is paused on its answers, so the
+  // composer is blocked exactly as while busy.
+  const composerBlocked = busy || Boolean(questionnaire);
   // Reference chips above the textarea: the renderer's chips when it
   // described the selection, else one per reference, labelled via
   // `nameReference` / the reference itself. An X drops that chip, or the
@@ -533,6 +606,11 @@ export function AgentChatWindow({ source, project, onOpenDocument, nameFor, refe
           </div>
         </>}
       </div>
+      {view === "chat" && questionnaire ? <Questionnaire key={questionnaire.toolCallId}
+        questions={questionnaire.questions} busy={busy}
+        onSubmit={answers => void submitAnswers(answers)}
+        onClose={() => { dismissedQuestionsRef.current = questionnaire.toolCallId; setQuestionnaire(null); }} />
+      : null}
       <form className="shrink-0" onSubmit={event => { event.preventDefault(); void submit(); }}>
         <div data-agent-prompt-row="" className="flex items-end gap-1 rounded-[calc(var(--cad-radius-control)+6px)] border border-border bg-background/90 p-[5px] backdrop-blur transition-[border-color,box-shadow,background-color] focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20">
           {view === "chat" ? <Button type="button" variant="ghost" size="icon-xs" className="size-control shrink-0"
@@ -557,7 +635,7 @@ export function AgentChatWindow({ source, project, onOpenDocument, nameFor, refe
                 {attachment.kind === "image" && attachment.previewUrl
                   ? <img src={attachment.previewUrl} alt={attachment.name} className="h-10 w-10 rounded object-cover" />
                   : <><FileText className="size-4 shrink-0" aria-hidden="true" /><span className="min-w-0 truncate">{attachment.name}</span></>}
-                <button type="button" disabled={busy} className="shrink-0 rounded-sm text-muted-foreground hover:text-foreground disabled:cursor-default disabled:opacity-40 disabled:hover:text-muted-foreground"
+                <button type="button" disabled={composerBlocked} className="shrink-0 rounded-sm text-muted-foreground hover:text-foreground disabled:cursor-default disabled:opacity-40 disabled:hover:text-muted-foreground"
                   aria-label={t("chip.remove", { name: attachment.name })}
                   onClick={() => removeAttachment(attachment.id)}>
                   <X className="size-3" aria-hidden="true" />
@@ -565,7 +643,7 @@ export function AgentChatWindow({ source, project, onOpenDocument, nameFor, refe
               </span>)}
             </div> : null}
             <Textarea ref={composerRef} value={draft} onChange={event => setDraft(event.target.value)} onPaste={handlePaste}
-              onKeyDown={event => handleComposerKeyDown(event, () => void submit())} disabled={busy}
+              onKeyDown={event => handleComposerKeyDown(event, () => void submit())} disabled={composerBlocked}
               placeholder={t("agent.ask")}
               aria-label={t("agent.ask")} rows={1}
               className="min-h-[max(2rem,var(--cad-control))] w-full resize-none border-0 px-1.5 py-1.5 text-ui shadow-none focus-visible:ring-0" />
@@ -574,12 +652,12 @@ export function AgentChatWindow({ source, project, onOpenDocument, nameFor, refe
             accept="image/*,.txt,.md,.json,.csv,.py,.js,.ts,.tsx,.jsx,.yaml,.yml,.log,.html,.css"
             onChange={event => { void addFiles(event.target.files); event.target.value = ""; }} />
           <Button type="button" variant="ghost" size="icon-xs" className="size-control shrink-0"
-            aria-label={t("agent.attachFiles")} disabled={busy}
+            aria-label={t("agent.attachFiles")} disabled={composerBlocked}
             onClick={() => fileInputRef.current?.click()}>
             <Plus className="size-4" aria-hidden="true" />
           </Button>
           <Button type="submit" variant="default" size="icon-sm" className="size-control shrink-0"
-            aria-label={t("agent.send")} disabled={(!draft.trim() && !attachments.length) || busy}>
+            aria-label={t("agent.send")} disabled={(!draft.trim() && !attachments.length) || composerBlocked}>
             {busy ? <Loader2 className="size-glyph-sm animate-spin" aria-hidden="true" /> : <ArrowUp className="size-glyph-sm" aria-hidden="true" />}
           </Button>
         </div>

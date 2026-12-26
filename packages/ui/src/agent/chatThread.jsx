@@ -58,7 +58,10 @@ export function ToolMessage({ message }) {
     try { result = stripInternal(JSON.parse(message.content)); } catch { parseError = true; }
   }
   const failed = Boolean(result && typeof result === "object" && !Array.isArray(result) && result.error);
+  const screenshot = (message.attachments ?? []).find(attachment => attachment?.kind === "image" && attachment.dataBase64);
   return <div key={message.id} className="max-w-[85%] min-w-0 self-start rounded-md border border-border bg-muted px-2.5 py-1.5">
+    {screenshot ? <img src={`data:${screenshot.mime || "image/png"};base64,${screenshot.dataBase64}`}
+      alt={screenshot.name} className="mb-1.5 h-24 rounded object-contain" /> : null}
     <button type="button" className="flex w-full items-center gap-1.5 text-left text-xs font-medium" aria-expanded={expanded}
       disabled={running} onClick={() => setExpanded(previous => !previous)}>
       {running ? <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden="true" />

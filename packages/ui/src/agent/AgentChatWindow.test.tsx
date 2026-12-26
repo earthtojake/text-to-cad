@@ -10,7 +10,7 @@ const project = { id: 'project-1', name: 'P', files: [] };
 const chat = { id: 'chat-1', title: 'Chat', messages: [] };
 const nowSec = Math.floor(Date.now() / 1000);
 
-function source(runChat, messages = [], runChatStream, listChatsPayload) {
+function source(runChat, messages = [], runChatStream, listChatsPayload, answerChatStream) {
   return {
     listProjects: vi.fn(async () => [project]),
     createProject: vi.fn(),
@@ -19,6 +19,7 @@ function source(runChat, messages = [], runChatStream, listChatsPayload) {
     getChat: vi.fn(async (id) => (listChatsPayload ?? []).find(candidate => candidate.id === id) ?? { ...chat, messages }),
     runChat,
     ...(runChatStream ? { runChatStream } : {}),
+    ...(answerChatStream ? { answerChatStream, answerChat: vi.fn() } : {}),
     llm: { load: vi.fn(async () => ({ baseURL: 'http://llm.test/v1', model: 'm', hasApiKey: true })) },
   };
 }
@@ -589,4 +590,62 @@ it('keeps the home log visible on blur while hovered, and hides it when the mous
   expect(homeListClass()).toContain('opacity-100');
   fireEvent.mouseLeave(win);
   await waitFor(() => expect(homeListClass()).toContain('opacity-0'));
+});
+
+const QUESTIONS = [
+  { id: 'q1', question: 'Which material?', options: [{ label: 'Steel', value: 'Steel' }, { label: 'Aluminium', value: 'Aluminium' }], allowFreeText: false },
+  { id: 'q2', question: 'Which finish?', options: [{ label: 'Matte', value: 'Matte' }, { label: 'Gloss', value: 'Gloss' }], allowFreeText: false },
+];
+
+it('shows the questionnaire on a questions event: answers advance, Back returns, last answer resumes', async () => {
+  const user = userEvent.setup({ skipHover: true });
+  let emit; let release;
+  const runChatStream = vi.fn((_id, _content, onEvent) => { emit = onEvent; return new Promise(resolve => { release = resolve; }); });
+  const answerChatStream = vi.fn(async (_id, _answers, onEvent) => {
+    onEvent('accepted', { chatId: chat.id });
+    onEvent('done', { chat: { ...chat, messages: [{ id: 'm1', role: 'assistant', content: 'Building it.' }] } });
+  });
+  renderWindow(source(vi.fn(), [], runChatStream, undefined, answerChatStream));
+  await openChat(user);
+  const composer = await screen.findByRole('textbox', { name: 'Describe a change or new asset you want to create' });
+  await user.type(composer, 'Make a bracket');
+  await user.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(runChatStream).toHaveBeenCalledTimes(1));
+  emit('questions', { id: 'call-q', name: 'ask_questions', questions: QUESTIONS });
+  release();
+  const panel = await screen.findByRole('region', { name: 'Follow-up questions' });
+  expect(panel.contains(document.querySelector('[data-agent-question="q1"]'))).toBe(true);
+  expect(screen.getByText('Question 1 of 2')).toBeTruthy();
+  // The composer is blocked while the questionnaire is open.
+  const composerEl = await screen.findByRole('textbox', { name: 'Describe a change or new asset you want to create' }) as HTMLTextAreaElement;
+  expect(composerEl.disabled).toBe(true);
+  await user.click(screen.getByRole('button', { name: 'Steel' }));
+  expect(await screen.findByText('Which finish?')).toBeTruthy();
+  expect(screen.getByText('Question 2 of 2')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Back' }));
+  expect(await screen.findByText('Which material?')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Steel' }));
+  await user.click(await screen.findByRole('button', { name: 'Gloss' }));
+  await waitFor(() => expect(answerChatStream).toHaveBeenCalledTimes(1));
+  expect(answerChatStream.mock.calls[0][0]).toBe(chat.id);
+  expect(answerChatStream.mock.calls[0][1]).toEqual([
+    { questionId: 'q1', answer: 'Steel' },
+    { questionId: 'q2', answer: 'Gloss' },
+  ]);
+  await waitFor(() => expect(document.querySelector('[data-agent-questionnaire]')).toBeNull());
+});
+
+it('questionnaire close dismisses the panel without answering, and pending questions reappear on reopen', async () => {
+  const user = userEvent.setup({ skipHover: true });
+  const src = source(vi.fn(), [], undefined, [{ id: chat.id, title: chat.title, messages: [], pending: { toolCallId: 'call-q', questions: QUESTIONS } }]);
+  src.getChat = vi.fn(async () => ({ id: chat.id, title: chat.title, messages: [], pending: { toolCallId: 'call-q', questions: QUESTIONS } }));
+  renderWindow(src);
+  await openChat(user);
+  await screen.findByRole('region', { name: 'Follow-up questions' });
+  await user.click(screen.getByRole('button', { name: 'Close questions' }));
+  await waitFor(() => expect(document.querySelector('[data-agent-questionnaire]')).toBeNull());
+  // Reopening the chat re-shows the still-pending questions.
+  await user.click(screen.getByRole('button', { name: 'Back to chats' }));
+  await user.click(await screen.findByRole('button', { name: /Chat/ }));
+  await screen.findByRole('region', { name: 'Follow-up questions' });
 });

@@ -32,20 +32,20 @@ export const deleteChat = id => request(`/api/v1/agent/chats/${id}`, { method: '
 export const runChat = (id, content, attachments) => request(`/api/v1/agent/chats/${id}/run`,
   { method: 'POST', body: attachments?.length ? { content, attachments } : { content } });
 
-/** Stream a run over SSE (`POST .../run/stream`), calling `onEvent` per frame.
- *  Throws before any event when the request itself fails (non-ok / no body), so
- *  the caller can fall back to `runChat`; mid-stream failures surface as an
- *  `error` event from the server. */
-export async function runChatStream(id, content, attachments, onEvent) {
-  const response = await fetch(`/api/v1/agent/chats/${id}/run/stream`, {
+/** Stream a POST over SSE (`POST <path>`), calling `onEvent` per frame.
+ *  Throws before any event when the request itself fails (non-ok / no body),
+ *  so the caller can fall back to the JSON route; mid-stream failures surface
+ *  as an `error` event from the server. */
+async function streamPost(path, body, onEvent) {
+  const response = await fetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...GUARD },
-    body: JSON.stringify(attachments?.length ? { content, attachments } : { content }),
+    body: JSON.stringify(body),
   });
   if (!response.ok) {
     const text = await response.text().catch(() => '');
     let data = null;
-    try { data = text ? JSON.parse(text) : null; } catch { /* non-JSON refusal */ }
+    try { data = JSON.parse(text); } catch { /* non-JSON refusal */ }
     throw new Error(data?.error || `agent stream failed (${response.status})`);
   }
   if (!response.body) throw new Error('agent stream failed: no response body');
@@ -75,6 +75,21 @@ export async function runChatStream(id, content, attachments, onEvent) {
     }
   }
   if (buffer.trim()) dispatch(buffer);
+}
+
+/** Stream a run over SSE (`POST .../run/stream`). */
+export function runChatStream(id, content, attachments, onEvent) {
+  return streamPost(`/api/v1/agent/chats/${id}/run/stream`,
+    attachments?.length ? { content, attachments } : { content }, onEvent);
+}
+
+/** Answer the chat's pending follow-up questions and resume the loop. */
+export const answerChat = (id, answers) => request(`/api/v1/agent/chats/${id}/answer`,
+  { method: 'POST', body: { answers } });
+
+/** Stream a resume after answering (`POST .../answer/stream`). */
+export function answerChatStream(id, answers, onEvent) {
+  return streamPost(`/api/v1/agent/chats/${id}/answer/stream`, { answers }, onEvent);
 }
 
 export const getLlmConfig = () => request('/api/v1/agent/llm');

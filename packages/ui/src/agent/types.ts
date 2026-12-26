@@ -83,6 +83,10 @@ export interface AgentSource {
   runChat(id: string, content: string, attachments?: AgentAttachment[]): Promise<AgentChat>;
   /** Stream a run, calling `onEvent` per SSE event. Absent, `runChat` is used. */
   runChatStream?(id: string, content: string, attachments: AgentAttachment[] | undefined, onEvent: (type: string, data: any) => void): Promise<void>;
+  /** Answer a paused chat's pending follow-up questions and resume the loop. */
+  answerChat?(id: string, answers: { questionId: string; answer: string }[]): Promise<AgentChat>;
+  /** Stream a resume after answering, calling `onEvent` per SSE event. */
+  answerChatStream?(id: string, answers: { questionId: string; answer: string }[], onEvent: (type: string, data: any) => void): Promise<void>;
   agentRoot?(): Promise<{ root: string }>;
   browseAgent?(path: string): Promise<unknown>;
   /** Settings' Agent section; absent, there is no such section. */

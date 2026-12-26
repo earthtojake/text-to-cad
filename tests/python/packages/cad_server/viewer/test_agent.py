@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from cad_server.viewer.agent import (ChatCompletionsClient, JsonAgentStore, KeyVault,
                                       AgentLLMError, SYSTEM_PROMPT, _to_wire, browse_agent,
@@ -285,6 +287,259 @@ class WriteToolsTest(unittest.TestCase):
         self.assertEqual(stored_result["id"], "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
         self.assertIn("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", self.store.get_project(self.project["id"])["files"])
         self.assertEqual(messages[-1]["content"], "Built it.")
+
+
+class QuestionsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = JsonAgentStore(Path(self.tmp.name) / "agent")
+        self.project = self.store.create_project("P", [])
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _questions(self, **overrides):
+        from cad_server.viewer.agent import validate_questions
+
+        entry = {"question": "Which material?", "options": [{"label": "Steel"}, {"label": "Aluminium"}]}
+        entry.update(overrides)
+        return validate_questions({"questions": [entry]})
+
+    def test_validate_questions_normalizes_ids_and_values(self):
+        questions = self._questions()
+        self.assertEqual(questions, [{"id": "q1", "question": "Which material?",
+                                      "options": [{"label": "Steel", "value": "Steel"},
+                                                  {"label": "Aluminium", "value": "Aluminium"}],
+                                      "allowFreeText": False}])
+
+    def test_validate_questions_rejects_bad_shapes(self):
+        from cad_server.viewer.agent import validate_questions
+
+        for bad in ({"questions": []},
+                    {"questions": [{"question": "?", "options": [{"label": "only"}]}]},
+                    {"questions": [{"question": "?", "options": [{"label": "a"}, {"label": "a"}]}]},
+                    {"questions": [{"question": "?", "options": [{"label": "a"}, {"label": "b"}], "extra": 1}]},
+                    {"questions": [{"question": "?", "options": [{"label": "a"}, {"label": "b"}]}] * 6}):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                validate_questions(bad)
+
+    def test_validate_answers_requires_every_question_and_a_real_option(self):
+        from cad_server.viewer.agent import validate_answers
+
+        questions = self._questions()
+        self.assertEqual(validate_answers(questions, [{"questionId": "q1", "answer": "Steel"}]),
+                         [{"questionId": "q1", "answer": "Steel"}])
+        for bad in ([], [{"questionId": "q1", "answer": "Titanium"}],
+                    [{"questionId": "nope", "answer": "Steel"}],
+                    [{"questionId": "q1", "answer": "Steel"}, {"questionId": "q1", "answer": "Steel"}]):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                validate_answers(questions, bad)
+
+    def test_validate_answers_allows_free_text_when_permitted(self):
+        from cad_server.viewer.agent import validate_answers
+
+        questions = self._questions(allowFreeText=True)
+        self.assertEqual(validate_answers(questions, [{"questionId": "q1", "answer": "unobtanium"}])[0]["answer"],
+                         "unobtanium")
+
+    def test_loop_pauses_on_ask_questions_and_answer_resumes_it(self):
+        from cad_server.viewer.agent import AgentLoop, validate_questions
+
+        calls = []
+
+        class FakeClient:
+            def chat(self, messages, tools):
+                calls.append(messages)
+                if len(calls) == 1:
+                    return {"content": "", "tool_calls": [{"id": "c-q", "type": "function", "function": {
+                        "name": "ask_questions",
+                        "arguments": json.dumps({"questions": [
+                            {"question": "Which material?",
+                             "options": [{"label": "Steel"}, {"label": "Aluminium"}]}]})}}]}
+                return {"content": "Steel it is."}
+
+        chat = self.store.create_chat(self.project["id"])
+        self.store.append_message(chat["id"], "user", "Make a bracket.")
+        events = list(AgentLoop(self.store, FakeClient(), build_tool_registry(self.store)).stream(chat["id"], None))
+        self.assertEqual([event["type"] for event in events], ["tool_call", "questions"])
+        self.assertEqual(events[1]["questions"], validate_questions({"questions": [
+            {"question": "Which material?", "options": [{"label": "Steel"}, {"label": "Aluminium"}]}]}))
+        stored = self.store.get_chat(chat["id"])
+        self.assertEqual(stored["pending"]["toolCallId"], "c-q")
+        self.assertEqual([m["role"] for m in stored["messages"]], ["user", "assistant"])  # no tool result yet
+        # Bad answers are refused without touching the pending state.
+        with self.assertRaises(ValueError):
+            self.store.answer_questions(chat["id"], [{"questionId": "q1", "answer": "Titanium"}])
+        self.assertIsNotNone(self.store.get_chat(chat["id"])["pending"])
+        self.store.answer_questions(chat["id"], [{"questionId": "q1", "answer": "Steel"}])
+        resumed = AgentLoop(self.store, FakeClient(), build_tool_registry(self.store)).run(chat["id"], None)
+        self.assertIsNone(resumed["pending"])
+        self.assertEqual([m["role"] for m in resumed["messages"]],
+                         ["user", "assistant", "tool", "assistant"])
+        self.assertEqual(json.loads(resumed["messages"][2]["content"]),
+                         {"answers": [{"questionId": "q1", "answer": "Steel"}]})
+        self.assertEqual(resumed["messages"][3]["content"], "Steel it is.")
+        # The resumed round saw the tool result in history.
+        self.assertEqual(calls[-1][-1]["role"], "tool")
+
+    def test_bad_ask_questions_is_a_tool_error_not_a_pause(self):
+        from cad_server.viewer.agent import AgentLoop
+
+        class FakeClient:
+            def __init__(self):
+                self.rounds = 0
+
+            def chat(self, messages, tools):
+                self.rounds += 1
+                if self.rounds == 1:
+                    return {"content": "", "tool_calls": [{"id": "c-bad", "type": "function", "function": {
+                        "name": "ask_questions", "arguments": json.dumps({"questions": []})}}]}
+                return {"content": "OK, I'll just build it."}
+
+        chat = self.store.create_chat(self.project["id"])
+        self.store.append_message(chat["id"], "user", "Make something.")
+        done = AgentLoop(self.store, FakeClient(), build_tool_registry(self.store)).run(chat["id"], None)
+        self.assertIsNone(done.get("pending"))
+        self.assertIn("error", json.loads(done["messages"][2]["content"]))
+        self.assertEqual(done["messages"][-1]["content"], "OK, I'll just build it.")
+
+
+class ScreenshotTest(unittest.TestCase):
+    DOC_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = JsonAgentStore(Path(self.tmp.name) / "agent")
+        self.project = self.store.create_project("P", [self.DOC_ID])
+        from io import BytesIO
+
+        from PIL import Image
+
+        buffer = BytesIO()
+        Image.new("RGB", (4, 4), "red").save(buffer, format="PNG")
+        self.PNG = buffer.getvalue()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _fake_snapshotter(self, *, returncode=0):
+        def snapshotter(ident, out, camera, width, height):
+            if returncode == 0:
+                Path(out).write_bytes(self.PNG)
+            return SimpleNamespace(returncode=returncode, stdout="{}", stderr="boom" if returncode else "")
+        return snapshotter
+
+    def test_screenshot_model_renders_and_returns_the_picture(self):
+        registry = build_tool_registry(self.store, snapshotter=self._fake_snapshotter())
+        result = json.loads(registry.execute("screenshot_model", {"id": self.DOC_ID}, self.project, None))
+        self.assertEqual(result["id"], self.DOC_ID)
+        self.assertEqual((result["camera"], result["width"], result["height"]), ("iso", 1024, 1024))
+        self.assertEqual(base64.b64decode(result["screenshot"]), self.PNG)
+        self.assertTrue(Path(result["path"]).is_file())
+
+    def test_screenshot_model_validates_camera_size_and_project(self):
+        registry = build_tool_registry(self.store, snapshotter=self._fake_snapshotter())
+        for bad in ({"id": self.DOC_ID, "camera": "sideways"},
+                    {"id": self.DOC_ID, "camera": "45:30x"},
+                    {"id": self.DOC_ID, "width": 100},
+                    {"id": "bbbbbbbb-cccc-dddd-eeee-ffffffffffff"}):
+            self.assertIn("error", json.loads(registry.execute("screenshot_model", bad, self.project, None)), msg=str(bad))
+        ok = json.loads(registry.execute("screenshot_model", {"id": self.DOC_ID, "camera": "45:30"}, self.project, None))
+        self.assertEqual(ok["camera"], "45:30")
+
+    def test_screenshot_failure_is_a_result_not_a_crash(self):
+        registry = build_tool_registry(self.store, snapshotter=self._fake_snapshotter(returncode=1))
+        result = json.loads(registry.execute("screenshot_model", {"id": self.DOC_ID}, self.project, None))
+        self.assertIn("cad snapshot failed", result["error"])
+
+    def test_loop_hands_the_screenshot_to_the_next_round_as_an_image(self):
+        from cad_server.viewer.agent import AgentLoop, _to_wire
+
+        histories = []
+        doc_id = self.DOC_ID
+
+        class FakeClient:
+            def chat(self, messages, tools):
+                histories.append(messages)
+                if len(histories) == 1:
+                    return {"content": "", "tool_calls": [{"id": "c-shot", "type": "function", "function": {
+                        "name": "screenshot_model", "arguments": json.dumps({"id": doc_id})}}]}
+                return {"content": "Looks right."}
+
+        chat = self.store.create_chat(self.project["id"])
+        self.store.append_message(chat["id"], "user", "Build it like the photo.")
+        registry = build_tool_registry(self.store, snapshotter=self._fake_snapshotter())
+        AgentLoop(self.store, FakeClient(), registry).run(chat["id"], None)
+        stored = self.store.get_chat(chat["id"])["messages"]
+        self.assertEqual([m["role"] for m in stored], ["user", "assistant", "tool", "assistant"])
+        tool_message = stored[2]
+        self.assertNotIn("screenshot", json.loads(tool_message["content"]))
+        self.assertEqual(tool_message["attachments"][0]["mime"], "image/jpeg")
+        # The resumed round saw the picture as an image_url part on the tool message.
+        wire_tool = _to_wire(tool_message)
+        self.assertEqual(wire_tool["role"], "tool")
+        self.assertEqual(wire_tool["content"][-1]["type"], "image_url")
+        self.assertTrue(wire_tool["content"][-1]["image_url"]["url"].startswith("data:image/jpeg;base64,"))
+        self.assertEqual(histories[-1][-1], wire_tool)
+
+
+class CliVerbsTest(unittest.TestCase):
+    DOC_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = JsonAgentStore(Path(self.tmp.name) / "agent")
+        self.project = self.store.create_project("P", [self.DOC_ID])
+        self.argv_seen = []
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _registry(self, *, returncode=0, stdout=None):
+        def cli(argv):
+            self.argv_seen.append(argv)
+            return SimpleNamespace(returncode=returncode,
+                                    stdout=stdout if stdout is not None else json.dumps({"ok": True, "parts": 2}),
+                                    stderr="boom" if returncode else "")
+        return build_tool_registry(self.store, cli_runner=cli)
+
+    def test_inspect_passes_ref_through(self):
+        result = json.loads(self._registry().execute(
+            "inspect_model", {"id": self.DOC_ID, "ref": "hand/finger.2"}, self.project, None))
+        self.assertEqual((result["ok"], result["parts"], result["exitCode"]), (True, 2, 0))
+        self.assertEqual(self.argv_seen[0], ["model", "inspect", "--json", "hand/finger.2", self.DOC_ID])
+
+    def test_dfm_validates_process_and_parses_a_failed_report(self):
+        # dfm exits 1 on FAILED findings but still prints JSON: the report wins.
+        registry = self._registry(returncode=1, stdout=json.dumps({"verdict": "FAILED"}))
+        result = json.loads(registry.execute("check_dfm", {"id": self.DOC_ID, "process": "sheet"}, self.project, None))
+        self.assertEqual(result["verdict"], "FAILED")
+        self.assertEqual(result["exitCode"], 1)
+        self.assertEqual(self.argv_seen[0], ["model", "dfm", "--json", "--process", "sheet", self.DOC_ID])
+        self.assertIn("error", json.loads(registry.execute(
+            "check_dfm", {"id": self.DOC_ID, "process": "laser"}, self.project, None)))
+
+    def test_interference_builds_pose_and_fit_flags(self):
+        json.loads(self._registry().execute("check_interference",
+                    {"id": self.DOC_ID, "poses": ["walk@0.6"], "fits": [["A", "B"]]}, self.project, None))
+        self.assertEqual(self.argv_seen[0],
+                         ["model", "interference", "--json", "--pose", "walk@0.6", "--fit", "A", "B", self.DOC_ID])
+
+    def test_ranges_and_solve_setup(self):
+        registry = self._registry()
+        json.loads(registry.execute("joint_ranges", {"id": self.DOC_ID, "step": 2}, self.project, None))
+        self.assertEqual(self.argv_seen[0], ["model", "ranges", "--json", "--step", "2", self.DOC_ID])
+        json.loads(registry.execute("solve_model", {"id": self.DOC_ID}, self.project, None))
+        self.assertEqual(self.argv_seen[1], ["model", "solve", "--json", self.DOC_ID])
+        self.assertIn("error", json.loads(registry.execute(
+            "solve_model", {"id": self.DOC_ID, "study": "{not json"}, self.project, None)))
+
+    def test_verbs_gate_on_the_project_and_failures_are_results(self):
+        registry = self._registry(returncode=2, stdout="usage: ...")
+        self.assertIn("error", json.loads(registry.execute(
+            "inspect_model", {"id": "bbbbbbbb-cccc-dddd-eeee-ffffffffffff"}, self.project, None)))
+        result = json.loads(registry.execute("inspect_model", {"id": self.DOC_ID}, self.project, None))
+        self.assertIn("failed (exit 2)", result["error"])
 
 
 class BrowseTest(unittest.TestCase):

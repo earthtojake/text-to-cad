@@ -1179,4 +1179,10 @@ export default {
   "agent.testing": "测试中…",
   "agent.testOk": "连接正常 — 模型已回复。",
   "agent.testFailed": "连接失败",
+  "agent.questions": "后续问题",
+  "agent.questionsProgress": "第 {current} 个问题，共 {total} 个",
+  "agent.questionsClose": "关闭问题",
+  "agent.questionsBack": "返回",
+  "agent.questionsCustom": "其他答案…",
+  "agent.questionsUseAnswer": "使用此答案",
 };

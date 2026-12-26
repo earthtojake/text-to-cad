@@ -1178,4 +1178,10 @@ export default {
   "agent.testing": "テスト中…",
   "agent.testOk": "接続 OK — モデルが応答しました。",
   "agent.testFailed": "接続に失敗",
+  "agent.questions": "追加の質問",
+  "agent.questionsProgress": "{total} 件中 {current} 件目",
+  "agent.questionsClose": "質問を閉じる",
+  "agent.questionsBack": "戻る",
+  "agent.questionsCustom": "その他の回答…",
+  "agent.questionsUseAnswer": "この回答を使う",
 };

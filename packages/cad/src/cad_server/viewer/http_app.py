@@ -751,6 +751,10 @@ class CadApp:
                 return self._agent_run(request, response, tail[0])
             if head == "chats" and len(tail) == 3 and tail[1] == "run" and tail[2] == "stream" and request.method == "POST":
                 return self._agent_run_stream(request, response, tail[0])
+            if head == "chats" and len(tail) == 2 and tail[1] == "answer" and request.method == "POST":
+                return self._agent_answer(request, response, tail[0])
+            if head == "chats" and len(tail) == 3 and tail[1] == "answer" and tail[2] == "stream" and request.method == "POST":
+                return self._agent_answer_stream(request, response, tail[0])
             if head == "llm" and tail == ["test"] and request.method == "POST":
                 from .agent import ChatCompletionsClient, AgentLLMError
 
@@ -850,6 +854,69 @@ class CadApp:
         from .agent import AgentLoop, ChatCompletionsClient, AgentLLMError, build_tool_registry
 
         config, api_key = self._agent_run_prep(request, chat_id)
+        response.start_sse()
+        response.send_sse("accepted", {"chatId": chat_id})
+        try:
+            for event in AgentLoop(self.agent, ChatCompletionsClient(config, api_key),
+                                   build_tool_registry(self.agent)).stream(chat_id, self):
+                response.send_sse(event.pop("type"), event)
+        except AgentLLMError as error:
+            response.send_sse("error", {"message": str(error)})
+        except Exception as error:  # noqa: BLE001 - headers are gone; an SSE error event is the only channel left
+            response.send_sse("error", {"message": str(error) or type(error).__name__})
+        response.send_sse("done", {"chat": self.agent.get_chat(chat_id)})
+        response.close_connection()
+
+    def _agent_answer_prep(self, request, chat_id):
+        """Parse an answer body, record the answers as the ``ask_questions``
+        tool result, and preflight the LLM config. Returns ``(config, api_key)``;
+        raises ``ApiError`` before any response is written, like run prep."""
+        from .agent import AgentError, _require_object, _reject_unknown
+
+        self._limit(request, 65536)
+        payload = _require_object(json.loads(request.body() or b"{}"), "an answer")
+        _reject_unknown(payload, {"answers"}, "an answer")
+        try:
+            self.agent.get_chat(chat_id)
+        except AgentError as error:
+            raise ApiError(404, str(error), "check the id") from None
+        try:
+            self.agent.answer_questions(chat_id, payload.get("answers"))
+        except AgentError as error:
+            raise ApiError(409, str(error), "the chat is not waiting on questions") from None
+        except ValueError as error:
+            raise ApiError(400, str(error), "answer every pending question with one of its options") from None
+        config = self.agent.get_llm_config()
+        if not config or not str(config.get("baseURL") or "").strip() or not str(config.get("model") or "").strip():
+            raise ApiError(409, "LLM not configured: no base URL and model are set",
+                           "set a base URL and model in Settings -> Agent")
+        try:
+            api_key = self.agent_keys.get() if self.agent_keys else None
+        except AgentError as error:
+            raise ApiError(409, str(error), "delete secrets.key and enter the API key again") from None
+        return config, api_key
+
+    def _agent_answer(self, request, response, chat_id) -> None:
+        """``POST /api/v1/agent/chats/<id>/answer``: record the answers to the
+        pending ``ask_questions`` call, resume the loop, answer with the chat."""
+        from .agent import AgentLoop, ChatCompletionsClient, AgentLLMError, build_tool_registry
+
+        config, api_key = self._agent_answer_prep(request, chat_id)
+        try:
+            chat = AgentLoop(self.agent, ChatCompletionsClient(config, api_key),
+                             build_tool_registry(self.agent)).run(chat_id, self)
+        except AgentLLMError as error:
+            raise ApiError(502, str(error), "set the API key in Settings -> Agent and try again") from None
+        send_json(response, 200, chat)
+
+    def _agent_answer_stream(self, request, response, chat_id) -> None:
+        """``POST /api/v1/agent/chats/<id>/answer/stream``: SSE resume after
+        answering. Same event shape as ``run/stream`` (``accepted`` first, then
+        ``assistant`` / ``tool_call`` / ``tool_result`` / a further
+        ``questions`` pause, ``error`` on failure, ``done`` with the chat)."""
+        from .agent import AgentLoop, ChatCompletionsClient, AgentLLMError, build_tool_registry
+
+        config, api_key = self._agent_answer_prep(request, chat_id)
         response.start_sse()
         response.send_sse("accepted", {"chatId": chat_id})
         try:
