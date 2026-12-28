@@ -99,11 +99,12 @@ export const wantsPicture = (model: LibraryModel) => !model.missing && (!model.t
   || (model.updated !== null && model.pictured !== null && model.updated > model.pictured));
 
 /** Whether every word of `query` is in its name, or a file's path: a model is known by its name alone. */
+// Compared composed (NFC): a name from macOS can hold "й" as "и" and its mark, where a keyboard types the one letter.
 const matches = (item: LibraryModel, words: readonly string[]) => {
-  const text = (deletes(item) ? item.name : `${item.name}\n${item.path}`).toLowerCase();
+  const text = (deletes(item) ? item.name : `${item.name}\n${item.path}`).toLowerCase().normalize("NFC");
   return words.every(word => text.includes(word));
 };
-const wordsOf = (query: string) => query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+const wordsOf = (query: string) => query.trim().toLowerCase().normalize("NFC").split(/\s+/).filter(Boolean);
 
 export function filterModels<Model extends LibraryModel>(items: readonly Model[], query: string): Model[] {
   const words = wordsOf(query);

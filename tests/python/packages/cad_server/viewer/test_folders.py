@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+import unicodedata
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -67,6 +68,21 @@ class FoldersTest(unittest.TestCase):
         # A folder's name finds what is under it; case does not matter.
         self.assertEqual(search_folder(str(self.root), "DEEP")["results"], [slashed(self.root / "Parts/deep/er/bolt.step")])
         self.assertEqual(search_folder(str(self.root / "arm"), "link1")["results"], [slashed(self.root / "arm/link10.step")])
+
+    def test_a_search_finds_a_name_however_its_accents_are_stored(self) -> None:
+        # A name from macOS can be decomposed ("й" as "и" and its mark), where a keyboard types it composed.
+        # Each in a folder of its own: to macOS the two spellings are one file.
+        stored = [self.root / form / unicodedata.normalize(form, "Крайний Gehäuse 로봇.step") for form in ("NFC", "NFD")]
+        for file in stored:
+            file.parent.mkdir()
+            file.write_bytes(b"x")
+        for typed in ("крайний", "GEHÄUSE", "로봇"):
+            for form in ("NFC", "NFD"):
+                with self.subTest(typed=typed, form=form):
+                    # The paths are the file system's own, for a page to open.
+                    self.assertEqual(search_folder(str(self.root), unicodedata.normalize(form, typed))["results"],
+                                     [slashed(file) for file in stored])
+        self.assertEqual(search_folder(str(self.root), "gehause")["results"], [])
 
     def test_a_search_stops_early_at_its_limits_and_says_so(self) -> None:
         self.assertEqual(search_folder(str(self.root), "", limit=2), {"path": slashed(self.root), "results": [
