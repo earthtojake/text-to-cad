@@ -85,7 +85,7 @@ export function flatViewTools(tools, { colorScheme, shown, selectMenu = null, se
  */
 export default function FlatViewFrame({ surface, containerRef, busy, children, file, mobile, compact, chromeHidden, failed = undefined, loading, loadingLabel,
   updating, updateStatus, tools, toolRow = null, panel = null, panelControl = null, toolStack, onToolStackChange, notice = null, quickEdit,
-  alert, cardAlert, alertDismissal, shown, onReload, canvasRef = null, contextMenuItems = null, zoom = null, inspect = null, viewport = null,
+  hideQuickEdit = false, hideFilePanel = false, alert, cardAlert, alertDismissal, shown, onReload, canvasRef = null, contextMenuItems = null, zoom = null, inspect = null, viewport = null,
   viewGroups = null, preview = null }) {
   // The picture catching up: said as every view says it (`ViewFrame.jsx`'s status). A flat view's update
   // has nothing of its own to retry: one that fails is the card's, whose Retry reloads the file.
@@ -99,9 +99,9 @@ export default function FlatViewFrame({ surface, containerRef, busy, children, f
     <ViewFrame rootRef={preview?.rootRef ?? null} surface={surface} viewport={viewport} canvasBoxRef={containerRef} busy={busy} file={file} mobile={mobile} compact={compact} chromeHidden={chromeHidden} failed={failed}
       selecting={!preview?.previewing && (!tools.length || tools.some(tool => tool.id === FLAT_TOOL.SELECT && tool.active))} inspect={inspect} {...preview?.frame}
       tools={tools} toolRow={toolRow} status={status}
-      panel={panel?.tabs.length ? panel : null} panelControl={panelControl} layout={toolStack} onLayoutChange={onToolStackChange}
+      panel={panel?.tabs.length ? panel : null} panelControl={panelControl} hideFilePanel={hideFilePanel} layout={toolStack} onLayoutChange={onToolStackChange}
       corner={cornerNode} column={columnNode} navbar={navbarNode} notice={notice}
-      quickEdit={quickEdit ? <QuickEdit key={file} className="self-stretch" hidden={chromeHidden} docked={mobile} {...quickEdit} /> : null}
+      quickEdit={quickEdit && !hideQuickEdit ? <QuickEdit key={file} className="self-stretch" hidden={chromeHidden} docked={mobile} {...quickEdit} /> : null}
       contextMenu={canvasRef && contextMenuItems ? { viewport: { hostRef: containerRef, canvasRef }, items: contextMenuItems } : null}
       loading={{ opening: loading && !alert, progress: { label: loadingLabel } }}
       alert={{ alert: cardAlert, hasContent: shown, dismissed: alertDismissal.dismissed, onDismiss: alertDismissal.dismiss, onReload }}>

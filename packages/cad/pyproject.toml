@@ -38,9 +38,16 @@ dependencies = [
   "numpy>=2,<3",
   # Pillow. The viewer's DXF pane drew with ezdxf, whose drawing add-on imports it, in the server's
   # own process; it draws in a kernel process now (cad.engine.drawing_payload), where the build123d
-  # extra brings both. No module of the server's imports Pillow (Recents keep the PNGs a page sends,
-  # unread), and whether the core still needs it is its own change: until then it stays.
+  # extra brings both. The server's own process imports it to normalize Studio image attachments
+  # to JPEG (cad_server.viewer.studio.validate_attachments); Recents keep the PNGs a page sends,
+  # unread.
   "pillow",
+  # pillow-heif registers Pillow's HEIF/AVIF opener, so a Studio attachment a browser mislabels
+  # as image/jpeg but that is actually AVIF still decodes (cad_server.viewer.studio).
+  "pillow-heif",
+  # The Studio LLM API key is encrypted at rest with Fernet (cad_server.viewer.studio.KeyVault):
+  # the server's own process reads and writes the ciphertext, so it is required, not an extra.
+  "cryptography>=42",
 ]
 
 [project.optional-dependencies]

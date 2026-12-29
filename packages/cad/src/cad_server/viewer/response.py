@@ -213,6 +213,25 @@ class Response:
             "text/plain; charset=utf-8" if status == 404 else "",
         )
 
+    def start_sse(self) -> None:
+        """200 ``text/event-stream`` headers for a streamed answer (no content-length:
+        events go out as they happen)."""
+        self._begin(200, [("content-type", "text/event-stream; charset=utf-8"),
+                          ("cache-control", "no-store"), ("connection", "keep-alive")])
+
+    def send_sse(self, event: str, payload) -> None:
+        """One ``event:`` / ``data:`` SSE frame, flushed so it reaches the client now."""
+        self._write(f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}\n\n".encode("utf-8"))
+        if not self.gone:
+            try:
+                self._handler.wfile.flush()
+            except (ConnectionError, OSError):
+                self._left()
+
+    def close_connection(self) -> None:
+        """Close the connection after this response (SSE: no content-length delimits the body)."""
+        self._handler.close_connection = True
+
     def send_empty(self, status: int, extra_headers: Iterable[tuple[str, Any]] = ()) -> None:
         """Status plus ``content-length: 0`` and nothing else."""
         self._begin(status, [*extra_headers, ("content-length", 0)])

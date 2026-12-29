@@ -85,7 +85,9 @@ const DOUBLE_PRESS_MS = 600;
  *   `references`: what is selected, in the prompt grammar — the references a Quick Edit attaches
  *   (`kit/tools/quick-edit/QuickEdit.jsx`), counted in its header; the file itself always goes. A
  *   renderer that hands none has no Quick Edit: only a view whose picks and annotations a note can
- *   carry offers one. `onClearReferences`: the renderer's clear of that selection, as a press on the
+ *   carry offers one. `view.onReferencesChange` reports this selection (with `referenceChips`,
+ *   `nameReference` and `onClearReferences`) whenever it changes, for the Agent chat window in
+ *   project mode, where Quick Edit is hidden. `onClearReferences`: the renderer's clear of that selection, as a press on the
  *   background makes it; a note that has gone (Queue, Send) calls it, and clears Annotate's ink too.
  *   Quick Edit has no X: its chips' X drop what they carry.
  *   `copySelection`: the viewer's copy key (⌘C / Ctrl+C) while the renderer's own tool is up and
@@ -257,6 +259,12 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
     ? <AnnotationToolbar annotation={frame.annotation} colorScheme={colorScheme} takeFamily={family => shell.selectTool(family)} />
     : subToolbar;
 
+  // The Agent chat window (project mode, Quick Edit hidden) reads the same
+  // selection Quick Edit would: report references/chips/nameReference as they
+  // change, so FileViewer can hand them to the chat window.
+  const reportReferences = useRef(view.onReferencesChange);
+  reportReferences.current = view.onReferencesChange;
+  useEffect(() => { reportReferences.current?.(references ?? [], referenceChips, nameReference, onClearReferences); }, [references, referenceChips, nameReference, onClearReferences]);
   const hasContent = Boolean(scene) && !viewerLoading;
   // A load the model did not survive: an alert that cannot be put away (a failed update that
   // keeps the previous version on screen can be, and keeps its chrome).
@@ -272,6 +280,9 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
   // A host showing the view small (inline in a conversation: `appearance.compact`) gets the model
   // alone, not the tools, Quick Edit, the view actions or the cube; shown full size, all return.
   const compact = Boolean(view.appearance?.compact);
+  // Project mode: Agent chat is the chat surface, so Quick Edit is hidden (tools stay).
+  const hideQuickEdit = Boolean(view.appearance?.hideQuickEdit);
+  const hideFilePanel = Boolean(view.appearance?.hideFilePanel);
   const toolsHidden = chromeHidden || compact;
   // The view's panel (`FlatPanel.jsx`, placed by the frame): docked at the left, its tabs the renderer's
   // sections, one state with every view's; on a phone, a sheet under the navbar; Preview keeps it mounted out of sight.
@@ -288,7 +299,7 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
   // then Animation, each only where the file has it.
   const panelTabs = sidebar || fileSections || animationTab
     ? <JointsMotionContext.Provider value={jointsMotion}>{sidebar}{fileSections}{animationTab}</JointsMotionContext.Provider> : null;
-  const panel = panelTabs ? { kind: "model", label: t("flatPanel.modelPanel"), searchLabel: t("flatPanel.searchModel"), sections: panelTabs } : null;
+  const panel = hideFilePanel ? null : panelTabs ? { kind: "model", label: t("flatPanel.modelPanel"), searchLabel: t("flatPanel.searchModel"), sections: panelTabs } : null;
   const copyAction = () => {
     if (previewing) return false;
     if (frame.annotateToolActive) { frame.copyAnnotation(); return true; }
@@ -341,7 +352,7 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
   const viewUpdateStatus = viewerLoading && !frame.viewUpdate.status.error ? NO_UPDATE : frame.viewUpdate.status;
   const updateStatus = { preview: Boolean(frame.loading.preview), onRetry: frame.viewUpdate.retry,
     update: frame.loading.updating && !frame.viewUpdate.status.error ? modelUpdateStatus(frame.loading.progress) : viewUpdateStatus };
-  const quickEdit = references ? <QuickEdit key={frame.modelKey} className="self-stretch" hidden={chromeHidden} docked={mobile}
+  const quickEdit = references && !hideQuickEdit ? <QuickEdit key={frame.modelKey} className="self-stretch" hidden={chromeHidden} docked={mobile}
     resource={frame.resource} references={references} chips={referenceChips} nameReference={nameReference} annotation={annotation} prompt={frame.quickEditPrompt}
     notes={promptNotes} onCopy={copyAction} onEscape={frame.escape} onClear={clearQuickEdit} disabled={viewerLoading || !scene} /> : null;
   // **Preview**, a play triangle: the file's navbar's right end, a phone's too. How the picture is drawn is the display

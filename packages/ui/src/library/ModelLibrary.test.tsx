@@ -5,6 +5,7 @@ import { ModelLibrary } from '../../dist/library/ModelLibrary.js';
 import { activityLabel, ageLabel, lastActivity } from '../../dist/lib/age.js';
 import { ControlUsageProvider } from '../../dist/usage/controls.js';
 import { ViewerHostContext } from '../../dist/host/context.js';
+import { NavbarSlotsContext } from '../../dist/file-viewer/navbarSlots.js';
 import type { LibraryModel, ModelLibrarySource } from './ModelLibrary.js';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -32,12 +33,15 @@ async function menu(name: string) {
 }
 const items = (open: HTMLElement) => within(open).getAllByRole('menuitem').map(item => item.textContent);
 
-it('starts with its control row: Recent at the left, the search and the grid/list switch at the right, and no wordmark or links (Settings\')', async () => {
+it('starts with its control row and the Recent header in the page body, and no wordmark or links (Settings\')', async () => {
   render(<ModelLibrary library={library([])} onLayoutChange={() => {}} />);
   await screen.findByText('Nothing opened yet');
   const main = screen.getByRole('main', { name: 'CAD models' });
   const row = main.firstElementChild!;
-  expect(row.querySelector('h1')?.textContent).toBe('Recent');
+  // The toolbar holds only controls here; "Recent" is its own header below it, in the page.
+  expect(row.querySelector('h1, h2')).toBeNull();
+  const recent = main.querySelector('[data-library-heading="page"]')!;
+  expect(recent.textContent).toBe('Recent');
   expect([...row.querySelectorAll('input, button')].map(node => node.getAttribute('aria-label'))).toEqual(['Search models', 'Grid', 'List']);
   // The search keeps its placeholder; every control is the scale's control (28px), its icons 16px.
   expect(screen.getByRole('searchbox', { name: 'Search models' }).getAttribute('placeholder')).toBe('Search');
@@ -45,10 +49,30 @@ it('starts with its control row: Recent at the left, the search and the grid/lis
   expect(['Grid', 'List'].map(name => [screen.getByRole('button', { name }).className.includes('size-control'),
     screen.getByRole('button', { name }).querySelector('svg')?.getAttribute('class')?.includes('size-4')])).toEqual([[true, true], [true, true]]);
   // No count with nothing listed; the one picture is the welcome's C mark.
-  expect(row.querySelector('.cad-library-count')).toBeNull();
+  expect(main.querySelector('.cad-library-count')).toBeNull();
   expect([...main.querySelectorAll('img')].map(image => Boolean(image.closest('[data-library-empty]')))).toEqual([true]);
   expect(screen.queryByRole('navigation')).toBeNull();
   expect(screen.queryByRole('link')).toBeNull();
+});
+
+it('says "Home" in the navbar and "Recent" with its count in the page body, as separate headings', async () => {
+  const left = document.createElement('div');
+  const right = document.createElement('div');
+  document.body.append(left, right);
+  render(<NavbarSlotsContext.Provider value={{ left, right }}>
+    <ModelLibrary library={library([model('a.step'), model('b.step')])} />
+  </NavbarSlotsContext.Provider>);
+  await screen.findByRole('button', { name: 'Open a.step' });
+  // The portal puts only "Home", with no count, in the navbar's left slot.
+  const navbarHeading = left.querySelector('h1');
+  expect(navbarHeading?.textContent).toBe('Home');
+  expect(left.querySelector('.cad-library-count')).toBeNull();
+  // The body has its own Recent header, with the count, above the grid.
+  const recent = screen.getByRole('heading', { level: 2, name: /Recent/ });
+  expect(recent.querySelector('.cad-library-count')?.textContent).toBe('2');
+  expect(navbarHeading).not.toBe(recent);
+  expect(screen.queryByRole('heading', { level: 1, name: /Recent/ })).toBeNull();
+  left.remove(); right.remove();
 });
 
 it('ends its control row in Open where the host has a chooser, counted, and none where it has not', async () => {

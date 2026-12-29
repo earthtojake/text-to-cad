@@ -81,6 +81,10 @@
       "types": "./dist/cad-viewer/catalog.d.ts",
       "import": "./dist/cad-viewer/catalog.js"
     },
+    "./agent": {
+      "types": "./dist/agent/index.d.ts",
+      "import": "./dist/agent/index.js"
+    },
     "./links": {
       "types": "./dist/file-viewer/navigation/links.d.ts",
       "import": "./dist/file-viewer/navigation/links.js"

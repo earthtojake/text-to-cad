@@ -168,6 +168,12 @@ export function useFlatHandover({ view, data, workspace, file, shown, ready, ale
   const quickEditAnnotation = useMemo(() => (annotating || annotation.hasAnnotation
     ? { present: annotation.hasAnnotation, clear: forgetAnnotation } : null), [annotating, annotation.hasAnnotation, forgetAnnotation]);
   const clearQuickEdit = () => { selection.clear(); measure.select([]); if (annotation.hasAnnotation) annotation.forget(); };
+  // The Agent chat window (project mode, Quick Edit hidden) reads the same
+  // selection Quick Edit would: report it as it changes (all flat renderers
+  // go through this handover).
+  const reportReferences = useRef(view.onReferencesChange);
+  reportReferences.current = view.onReferencesChange;
+  useEffect(() => { reportReferences.current?.(references ?? [], chips, nameReference, clearQuickEdit); }, [references, chips, nameReference]);
   // A drawing tool's copy: the picture with its ink, to the clipboard; otherwise the view's own (its selection).
   const copyAction = () => {
     if (previewing) return false;
