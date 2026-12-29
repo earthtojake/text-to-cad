@@ -271,6 +271,23 @@ class ResultJson(unittest.TestCase):
             self.assertFalse(path.exists())
 
 
+class ParaViewLoads(unittest.TestCase):
+    def test_roundoff_in_a_couple_does_not_draw_a_resultant(self):
+        import numpy as np
+
+        from cad._internal.fea.outputs import write_paraview
+
+        nodes = np.array([[0, 0, 0], [0, 0, 1]], float)
+        forces = np.array([[0, -20, 0], [0, math.nextafter(20, 0), 0]])
+        with tempfile.TemporaryDirectory() as tmp:
+            write_paraview(Path(tmp), positions=nodes, displacement=np.zeros_like(nodes), values=np.zeros(2),
+                           held=np.zeros(2), hold_direction=np.zeros_like(nodes), load=forces,
+                           reaction=np.zeros_like(nodes), scale=1.0)
+            data = read_vtu(Path(tmp) / "loads.vtu")["point_data"]
+            np.testing.assert_array_equal(data["load_N"][data["is_resultant"] == 0], forces)
+            self.assertFalse(data["resultant_N"].any())
+
+
 @needs_fea
 class Cantilever(unittest.TestCase):
     """One solve, many assertions: the run is the expensive part."""
@@ -610,9 +627,12 @@ class Cantilever(unittest.TestCase):
 
             self.assertTrue(cad_ccx.run(deck).ok)
             self.assertTrue(any("ccx.inp" in line for line in result.human_lines()))
-            # Solved again without it, the folder holds no deck of an earlier solve.
+            # Remove the earlier deck but leave the user's own scene alone.
+            scene = out / "scene.py"
+            scene.write_text("# custom scene", encoding="utf-8")
             solve(self.step, out, self.study)
             self.assertFalse(deck.exists())
+            self.assertEqual(scene.read_text(encoding="utf-8"), "# custom scene")
 
     def test_paraview_writes_helpers_and_is_cleaned_up_on_next_solve(self):
         import numpy as np

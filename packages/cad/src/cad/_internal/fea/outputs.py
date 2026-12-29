@@ -669,6 +669,9 @@ def write_paraview(
     if len(loaded) > 0:
         weights = np.linalg.norm(load_arr[loaded], axis=1)
         weight_sum = float(weights.sum())
+        # The scene scales the resultant to a fixed length, even for roundoff left by opposing loads.
+        if np.linalg.norm(applied) <= 1e-12 * weight_sum:
+            applied[:] = 0.0
         if weight_sum > 0.0:
             centroid = (weights[:, None] * pos[loaded]).sum(axis=0) / weight_sum
             centroid_disp = (weights[:, None] * disp[loaded]).sum(axis=0) / weight_sum

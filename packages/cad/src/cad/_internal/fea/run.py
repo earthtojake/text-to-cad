@@ -916,8 +916,18 @@ def _solved(document: Path, folder: Path, staging: Path, parsed, deck: bool, par
     weakest = f"weakest part '{summary['weakest_part']}', " if summary.get("weakest_part") else ""
     line = (f"solved {occurrence_ref} of {_display_name(named)}: {weakest}peak {summary.get('max_von_mises_MPa')} MPa, "
             f"safety factor {summary.get('safety_factor')}")
-    names = (RESULT_JSON, RESULT_GLB, RESULT_VTU, STRESS_PNG, DISPLACEMENT_PNG, DECK,
-             FIXTURES_VTU, LOADS_VTU, PEAK_VTU, PARAVIEW_SCENE)
+    names: tuple[str, ...] = (RESULT_JSON, RESULT_GLB, RESULT_VTU, STRESS_PNG, DISPLACEMENT_PNG, DECK)
+    helpers = (FIXTURES_VTU, LOADS_VTU, PEAK_VTU, PARAVIEW_SCENE)
+    if paraview:
+        names += helpers
+    elif any((folder / name).is_file() for name in helpers):
+        # A scene.py may be the user's own. Only clean up helpers the previous solve wrote.
+        try:
+            previous = FeaResult.from_data(json.loads((folder / RESULT_JSON).read_text(encoding="utf-8")))
+        except (OSError, ValueError, KeyError, TypeError):
+            pass  # No readable record of a previous solve.
+        else:
+            names += tuple(path.name for path in previous.paraview)
     staged = [name for name in names if name == RESULT_JSON or (staging / name).is_file()]
     answer = FeaResult(ok=ok, path=named, findings=said, summary=line,
                        measurements={**summary, "mesh": mesh_info, "timings": timings, **reported},
