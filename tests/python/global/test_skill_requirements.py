@@ -19,7 +19,8 @@ person installs the plugins, and a skill installs only cad. A `cad` command that
 says to run `cad server start`. Nothing in the block asks the person whether to update. Every published copy of
 the skills (`latest`, claude.ai's directory's, Codex's) holds the skills byte for byte
 (scripts/release/plugin_branch.py), so no skill pre-approves a tool (`allowed-tools`): the directory refuses one
-from an organization it has not verified. A skill that runs the server any other way -- a
+from an organization it has not verified. The directory's copy differs in the setup block's install sentences
+alone, which install `cad==<VERSION>` there (`plugin_branch.pinned`). A skill that runs the server any other way -- a
 `pip install -r requirements.txt` into the project's interpreter -- makes a second installation.
 
 Stated as a criterion rather than a list: "uses the server" is what the skill's docs TEACH (a `cad`
