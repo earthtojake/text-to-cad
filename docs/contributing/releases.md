@@ -346,7 +346,7 @@ The steps, for whoever ships one:
 gh workflow run release-prepare.yml --ref main -f bump=patch     # or minor, major; -f set_version=X.Y.Z
 ```
 
-It runs `bump-version.sh` on a fresh `release/X.Y.Z` branch from `main` and opens that pull request
+It runs `bump-version.sh` on a fresh `release-X.Y.Z` branch from `main` and opens that pull request
 with `PREPARE_RELEASE_TOKEN`: a pull request the workflow's own token opens starts no workflows, so
 no check would ever run on it. It never merges anything. `-f dry_run=true` shows the version changes
 and opens nothing.
