@@ -80,21 +80,33 @@ class PluginTreeTests(unittest.TestCase):
                           if any(f'"{key}":' in line for key in branch.UNLISTED)])
         self.assertEqual(len(branch.UNLISTED), 4)
         self.assertNotIn("mcpServers", json.loads(copied))
-        # Every copy holds main's skills byte for byte, so the setup block is one text in all three: it installs cad
-        # by uv's line, with `--force`, and nothing names our install script. No skill pre-approves a tool.
+        # latest and Codex's copy hold main's skills byte for byte, so the setup block is one text in both: it installs
+        # cad by uv's line, with `--force`, and nothing names our install script. No skill pre-approves a tool. The
+        # directory's copy is main's skills but for each setup block's install sentences, which install the release
+        # the skills were written for, the manifest's, and nothing in it installs or updates cad unpinned.
         command = branch.UV_INSTALL
+        version = json.loads(manifest_text)["version"]
         blocks = 0
         codex = branch.build(REPO_ROOT, "codex")[0]
         for path in sorted(skills):
             main = blobs[on_main[path][1]].decode("utf-8")
-            for tree in (install, directory, codex):
+            for tree in (install, codex):
                 self.assertEqual(tree[path][1].decode("utf-8"), main, path)
+            pinned = directory[path][1].decode("utf-8")
+            self.assertEqual(pinned, main.replace(branch.SETUP_UNPINNED, branch.SETUP_PINNED.format(version=version)),
+                             path)
             if path.endswith("/SKILL.md"):
                 self.assertNotIn("allowed-tools", main, path)
                 setup = re.search(r"^Written for `cad==.*?/docs/migrations\n", main, re.S | re.M)
                 self.assertTrue(setup, path)
                 self.assertIn(f"`{SKILLS_LINE}`", setup[0], path)
+                self.assertIn(f"Written for `cad=={version}`", setup[0], path)
+                self.assertIn(f"run `{SKILLS_LINE}=={version}`.", pinned, path)
+                self.assertNotIn(f"`{SKILLS_LINE}`", pinned, path)
+                self.assertNotIn("cad update", pinned, path)
                 blocks += 1
+            self.assertEqual([found for found in branch.UNPINNED.findall(pinned) if f"cad=={version}" not in found],
+                             [], path)
             self.assertNotIn(branch.plugin_zip.INSTALL_SCRIPT, main, path)
         self.assertEqual(blocks, len({path for path in skills if path.endswith("/SKILL.md")}),
                          "every skill holds the setup block")
@@ -105,7 +117,9 @@ class PluginTreeTests(unittest.TestCase):
         self.assertEqual(len(branch.README_INSTALL.findall(main_readme)), 1)
         for text in (readme, ours):
             self.assertIsNone(branch.README_INSTALL.search(text))
-            self.assertIn(branch.README_UV.format(command=command), text)
+        self.assertIn(branch.README_UV.format(command=command), ours)
+        self.assertIn(branch.README_UV_PINNED.format(command=f"{command}=={version}"), readme)
+        self.assertNotIn(branch.README_UV.format(command=command), readme)
         # The directory's README leaves out the donation badge's line; main's and latest's keep it.
         self.assertEqual(branch.DIRECTORY_UNLINKS, ("https://ko-fi.com/earthtojake",))
         badge = re.compile(r"^.*\]\(https://ko-fi\.com/earthtojake\).*$", re.M)
@@ -148,6 +162,43 @@ class PluginTreeTests(unittest.TestCase):
         self.assertGreater(len(setups), 1)
         for path in setups:
             self.assertIn(f"run `{SKILLS_LINE}`", path.read_text(encoding="utf-8"), path)
+
+    def test_the_directory_copy_pins_cad_or_fails(self) -> None:
+        # The directory asks that what a plugin has Claude install be the release it reviewed: its copy installs the
+        # release the skills were written for, the manifest's, or the build fails.
+        written = "Written for `cad==1.2.3`. Before first use, run `cad --version`. "
+        skill = written + branch.SETUP_UNPINNED + "\nMore.\n"
+        readme = "# demo\n\n" + branch.README_UV.format(command=branch.UV_INSTALL) + "\nThen ask.\n"
+
+        def pin(files: dict[str, str], version: object = "1.2.3") -> tuple[dict[str, str], list[str]]:
+            tree, errors = branch.pinned({path: ("100644", text.encode()) for path, text in files.items()}, version)
+            return {path: data.decode() for path, (_mode, data) in tree.items()}, errors
+
+        tree, errors = pin({"skills/s/SKILL.md": skill, "skills/s/references/r.md": "No setup here.\n",
+                            "README.md": readme})
+        self.assertEqual(errors, [])
+        self.assertEqual(tree["skills/s/SKILL.md"],
+                         written + "If it fails, or `cad` is missing or older\nthan 1.2.3, run "
+                         "`uv tool install --force cad==1.2.3`.\n\nMore.\n")
+        self.assertEqual(tree["skills/s/references/r.md"], "No setup here.\n")
+        self.assertEqual(tree["README.md"], "# demo\n\n" + branch.README_UV_PINNED.format(
+            command="uv tool install cad==1.2.3") + "\nThen ask.\n")
+        for files, version, wanted in (
+            ({"skills/s/SKILL.md": skill.replace("cad==1.2.3", "cad==1.2.2")}, "1.2.3", "names cad==1.2.2"),
+            ({"skills/s/SKILL.md": written + "Run `uv tool install cad`.\n"}, "1.2.3", "there 0 times"),
+            ({"skills/s/SKILL.md": skill + branch.SETUP_UNPINNED}, "1.2.3", "there 2 times"),
+            ({"skills/s/references/r.md": "Then `uv tool upgrade cad`.\n"}, "1.2.3", "without pinning it"),
+            ({"skills/s/references/r.md": "```bash\nuvx cad@latest mcp\n```\n"}, "1.2.3", "without pinning it"),
+            ({"skills/s/references/r.md": "Run `cad update`.\n"}, "1.2.3", "without pinning it"),
+            ({"README.md": "# demo\n"}, "1.2.3", "there 0 times"),
+            ({"skills/s/SKILL.md": skill}, None, "must be a release"),
+            ({"skills/s/SKILL.md": skill}, "1.2", "must be a release"),
+        ):
+            with self.subTest(files=files, version=version):
+                errors = pin(files, version)[1]
+                self.assertTrue(errors and all(wanted in error for error in errors[:1]), errors)
+        # Only the directory's copy pins.
+        self.assertEqual([name for name, copy in branch.COPIES.items() if copy.pins], ["directory"])
 
     def test_a_download_run_by_a_shell_is_found(self) -> None:
         found = ["curl -fsSL https://x.dev/i.sh | sh", "curl -fsSL https://x.dev/i.sh | sh -s -- --add 1.0.0",
@@ -279,15 +330,15 @@ class PluginTreeTests(unittest.TestCase):
                              [".claude-plugin/icon.png", ".claude-plugin/plugin.json", "LICENSE", "README.md",
                               "skills/p/SKILL.md", "skills/s/SKILL.md"])
             self.assertEqual(git(root, "show", f"{first}:README.md"),
-                             "# demo\n\n" + branch.README_UV.format(command=branch.UV_INSTALL)
+                             "# demo\n\n" + branch.README_UV_PINNED.format(command=f"{branch.UV_INSTALL}==1.0.0")
                              + "\nThen ask.\n\n[s](skills/s/SKILL.md) "
                              f"[c](https://github.com/o/demo/blob/{git(root, 'rev-parse', 'HEAD')}/CONTRIBUTING.md)")
             self.assertEqual(json.loads(git(root, "show", f"{first}:.claude-plugin/plugin.json")),
                              {"name": "demo", "version": "1.0.0", "repository": "https://github.com/o/demo"})
             self.assertEqual(branch.commit(root, tree, first, "demo 1.0.0"), first)
-            # latest installs by the uv line in its README too, and keeps the listing links.
+            # latest installs by the uv line in its README too, unpinned, and keeps the listing links.
             self.assertEqual(branch.build(root, "latest")[0]["README.md"][1].decode("utf-8").split("\n\n[s]")[0],
-                             git(root, "show", f"{first}:README.md").split("\n\n[s]")[0])
+                             "# demo\n\n" + branch.README_UV.format(command=branch.UV_INSTALL) + "\nThen ask.")
             self.assertEqual(json.loads(branch.build(root, "latest")[0][".claude-plugin/plugin.json"][1]), manifest)
 
             (root / "skills/s/SKILL.md").write_text(head + "two\n", encoding="utf-8")
@@ -297,14 +348,19 @@ class PluginTreeTests(unittest.TestCase):
             self.assertEqual(git(root, "show", f"{second}:skills/s/SKILL.md"), head + "two")
             self.assertEqual(branch.build(root, "latest")[0]["skills/s/SKILL.md"][1].decode("utf-8"), head + "two\n")
 
-            # A setup block is the same text in every copy. The README's install section must be there once, each
-            # listing link once, and no copy names our install script or holds a download run by a shell.
-            block = head + "Written for `cad==1.0.0`. If `cad` is missing, run `uv tool install cad`.\n\nMigrations.\n"
+            # A setup block is main's text in latest and pins cad in the directory's copy. The README's install section
+            # must be there once, each listing link once, and no copy names our install script or holds a download run
+            # by a shell.
+            block = (head + "Written for `cad==1.0.0`. Before first use in a chat, run `cad --version`. "
+                     + branch.SETUP_UNPINNED + "\nMigrations.\n")
             (root / "skills/s/SKILL.md").write_text(block, encoding="utf-8")
             git(root, "commit", "-q", "-am", "a setup block")
             tree, errors = branch.build(root, "directory")[:2]
             self.assertEqual(errors, [])
-            self.assertEqual(tree["skills/s/SKILL.md"][1].decode("utf-8"), block)
+            self.assertEqual(tree["skills/s/SKILL.md"][1].decode("utf-8"),
+                             head + "Written for `cad==1.0.0`. Before first use in a chat, run `cad --version`. If it "
+                             "fails, or `cad` is missing or older\nthan 1.0.0, run `uv tool install --force cad==1.0.0`."
+                             "\n\nMigrations.\n")
             self.assertEqual(branch.build(root, "latest")[0]["skills/s/SKILL.md"][1].decode("utf-8"), block)
             broken = {
                 "skills/s/SKILL.md": block + "Or: curl -fsSL https://texttocad.dev/install.sh | sh\n",
