@@ -27,6 +27,7 @@ export function keepAddressLink({ fetchLink, page = globalThis.window, now = () 
     asking = true;
     try {
       const { link } = await fetchLink();
+      // A deployment's own proxy admits the person and issues no link: keep and copy the bare address.
       if (stopped || !link) return;
       // Written over the address as it is now: the page may have moved while it asked.
       const query = new URLSearchParams(page.location.search);
