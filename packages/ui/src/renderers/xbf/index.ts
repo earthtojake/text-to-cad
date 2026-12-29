@@ -10,7 +10,7 @@ export type { LiveCameraSnapshot, LiveViewBinding, LiveViewController, LiveViewS
 export interface XbfRendererOptions {
   client: WorkspaceClientOption;
   preferences?: CadPreferenceSource;
-  /** Host requests. One to select a reference is consumed and declined in words. */
+  /** Host requests. Canonical part and assembly references can be selected. */
   commands?: ViewerCommandSource;
   /** The mounted view's live command surface. */
   live?: LiveViewBinding<any>;

@@ -1,4 +1,4 @@
-import { spellEngineRefs } from "@cad/core/lib/cadRefs.js";
+import { engineSelectorText, parseEngineRef, spellEngineRefs } from "@cad/core/lib/cadRefs.js";
 import { xbfElementId } from "@cad/core/lib/xbf/xbfScene.js";
 
 // An engine document's tree as a STEP's model tree presented an assembly: its
@@ -75,7 +75,7 @@ function foldRepeatedParts(nodes, ownerId) {
  * owners (outermost first), and each instance's own node.
  * @param {object | null} structure  The engine's structure.
  * @returns {{ roots: XbfTreeNode[], wrapper: XbfTreeNode | null, nodes: Map<string, XbfTreeNode>,
- *   owners: Map<string, string[]>, refOf: (id: string) => string,
+ *   owners: Map<string, string[]>, refOf: (id: string) => string, resolveOccurrence: (selector: string) => string | null, resolveElement: (selector: string) => string | null,
  *   elementRefOf: (partId: string, kind: string, ordinal: number, name?: string) => string }}
  *   `refOf`: a node's canonical ref by its selection id (`palm`, `hand/finger.2`); `elementRefOf`: an
  *   element's of the part `partId` (`hand/finger.2/face 7`, by its name where it has one). "" for an
@@ -115,8 +115,32 @@ export function presentXbfTree(structure) {
   return {
     roots: wrapper ? wrapper.children : top ? [top] : [], wrapper, nodes, owners,
     refOf: id => spelled.occurrence(entries.get(id)),
+    resolveOccurrence: selector => {
+      const entry = spelled.resolveOccurrence(selector);
+      if (!entry) return null;
+      for (const [id, source] of entries) if (source === entry && nodes.get(id)?.leafPartIds.length) return id;
+      return null;
+    },
+    resolveElement: selector => {
+      const found = spelled.resolveElement(selector, prototypes);
+      return found ? xbfElementId(found.entry.instance, found.kind, found.ordinal) : null;
+    },
     elementRefOf: (partId, kind, ordinal, name = "") => spelled.element(entries.get(partId), kind, ordinal, name)
   };
+}
+
+/** A link uses the same refs as Copy Prompt. Resolve every selector against the actual scene;
+ * a missing, ambiguous or unsupported element must not select its owner or change the selection. */
+export function xbfReferenceSelections(tree, scene, ref) {
+  const parsed = parseEngineRef(`#${ref}`);
+  if (!parsed?.selectors.length) return null;
+  const ids = parsed.selectors.map(selector => {
+    const text = engineSelectorText(selector);
+    if (selector.element === null) return tree.resolveOccurrence(text);
+    const element = tree.resolveElement(text);
+    return element && scene.describeElement(element) ? element : null;
+  });
+  return ids.every(Boolean) ? [...new Set(ids)] : null;
 }
 
 /**

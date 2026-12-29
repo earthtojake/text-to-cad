@@ -4,6 +4,8 @@
  * Brand names (GitHub, Discord, Finder) and each language's own name stay as that language writes them.
  */
 export default {
+  "cad.referenceUnavailable": "CAD 引用不可用",
+  "cad.referenceMissing": "当前模型中已不存在该对象、引用有歧义或无法选择。",
   "board.text.board": "电路板",
   "board.text.copper": "铜层",
   "board.text.assembly": "装配",

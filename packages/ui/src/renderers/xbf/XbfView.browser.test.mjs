@@ -56,6 +56,24 @@ test('an engine document reopens with its tree as it was left, and its selection
 
   // The view hands Export the displayed document and revision, the menu's whole source: nothing of
   // the selection or the pose, so picking a part publishes nothing new (`ExportControls`).
+  // An external reference command follows the same path as a browser CAD link.
+  // A hidden part is revealed and the isolation is left, rather than selecting a hidden object.
+  const selectReference = async (ref) => {
+    await page.evaluate(ref => window.cadHarness.selectReference(ref), ref);
+    await page.waitForFunction(() => !window.cadHarness.a.commands.getSnapshot().selectReference);
+  };
+  const picked = () => page.evaluate(() => window.cadHarness.a.controller.readState().selection.flatMap(reference => reference.target.selectors));
+  await selectReference('plate');
+  await page.waitForFunction(() => window.cadHarness.a.controller.readState().selection.some(reference => reference.target.selectors.includes('plate')));
+  assert.deepEqual(await picked(), ['plate']);
+  await pane.getByRole('button', { name: 'Hide plate', exact: true }).waitFor();
+  await selectReference('bracket/peg.2');
+  await page.waitForFunction(() => window.cadHarness.a.controller.readState().selection.some(reference => reference.target.selectors.includes('bracket/peg.2')));
+  assert.deepEqual(await picked(), ['bracket/peg.2']);
+  await selectReference('peg');
+  assert.deepEqual(await picked(), ['bracket/peg.2'], 'an ambiguous reference never selects another part');
+  await selectReference('removed-part');
+  assert.deepEqual(await picked(), ['bracket/peg.2'], 'a missing reference never changes the selection');
   const views = await page.evaluate(() => window.cadHarness.exportViews);
   assert.equal(views.length, published, 'a selection is not an export source');
   const shown = views.at(-1);

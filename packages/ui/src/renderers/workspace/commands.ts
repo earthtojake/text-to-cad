@@ -5,11 +5,11 @@
  */
 export interface ViewerCommands {
   captureRequest?: { key: string | number } | null;
-  selectReference?: { selector: string; key?: string | number } | null;
+  selectReference?: { selector: string; key?: string | number; documentId?: string } | null;
 }
 export interface ViewerCommandSource {
   subscribe(listener: () => void): () => void;
   getSnapshot(): ViewerCommands;
   /** Remove only this admitted command; a later nonce must survive an old acknowledgement. */
-  acknowledge?(kind: keyof ViewerCommands, key: string | number): void;
+  acknowledge?(kind: keyof ViewerCommands, key: string | number, error?: string): void;
 }
