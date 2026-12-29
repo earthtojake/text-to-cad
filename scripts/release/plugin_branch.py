@@ -23,9 +23,12 @@ Three copies, differing in what they carry:
   built by the one function that builds the ZIP (`plugin_zip.build`), each file's git mode its
   ZIP entry's.
 
-Commands carry no version and no copy names a store. Every copy holds the skills byte for byte as main has them:
-each setup block installs cad by uv's one line, `uv tool install --force cad`, and none runs our install script, which is
-how a person installs the plugins; a store updates its own copy. No manifest of ours declares a hook.
+No copy names a store. `latest` and Codex's copy hold the skills byte for byte as main has them: each setup block
+installs cad by uv's one line, `uv tool install --force cad`, and none runs our install script, which is how a person
+installs the plugins; a store updates its own copy. No manifest of ours declares a hook. The directory's copy pins cad
+(`pinned`): claude.ai's directory asks a plugin to pin the release of a package it has Claude install, so what is
+installed is what it reviewed. There each setup block and the README install the release the skills were written
+for, `cad==<VERSION>`, and nothing else in it installs or updates cad.
 
 No copy names our install script or holds a download piped to a shell (`plugin_zip.text_errors`,
 `PIPE_TO_SHELL`): claude.ai's directory flags one as an install-time risk. Nor does one tell anyone to switch a
@@ -93,6 +96,8 @@ class Copy(NamedTuple):
     unlinks: tuple[str, ...] = ()
     # Whether the copy is the Codex directory's ZIP's files (`plugin_zip.build`), not a choice of tracked files.
     codex_zip: bool = False
+    # Whether the copy's setup blocks and README install the release the skills were written for (`pinned`).
+    pins: bool = False
 
 
 # The listing links claude.ai's directory's validation does not know (`UNKNOWN_KEY`); main's and `latest`'s
@@ -104,7 +109,8 @@ UNLISTED = ("documentationUrl", "privacyPolicyUrl", "supportUrl", "termsOfServic
 DIRECTORY_UNLINKS = ("https://ko-fi.com/earthtojake",)
 COPIES = {
     "latest": Copy(FILES + MARKETPLACE_FILES + GROK_FILES + OTHER_APP_FILES, uv=True),
-    "directory": Copy(DIRECTORY_FILES, skills_only=True, uv=True, unlisted=UNLISTED, unlinks=DIRECTORY_UNLINKS),
+    "directory": Copy(DIRECTORY_FILES, skills_only=True, uv=True, unlisted=UNLISTED, unlinks=DIRECTORY_UNLINKS,
+                      pins=True),
     "codex": Copy((), codex_zip=True),
 }
 DIRECTORIES = ("skills/",)
@@ -153,6 +159,26 @@ The skills run the `cad` command. The line above installs cad with [uv](https://
 keeps itself up to date from then on. The first time a skill needs `cad`, your agent runs the line, with your
 permission, or you run it yourself.
 """
+# The directory's copy pins cad (`pinned`, strict): each setup block's install sentences, main's (the owner's text,
+# test_skill_requirements.py), become one that installs the release the skill was written for, which is the manifest's
+# version (both stamped by the release), and the README's uv line and paragraph name that release. A cad installed so
+# does not update itself, since uv's receipt names its release (cad_server/README.md, "cad's own update"): a newer
+# plugin release, whose skills name a newer cad, installs its own.
+SETUP_UNPINNED = ("If it fails, or `cad` is missing or older\nthan 0.11.12, run `uv tool install --force cad`. If it is "
+                  "older than the release this skill was written for, run\n`cad update`.\n")
+SETUP_PINNED = "If it fails, or `cad` is missing or older\nthan {version}, run `uv tool install --force cad=={version}`.\n"
+README_UV_PINNED = """```bash
+{command}
+```
+
+The skills run the `cad` command. The line above installs, with [uv](https://docs.astral.sh/uv/), the cad release these
+skills were written for; a newer release of the plugin installs its own. The first time a skill needs `cad`, your
+agent runs the line, with your permission, or you run it yourself.
+"""
+WRITTEN_FOR = re.compile(r"Written for `cad==([^`]*)`")
+# A command in a pinned copy that installs or updates cad, in prose, inline code or a code block: uv's tool lines, uvx
+# and `cad update`. Each must name `cad==<VERSION>`.
+UNPINNED = re.compile(r"\b(?:uv tool (?:install|upgrade)|uvx|cad update)\b[^`\n]*")
 # A download piped to a shell or run as a script block: what claude.ai's directory flags (`RUNTIME_FETCH_EXEC`).
 _FETCH = r"(?:irm|iwr|invoke-restmethod|invoke-webrequest)"
 PIPE_TO_SHELL = re.compile(
@@ -224,6 +250,46 @@ def by_uv(tree: dict[str, tuple[str, bytes]]) -> tuple[dict[str, tuple[str, byte
             section = sections[0]
             text = text[:section.start()] + README_UV.format(command=UV_INSTALL) + text[section.end():]
             out[README] = (tree[README][0], text.encode("utf-8"))
+    return out, errors
+
+
+def pinned(tree: dict[str, tuple[str, bytes]], version: object) -> tuple[dict[str, tuple[str, bytes]], list[str]]:
+    """The tree whose setup blocks and README install cad at `version`, the manifest's, and what fails the build: a
+    version that is not a release, a skill whose setup block names another release or whose install sentences
+    (`SETUP_UNPINNED`) are not there exactly once, and any command left that installs or updates cad without naming
+    `cad==<version>` (`UNPINNED`). Run after `by_uv`, whose README section it pins."""
+    if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        return tree, [f"{MANIFEST}: `version` must be a release (X.Y.Z) for the copy to pin cad to, not {version!r}"]
+    out, errors = dict(tree), []
+    for path, (mode, data) in tree.items():
+        if not path.startswith(DIRECTORIES) or not path.endswith(".md"):
+            continue
+        text = data.decode("utf-8")
+        written = WRITTEN_FOR.findall(text)
+        if not written:
+            continue
+        if written != [version]:
+            errors.append(f"{path}: its setup block names cad=={', cad=='.join(written)}, not the manifest's {version}")
+        found = text.count(SETUP_UNPINNED)
+        if found != 1:
+            errors.append(f"{path}: the setup block's install sentences are there {found} times, not once, so the "
+                          f"copy cannot pin cad")
+            continue
+        out[path] = (mode, text.replace(SETUP_UNPINNED, SETUP_PINNED.format(version=version)).encode("utf-8"))
+    if README in out:
+        text = out[README][1].decode("utf-8")
+        section = README_UV.format(command=UV_INSTALL)
+        if text.count(section) != 1:
+            errors.append(f"{README}: the uv line and its paragraph are there {text.count(section)} times, not once, so "
+                          f"the copy cannot pin cad")
+        else:
+            text = text.replace(section, README_UV_PINNED.format(command=f"{UV_INSTALL}=={version}"))
+            out[README] = (out[README][0], text.encode("utf-8"))
+    for path, (_mode, data) in sorted(out.items()):
+        if path == README or (path.startswith(DIRECTORIES) and path.endswith(".md")):
+            for command in UNPINNED.findall(data.decode("utf-8")):
+                if f"cad=={version}" not in command:
+                    errors.append(f"{path}: {command} installs or updates cad without pinning it to {version}")
     return out, errors
 
 
@@ -332,7 +398,7 @@ def rule_errors(tree: dict[str, tuple[str, bytes]]) -> list[str]:
 
 def build(root: Path, copy: str) -> tuple[dict[str, tuple[str, bytes]], list[str], dict]:
     """A copy's tree as path -> (git mode, bytes), what breaks the directory's rules, and the manifest."""
-    files, skills_only, uv, leaves_out, unlinks, codex_zip = COPIES[copy]
+    files, skills_only, uv, leaves_out, unlinks, codex_zip, pins = COPIES[copy]
     if codex_zip:
         return codex(root)
     entries = tracked(root)
@@ -363,6 +429,9 @@ def build(root: Path, copy: str) -> tuple[dict[str, tuple[str, bytes]], list[str
     if uv:
         tree, substituting = by_uv(tree)
         errors += substituting
+    if pins:
+        tree, pinning = pinned(tree, manifest.get("version"))
+        errors += pinning
     tree, leaving = unlisted(tree, leaves_out)
     errors += leaving + published_errors(tree)
     return tree, errors + rule_errors(tree) + (type_errors(tree) if skills_only else []), manifest
