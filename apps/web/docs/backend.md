@@ -47,7 +47,8 @@ must match a running engine. There is one page per engine and no page session: e
 folder becomes the folder the home shows, replacing the last. Always use the printed URL,
 including its token query; the browser is given a same-site HTTP-only cookie for it, and the link
 stays in the address, which the page gives one where it has none (`GET /api/v1/local/link`). The
-link is the same text at every launch until the token is rotated.
+link is the same text at every launch until the token is rotated. Behind `CAD_VIEWER_URL` the route
+issues no link (`{}`), and the page keeps its bare address under the deployment's origin and sub-path.
 
 `cad server stop` stops the whole engine, including its workers and
 MCP sessions. Closing a page, a Vite process or a host's stdio shim does not stop it.
@@ -206,7 +207,7 @@ document of another kind is a 404 naming the right one (`"<id> is a step"`).
 | `POST /api/v1/local/reveal` | `{path}`: show a file in the desktop's file manager. |
 | `POST /api/v1/local/pick` | Open the machine's own file chooser (`cad_server._internal.picker`) and answer the file picked; the home offers it where the server's `pick` says there is one. |
 | `POST /api/v1/local/clipboard` | A PNG onto this machine's clipboard: the web page's picture copy, which asks the browser for no permission. |
-| `GET /api/v1/local/link` | `{link, expires}`: the link (the same text every call until the token is rotated) the page writes into its own address (`token=`), so the address copied into another browser on this machine opens the same page (`src/host/addressLink.js`). The page's alone: a CAD card's tunnel never reaches it. |
+| `GET /api/v1/local/link` | `{link, expires}`: the link (the same text every call until the token is rotated) the page writes into its own address (`token=`), so the address copied into another browser on this machine opens the same page (`src/host/addressLink.js`). Behind `CAD_VIEWER_URL` it answers `{}`: no link is issued, and the page keeps its bare address under the deployment's origin and sub-path. The page's alone: a CAD card's tunnel never reaches it. |
 | `POST /api/v1/local/update` | The update button. `{}`: a person's update of cad, as `cad update` asks the engine (inside its major; it spends none of the automatic tries), answered `202` with `release`, `instance` and `cadUpdate` as `GET /api/v1/server` says them; refused `409` where cad cannot update itself (with `cause` and `said` where the reason is one, such as `no_installer`) or no engine serves the page. `{dismiss: at}`: the failure of the attempt begun at `at` put away for every page (`cadUpdate` says it `dismissed` from then on), answered `200` the same way. |
 | `GET /api/v1/feedback` | What the server adds to a report, which the feedback dialog shows before it is sent: `{source, version?, platform?, app?}`. |
 | `POST /api/v1/feedback` | Send feedback: the feedback dialog's report, `{kind, message, email?, language?, alert?, screenshots?, include_context}` (`kind` `bug`, `idea` or `other`; `message` may be left out where an `alert` is given; a bug's `alert` the error card, its paths written as the file's name; `screenshots` up to three `{type, data}`, PNG, JPEG or WebP in base64, 5 MiB each), forwarded to the API with the server's `source` (`viewer`; `app` for the CAD app's page) and, unless `include_context` is false, its release, platform and agent app. Answers what the API answered (`201 {id}`, or `400`, `413`, `429` with `Retry-After`, `503` and `{error}`), or `502 {error: "unreachable"}`. Its body may run to 24 MiB. |

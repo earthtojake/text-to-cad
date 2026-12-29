@@ -576,7 +576,8 @@ and its name to the server's rule (`cad_server/mcp/host.py`), in one change.
 server when a session opens: `cad server start` starts it, which a command that finds no server tells
 the agent to run (`the cad server is not running: run cad server start`), or `cad mcp`, Codex's
 server line. Every copy of the plugin, the one a person installs by hand and each listing's, carries
-the same skills, byte for byte (`test_plugin_branch.py`).
+the same skills, byte for byte, but for claude.ai's directory's Setup blocks, which pin cad to the release the
+skills were written for (`test_plugin_branch.py`).
 
 **Why.** The copy people install by hand should be the same skills a listing carries, and Claude's
 plugin directory refuses hooks and `allowed-tools` from an organization it has not verified. A hook

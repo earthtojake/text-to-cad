@@ -1,12 +1,13 @@
 // Resolving a file's relative reference (a GLB's texture or buffer) against the URL the file
 // came from.
 //
-// The Viewer serves a file as `/api/v1/local/files?path=<absolute path>`, so the file the reference
+// The Viewer serves a file as `/api/v1/local/files?path=<absolute path>`, under the origin's root
+// or under a deployment's mount path (`/cad-viewer/api/v1/local/files`), so the file the reference
 // is relative to lives in the QUERY, not the path. Resolving `textures/skin.png` against that URL
 // the ordinary way gives `/api/v1/local/textures/skin.png`, which the backend does not serve. The
 // reference has to be resolved against the `path` parameter and written back into a fresh
-// `/api/v1/local/files` URL. (A robot's link meshes are named by the URLs cadgen minted for them and
-// never resolved here.)
+// `/api/v1/local/files` URL under the SAME mount. (A robot's link meshes are named by the URLs
+// cadgen minted for them and never resolved here.)
 
 /** Where the viewer's engine serves a CAD file by its absolute path (`?path=`). */
 export const FILES_ROUTE = "/api/v1/local/files";
@@ -106,9 +107,10 @@ export function resolveLocalAssetFileRef(sourceFileRef, reference) {
  * the source did not come from it (a plain static host, a test fixture). */
 export function resolveCadAssetMeshUrl(reference, sourceUrl) {
   const source = new URL(normalizeAbsoluteUrl(sourceUrl));
-  if (source.pathname !== FILES_ROUTE) {
+  if (!source.pathname.endsWith(FILES_ROUTE)) {
     return "";
   }
+  const mount = source.pathname.slice(0, -FILES_ROUTE.length);
   const sourceFileRef = source.searchParams.get("path") || "";
   const meshFileRef = resolveLocalAssetFileRef(sourceFileRef, reference);
   const rawReference = String(reference || "").trim();
@@ -122,7 +124,7 @@ export function resolveCadAssetMeshUrl(reference, sourceUrl) {
   if (!meshFileRef) {
     return "";
   }
-  const resolved = new URL(FILES_ROUTE, source);
+  const resolved = new URL(`${mount}${FILES_ROUTE}`, source.origin);
   resolved.searchParams.set("path", meshFileRef);
   // Carry the cache-busting `v` (and anything else) so a mesh is versioned with its robot.
   for (const [key, value] of source.searchParams.entries()) {

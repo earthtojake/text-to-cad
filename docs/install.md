@@ -383,7 +383,9 @@ the server at once, as `cad server stop` does; a command it cuts short says cad 
 ran, and runs again as it was. Where an update leaves cad unable to run, cad installs itself again. A cad
 you pinned to a release (`uv tool install cad==X`) is left as it is, and so is a cad something other
 than `uv tool install` put there (pipx, pip): move it onto uv (`pipx uninstall cad`, then
-`uv tool install cad`), or update it the way you installed it. To update it now:
+`uv tool install cad`), or update it the way you installed it. The plugin from claude.ai's plugin directory
+pins cad too: its skills install the release they were written for (`uv tool install --force cad==X`), so that
+cad moves on when the directory's copy of the plugin does. To update it now:
 
 ```bash
 cad update
