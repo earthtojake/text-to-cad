@@ -51,6 +51,18 @@ class MeshContractTest(unittest.TestCase):
         self.assertAlmostEqual(part.angular, math.radians(28.5), places=6)
         self.assertEqual(mesh.TESSELLATION, "0.25-28.5")
 
+    def test_an_unbounded_edge_does_not_size_the_deflection(self) -> None:
+        import build123d as bd
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+        from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
+
+        # A foreign STEP can leave an unbounded LINE beside the part; its open
+        # bounding box used to overflow the mesh header's float32 deflection.
+        line = BRepBuilderAPI_MakeEdge(gp_Lin(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0))).Edge()
+        part = mesh.mesh_shape(bd.Compound([bd.Box(10, 20, 30), bd.Shape.cast(line)]).wrapped)
+        self.assertAlmostEqual(part.linear, (10 + 20 + 30) / 300 * 0.25, places=6)
+        self.assertTrue(part.to_bytes())
+
     def test_an_extrusions_far_cap_edges_are_drawn_where_they_are(self) -> None:
         import build123d as bd
 

@@ -362,6 +362,11 @@ class PrepareRelease(unittest.TestCase):
         self.assertIn("scripts/release/bump-version.sh", PREPARE_WORKFLOW)
         self.assertNotRegex(PREPARE_WORKFLOW, r"gh pr merge|/merge\b|workflow run release-publish")
 
+    def test_its_branch_can_sit_beside_the_release_branch(self):
+        # The docs site's `release` branch exists, and Git refuses `release/X.Y.Z` beside it.
+        self.assertIn('branch="release-$VERSION"', PREPARE_WORKFLOW)
+        self.assertNotIn('branch="release/', PREPARE_WORKFLOW)
+
 
 if __name__ == "__main__":
     unittest.main()
