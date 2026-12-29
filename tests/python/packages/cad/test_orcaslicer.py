@@ -72,6 +72,55 @@ class OrcaSlicerPresets(unittest.TestCase):
         self.assertEqual((process["layer_height"], process["wall_loops"]), ("0.2", "3"))
         self.assertEqual(system, "0.20mm @Acme")
 
+    def test_includes_are_merged_between_the_parent_and_the_preset(self) -> None:
+        # Bambu machine presets include their own G-code templates (#1093): without them the merged
+        # preset keeps the generic parent's G-code, which can move outside the printer's bed.
+        system = {"from": "system", "instantiation": "true"}
+        write(self.root, "BBL/machine/common-template.json",
+              {"type": "machine", "name": "common template", "instantiation": "false",
+               "time_lapse_gcode": "included common"})
+        write(self.root, "BBL/machine/common.json",
+              {"type": "machine", "name": "bbl_common", "instantiation": "false",
+               "include": ["common template"], "machine_start_gcode": "generic start",
+               "machine_end_gcode": "generic end", "printer_notes": "common"})
+        write(self.root, "BBL/machine/start-base.json",
+              {"type": "machine", "name": "start base", "instantiation": "false",
+               "machine_start_gcode": "printer start", "layer_change_gcode": "generic layer"})
+        write(self.root, "BBL/machine/start.json",
+              {"type": "machine", "name": "printer template start", "instantiation": "false",
+               "inherits": "start base", "layer_change_gcode": "printer layer"})
+        write(self.root, "BBL/machine/end.json",
+              {"type": "machine", "name": "printer template end", "instantiation": "false",
+               "machine_end_gcode": "template end"})
+        write(self.root, "BBL/machine/printer.json",
+              {"type": "machine", "name": "Printer 0.4 nozzle", "inherits": "bbl_common",
+               "include": ["printer template start", "printer template end"],
+               "machine_end_gcode": "printer end", **system})
+        found, _ = _presets.index([self.root])
+        machine, system_name = _presets.merged(found, "machine", "Printer 0.4 nozzle")
+        self.assertEqual((machine["machine_start_gcode"], machine["layer_change_gcode"],
+                          machine["machine_end_gcode"], machine["time_lapse_gcode"]),
+                         ("printer start", "printer layer", "printer end", "included common"))
+        self.assertNotIn("include", machine)
+        self.assertEqual(system_name, "Printer 0.4 nozzle")
+
+    def test_an_include_that_cannot_be_found_is_refused(self) -> None:
+        write(self.root, "BBL/machine/printer.json",
+              {"type": "machine", "name": "Printer 0.4 nozzle", "include": ["missing template"],
+               "from": "system", "instantiation": "true"})
+        found, _ = _presets.index([self.root])
+        with self.assertRaisesRegex(ArgumentRefused,
+                                    "Can't resolve include 'missing template' of machine preset "
+                                    "'Printer 0.4 nozzle'"):
+            _presets.merged(found, "machine", "Printer 0.4 nozzle")
+
+    def test_an_include_chain_that_never_ends_is_refused(self) -> None:
+        write(self.root, "Loop/machine/loop.json",
+              {"type": "machine", "name": "Loop", "include": ["Loop"]})
+        found, _ = _presets.index([self.root])
+        with self.assertRaisesRegex(ArgumentRefused, "Can't resolve include 'Loop' of machine preset 'Loop'"):
+            _presets.merged(found, "machine", "Loop")
+
     def inside(self) -> None:
         """The test's folder made the current one, so a relative path to it is on its drive (Windows: the checkout
         and the temporary folder can be on two drives, which no relative path joins); the folder before put back

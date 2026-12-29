@@ -14,7 +14,8 @@ export const TEXT_TO_CAD_LINKS = Object.freeze({
   x: "https://x.com/earthtojake",
   github: "https://github.com/earthtojake/text-to-cad",
   discord: "https://discord.gg/5FGB9DwJYU",
-  donate: "https://ko-fi.com/earthtojake"
+  donate: "https://ko-fi.com/earthtojake",
+  docs: "https://texttocad.dev/docs/viewer"
 });
 
 /** A version as the navbar shows and compares it: `v0.7.4`, or a `refs/tags/` ref, is `0.7.4`. */
@@ -42,15 +43,16 @@ export function releaseNotesUrl(repository, version) {
  * @param {string} [options.github]
  * @param {string} [options.discord]
  * @param {string} [options.donate] Where a person donates to the project (the navbar's Donate); "" offers none.
+ * @param {string} [options.docs] The viewer's page of the documentation (Settings' Help); "" offers none.
  * @param {string} [options.release] This version's release notes; by default its tag on `github`.
  * @param {(url: string) => Promise<void>} [options.open]
  */
 export function viewerLinks({ version, build = "", x = TEXT_TO_CAD_LINKS.x, github = TEXT_TO_CAD_LINKS.github, discord = TEXT_TO_CAD_LINKS.discord,
-  donate = TEXT_TO_CAD_LINKS.donate, release, open } = {}) {
+  donate = TEXT_TO_CAD_LINKS.donate, docs = TEXT_TO_CAD_LINKS.docs, release, open } = {}) {
   const bare = releaseVersion(version);
   const custom = String(build ?? "").trim();
   return {
-    version: bare && custom ? `${bare}-dev.${custom}` : bare, x, github, discord, donate,
+    version: bare && custom ? `${bare}-dev.${custom}` : bare, x, github, discord, donate, docs,
     release: release || releaseNotesUrl(github, bare),
     ...(open ? { open } : {})
   };

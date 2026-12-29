@@ -53,6 +53,8 @@ export interface ViewerLinks {
   discord: string;
   /** Where a person donates to the project: the navbar's Donate button. Absent or empty: none is offered. */
   donate?: string;
+  /** The viewer's page of the documentation: Settings' Help's Documentation. Absent or empty: none is offered. */
+  docs?: string;
   /**
    * Follow a link. A host whose page cannot open one itself (a page in a sandboxed frame) supplies
    * this; without it a link opens the ordinary way, in a new tab.

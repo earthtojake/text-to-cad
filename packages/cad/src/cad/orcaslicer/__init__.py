@@ -1,18 +1,18 @@
 """``cad.orcaslicer``: the orcaslicer integration -- what OrcaSlicer's command line leaves out: complete presets
 for it to slice with, and the printer-screen thumbnails of the G-code it writes.
 
-OrcaSlicer stores a preset as its differences from a parent (``inherits``), and its command line neither fills
-the parent's settings in nor reads compatibility conditions: given a preset as OrcaSlicer saved it, it slices with
-defaults, and it refuses a process whose ``compatible_printers`` does not name the printer. That is what is missing
-without us, and all this integration adds:
+OrcaSlicer stores a preset as its differences from a parent (``inherits``) and any templates it ``include``s,
+and its command line neither fills those settings in nor reads compatibility conditions: given a preset as
+OrcaSlicer saved it, it slices with defaults, and it refuses a process whose ``compatible_printers`` does not
+name the printer. That is what is missing without us, and all this integration adds:
 
 - ``presets(kind, match=...)`` lists the presets a person can select, of one kind (``machine``, ``process`` or
   ``filament``), from their own OrcaSlicer folders and the app's built-in profiles: ``cad orcaslicer presets``.
 - ``complete(printer=..., process=..., filament=(...), out=...)`` writes a printer, a process and each filament
-  complete into a folder -- every parent merged in, the process and filaments naming the printer as compatible,
-  each saved as a user preset that ``inherits`` its system preset -- as ``printer.json``, ``process.json`` and
-  ``filament-N.json``, ready for OrcaSlicer's ``--load-settings`` and ``--load-filaments``: ``cad orcaslicer
-  complete``.
+  complete into a folder -- every parent and include merged in, the process and filaments naming the printer as
+  compatible, each saved as a user preset that ``inherits`` its system preset -- as ``printer.json``,
+  ``process.json`` and ``filament-N.json``, ready for OrcaSlicer's ``--load-settings`` and
+  ``--load-filaments``: ``cad orcaslicer complete``.
 
 - ``thumbnails(gcode, image=...)`` writes a picture into a G-code as the thumbnails the printer's screen shows in
   its file list, at the sizes and in the formats (PNG, JPG, QOI) the G-code's own ``thumbnails`` setting names:
@@ -106,8 +106,9 @@ def complete(*, printer: str, process: str, filament: tuple[str, ...] = (), out:
              profiles: tuple[str, ...] = ()) -> Completed:
     """Write a printer, a process and filaments complete, for OrcaSlicer's command line.
 
-    Each is merged with every parent it inherits from, the process and each filament name the printer as
-    compatible, and each is saved as a user preset of the system preset it comes from: printer.json,
+    Each is merged with every parent it inherits from and every preset it includes, the process and each
+    filament name the printer as compatible, and each is saved as a user preset of the system preset it
+    comes from: printer.json,
     process.json and filament-N.json in the folder. Where several vendors ship a preset of one name, the one
     that lists the printer, else the one nearest it, is taken.
 

@@ -17,6 +17,7 @@ import {
   screenSpaceLineDeviceResolution
 } from "@cad/core/common/renderEdges.js";
 import { renderWithSceneRig } from "@cad/core/lib/viewer/sceneRig.js";
+import { createScribbleFrame } from "@cad/core/lib/viewer/scribble.js";
 import {
   resolveInteractionPixelRatioCap
 } from "@cad/core/lib/viewer/renderQuality.js";
@@ -28,6 +29,10 @@ import { viewerDepthSettings, viewerLogarithmicDepthBuffer } from "./renderDepth
 import { createZoomPivotReanchor } from "../camera/zoomPivotReanchor.js";
 import { createFramePresentation } from "./framePresentation.js";
 import { acquireGpuDevice } from "./gpuDevice.js";
+
+// Scribble: how long its lines take to come in, and how often a moving camera redraws them.
+const SCRIBBLE_INK_MS = 360;
+const SCRIBBLE_BOIL_MS = 110;
 
 // A pan moves what it grabs 1.35x as far as the cursor, in either projection (`handlePanPress`).
 const PAN_SPEED = 1.35;
@@ -557,6 +562,34 @@ export function useViewerRuntime({
         renderFrame(frameTime());
       };
 
+      // Scribble (`runtime.scribble`, the viewport's): the frame drawn as a sketch
+      // (`lib/viewer/scribble.js`). Its lines are drawn in over SCRIBBLE_INK_MS from the frame
+      // that turned it on. The drawing itself holds still; while the camera moves its ink alone
+      // shivers by a fraction of a pixel (`boil`), stepped at most every SCRIBBLE_BOIL_MS.
+      const scribble = { frame: null, boil: 0, boiledAt: 0, startedAt: null, growing: false,
+        view: new THREE.Matrix4(), projection: new THREE.Matrix4() };
+      const drawScribble = (runtime, drawCamera, timestamp) => {
+        scribble.frame ||= createScribbleFrame(THREE);
+        if (scribble.startedAt === null) scribble.startedAt = timestamp;
+        const ink = Math.min(Math.max((timestamp - scribble.startedAt) / SCRIBBLE_INK_MS, 0), 1);
+        scribble.growing = ink < 1;
+        drawCamera.updateMatrixWorld();
+        if (!scribble.view.equals(drawCamera.matrixWorld) || !scribble.projection.equals(drawCamera.projectionMatrix)) {
+          if (timestamp - scribble.boiledAt >= SCRIBBLE_BOIL_MS) {
+            scribble.boil += 1;
+            scribble.boiledAt = timestamp;
+          }
+          scribble.view.copy(drawCamera.matrixWorld);
+          scribble.projection.copy(drawCamera.projectionMatrix);
+        }
+        const target = runtime.controls?.target;
+        scribble.frame.render(renderer, scene, drawCamera, {
+          drawScene: () => renderWithSceneRig(runtime.sceneRig, renderer, scene, drawCamera),
+          surfaces: modelGroup, appearance: runtime.scribble.appearance, boil: scribble.boil, ink,
+          focus: target ? drawCamera.position.distanceTo(target) : null, clippingPlanes: runtime.activeClipPlanes
+        });
+      };
+
       function renderFrame(timestamp) {
         if (released) return;
         if (suspended) { owedWhileSuspended = true; interactionState.renderQueued = false; return; }
@@ -595,7 +628,16 @@ export function useViewerRuntime({
               // view over its next frames (`photographicStudio.js`); anything else is one draw, as
               // the scene's own rig blends it (`sceneRig.js`).
               const studioFrame = runtimeRef.current?.photographicStudio?.frame;
+              const scribbling = !studioFrame && Boolean(runtimeRef.current?.scribble);
+              if (!scribbling) {
+                // Out of Scribble its frame is let go: it holds a float target the size of the canvas.
+                scribble.frame?.dispose();
+                scribble.frame = null;
+                scribble.startedAt = null;
+                scribble.growing = false;
+              }
               if (studioFrame) refining = studioFrame.render(renderer, scene, drawCamera, { still }).refining;
+              else if (scribbling) drawScribble(runtimeRef.current, drawCamera, timestamp);
               else renderWithSceneRig(runtimeRef.current?.sceneRig, renderer, scene, drawCamera);
             },
             presentationRequestRef?.current,
@@ -632,8 +674,9 @@ export function useViewerRuntime({
           previewOrbitActive
         ) {
           requestRender();
-        } else if (refining) {
-          // The next sample of a still view: a frame nothing else asked for.
+        } else if (refining || scribble.growing) {
+          // The next sample of a still view, or the next of a sketch's lines coming in: a frame
+          // nothing else asked for.
           requestRender();
         }
       }
@@ -998,6 +1041,8 @@ export function useViewerRuntime({
         edgePickThreshold: 1.5,
         cameraTransition: null,
         previewOrbitEnabled: false,
+        // Scribble, while the display asks for it: `{ appearance }` (the viewport's), else null.
+        scribble: null,
         orbitControlsLastTimestamp: 0,
         preserveInteractionPixelRatio: preserveInteractionPixelRatio === true,
         interactionState,
@@ -1068,6 +1113,8 @@ export function useViewerRuntime({
           return;
         }
         released = true;
+        scribble.frame?.dispose();
+        scribble.frame = null;
         if (runtime.activeModelKey && runtime.interactiveFraming) previousViewStateRef.current = {
           modelKey: runtime.activeModelKey,
           framing: Object.fromEntries([

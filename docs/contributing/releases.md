@@ -346,7 +346,7 @@ The steps, for whoever ships one:
 gh workflow run release-prepare.yml --ref main -f bump=patch     # or minor, major; -f set_version=X.Y.Z
 ```
 
-It runs `bump-version.sh` on a fresh `release/X.Y.Z` branch from `main` and opens that pull request
+It runs `bump-version.sh` on a fresh `release-X.Y.Z` branch from `main` and opens that pull request
 with `PREPARE_RELEASE_TOKEN`: a pull request the workflow's own token opens starts no workflows, so
 no check would ever run on it. It never merges anything. `-f dry_run=true` shows the version changes
 and opens nothing.
@@ -598,14 +598,20 @@ plugin. A release whose plugin did not change adds no commit.
   other file in this copy (`type_error`): a program or anything starting with `#!`, text that is not
   UTF-8 or holds a NUL byte, a `hooks.json`, `.mcp.json`, `.lsp.json` or `monitors.json`, a package
   manager's configuration, or anything in `.claude-plugin/` but `plugin.json` and images. No skill
-  is left out to pass, so a skill ships no script: what one would script is a `cad` command.
+  is left out to pass, so a skill ships no script: what one would script is a `cad` command. Its
+  README leaves out the donation badge's line (`DIRECTORY_UNLINKS`): the directory shows the README
+  as the listing's description.
 - **`codex-plugin`**, for Codex's plugin directory: exactly the files of the ZIP a person uploads to
   OpenAI's portal, from the one function that builds that ZIP (`plugin_zip.build`), so the branch
   and the ZIP cannot differ.
 
 A store's copy (`claude-plugin`, `codex-plugin` and the ZIP) is delivered and updated by its store.
-Every copy holds `main`'s skills byte for byte, so the same Setup block, which installs cad by uv's
-line, `uv tool install cad`. No copy names our install script or pipes a download to a shell
+`latest` and Codex's copies hold `main`'s skills byte for byte, so the same Setup block, which installs
+cad by uv's line, `uv tool install cad`. `claude-plugin` pins cad: claude.ai's directory asks a plugin to pin the
+release of a package it has Claude install, so what is installed is what it reviewed. Its Setup blocks and README
+install the release the skills were written for, `cad==<VERSION>`, in place of the newest and of `cad update`, and
+the build fails where anything in it installs or updates cad unpinned (`plugin_branch.pinned`). A cad installed so
+does not update itself (uv's receipt names its release); the next release's copy installs its own. No copy names our install script or pipes a download to a shell
 (`plugin_zip.text_errors` and `plugin_branch.PIPE_TO_SHELL` fail the build): the directory flags
 `curl ... | sh` as an install-time risk. Nor does one tell anyone to switch a sandbox off or widen it
 whole, or to approve a run that reaches a socket (`plugin_zip.SANDBOX_OFF`), which the directory refuses: a
@@ -617,9 +623,10 @@ build when what it replaces is not there exactly once:
 
 | | `latest` | `codex-plugin` and the OpenAI ZIP | `claude-plugin` |
 | --- | --- | --- | --- |
-| Skills | as `main` | as `main` | as `main` |
+| Skills | as `main` | as `main` | as `main`, but each Setup block installs `cad==<VERSION>` where `main`'s installs the newest or runs `cad update` |
 | Codex's server line | as `main`: `uvx ... cad@<VERSION> mcp` in `codex.mcp.json` | the same, in `.mcp.json` | none: no MCP config |
-| README's install section | uv's line and one paragraph, in place of the Quickstart's one-liners | no README | the same as `latest` |
+| README's install section | uv's line and one paragraph, in place of the Quickstart's one-liners | no README | the same as `latest`, the line pinned to `cad==<VERSION>` and the paragraph saying so |
+| README's badges | as `main` | no README | without the donation badge's line |
 | `.claude-plugin/plugin.json` | as `main` | not shipped | without `documentationUrl`, `privacyPolicyUrl`, `supportUrl` and `termsOfServiceUrl`, which the directory's validation does not know; the README links the same pages |
 
 **Installs always work from `main`; `latest` is the preferred install.** A command that names no

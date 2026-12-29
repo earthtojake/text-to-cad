@@ -61,7 +61,9 @@ declared, and nothing is written from the edited file but what explicit calls af
 runners) for `export`, `snapshot` and `inspect`, each with its source said as the type's and a mesh's export
 without `--tolerance` or `--angle`; the type's own function for `dfm`, `drc`, `erc` and `validate` (generated from the
 function's signature, `cad_server._internal.cli_from_function`, or an adapter's parser where a flag
-repeats). A parameter whose type is a `Literal` of strings is an enumeration, its values the flag's
+repeats); and, for an operation that is its tool's own command line (`Operation.command`: a GSL model's `skill`
+and `eval`), the tool run by its integration's runner (`cad.omega._command`, as `cad run gsl` runs it), every word
+passed on and its exit code the command's, where the integration runs (this environment, else its own). A parameter whose type is a `Literal` of strings is an enumeration, its values the flag's
 choices (`dfm`'s `process`, `rules`, `units` and `technology`), so a value outside them is the
 parser's usage error, naming the flag; a value the function itself refuses by name raises the library's
 `ArgumentRefused` (`cad._internal.refused`), which the command says as the command line's

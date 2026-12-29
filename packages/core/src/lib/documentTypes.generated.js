@@ -12,7 +12,9 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
     "ranges",
     "drc",
     "erc",
-    "validate"
+    "validate",
+    "skill",
+    "eval"
   ],
   "views": [
     "document",
@@ -222,7 +224,9 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
       "operations": [
         "export",
         "snapshot",
-        "validate"
+        "validate",
+        "skill",
+        "eval"
       ],
       "decorator": false
     }

@@ -42,7 +42,8 @@ class TheCopyIsTheLibrary(unittest.TestCase):
             with self.subTest(type=entry["name"]):
                 registry = DOCUMENT_TYPES[entry["name"]]
                 names = {member["name"] for member in entry["members"] if member["kind"] != "decorator"}
-                self.assertLessEqual(set(registry.operation_names), names)
+                # An operation that passes on its tool's own command line is a command alone (``cad gsl skill``).
+                self.assertLessEqual(set(registry.function_names), names)
                 self.assertEqual(any(member["kind"] == "decorator" for member in entry["members"]),
                                  registry.decorator)
         for entry in docs["integrations"]:

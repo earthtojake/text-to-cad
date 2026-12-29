@@ -13,6 +13,7 @@ import { ViewerElementContext, ViewerHostContext, useBackgroundChoice } from '..
 import { resolveViewportTheme } from "@cad/core/lib/viewportTheme.js";
 import { I18nProvider, translator } from "../i18n/index.js";
 import { mayTakeKeyboard } from "./takeKeyboard.js";
+import { pageShortcuts } from "../lib/shortcuts.js";
 import { FilePanelContext, filePanelOf, withFilePanel } from "./filePanel.js";
 import { PANEL_HEAD_ROW, PANEL_ROW_VARIABLES, PANEL_SURFACE_PX, PanelFrameContext, PanelTogglesContext, clampPanelWidth, sidebarLayout } from "./panelToggles.js";
 import { TreeRowsLoading } from "../primitives/tree-row.jsx";
@@ -207,7 +208,7 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
     setPageOpen({ key, open });
   }, [closePeek, pendingOpen, key]);
   const pendingToggles = useMemo<PanelToggles | null>(() => (pending ? { left: { open: pendingOpen,
-    label: t(pendingOpen ? "flatPanel.hide" : "flatPanel.show"), shortcut: appearance.platform === "darwin" ? "⌘\\" : "Ctrl+\\", toggle: pageToggle,
+    label: t(pendingOpen ? "flatPanel.hide" : "flatPanel.show"), shortcut: pageShortcuts(appearance.platform).panel, toggle: pageToggle,
     hover: mobile ? null : peek.toggleHandlers, peeking: peek.peeking, peekable: !mobile && !pendingOpen } } : null),
     [pending, pendingOpen, appearance.platform, t, pageToggle, mobile, peek.toggleHandlers, peek.peeking]);
   const panelToggles = said ? saidToggles.toggles : pendingToggles;

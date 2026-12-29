@@ -2,7 +2,7 @@
 ``cad gsl validate`` judges, ``cad gsl export`` writes and ``cad gsl snapshot`` draws.
 
 A model is its field. What a person or an agent asks of it while it is being written -- how big, how heavy, how
-thin, what it looks like -- the field answers without a mesh (``cad run gsl eval``, ``cad run gsl render``), in
+thin, what it looks like -- the field answers without a mesh (``cad gsl eval``, ``cad run gsl render``), in
 the time a mesh takes to start. A mesh is a translation of the field for something that needs triangles: a
 slicer, a renderer, another program. So it is made when one is wanted, here, and not on every edit.
 

@@ -38,7 +38,7 @@ TYPES = {
     "srdf": ("snapshot", "validate"),
     "kicad_pcb": ("export", "snapshot", "inspect", "drc"),
     "kicad_sch": ("export", "snapshot", "inspect", "erc"),
-    "gsl": ("export", "snapshot", "validate"),
+    "gsl": ("export", "snapshot", "validate", "skill", "eval"),
 }
 COMMANDS = ("serve", "status", "stop", "delete", "server", "mcp", "run", "requirement", "doctor", "cache", "setup",
             "viewer", "telemetry", "update", "plugin")
@@ -138,7 +138,9 @@ class TheCommandTable(unittest.TestCase):
         rest = {"export": ["out.step"], "snapshot": ["out.png"], "dfm": []}
         for document_type, operation in sorted(OPERATIONS):
             entry = TYPES_TABLE[document_type]
-            if not entry.has_file:
+            # An operation that passes on its tool's own command line (``cad gsl skill``) takes no file of cad's:
+            # every word is the tool's.
+            if not entry.has_file or entry.operation(operation).command:
                 continue
             missing = f"no-such-file{entry.extensions[0]}"
             extra = (["--to", "pdf", "-o", "out"] if document_type.startswith("kicad_") and operation == "export"

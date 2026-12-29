@@ -56,7 +56,8 @@ def _answer(request: dict[str, Any]) -> dict[str, Any]:
 
     document_type, operation = request.get("type"), request.get("operation")
     entry = DOCUMENT_TYPES.get(str(document_type)) or INTEGRATIONS.get(str(document_type))
-    if entry is None or operation not in entry.operation_names:
+    # One that passes on its tool's own command line (``Operation.command``) is a command alone, with no function.
+    if entry is None or operation not in entry.operation_names or entry.operation(str(operation)).command:
         return {"error": f"no operation {operation!r} of a document type or an integration {document_type!r}"}
     function = getattr(importlib.import_module(f"cad.{document_type}"), str(operation))
     try:

@@ -597,21 +597,37 @@ class CommandCrashTest(unittest.TestCase):
     def test_an_answer_whose_write_leaves_nothing_to_flush_on_a_closed_output_stops_quietly_and_reports_nothing(
             self) -> None:
         import signal
+        from types import SimpleNamespace
 
+        from cad.engine import api, client
         from cad.results import CheckResult
         from cad_server import cli
         from cad_server._internal.cli_from_function import emit
         from cad_server.cli.document_types import _verdict
+        from cad_server.engine import cli as engine_cli
 
         closed = 128 + signal.SIGPIPE if hasattr(signal, "SIGPIPE") else 1
-        # A check's answer (`cad step dfm --json`: `_verdict`) and a study's (`cad step solve`: `emit`) on a stdout
+        # A check's answer (`cad step dfm --json`: `_verdict`), a study's (`cad step solve`: `emit`) and the engine
+        # verbs' (`cad server status`, `cad step inspect`, `cad step export`, with `--json` and without) on a stdout
         # whose reader left, as Windows says it (EINVAL or EPIPE), where there is no `poll` to ask: written unbuffered
         # (`-u`, PYTHONUNBUFFERED), or in one write larger than the stream's buffer, it leaves nothing in the buffer
         # for a flush to fail on. No traceback, nothing reported, and the status of a reader gone.
         answer = CheckResult(ok=True, path=Path("part.step"), summary="x" * 300_000)
+        files = [SimpleNamespace(path=Path(f"part-{index}.stl"), kind="stl", bytes=1024, seconds=0.5, written=True,
+                                 robot=None) for index in range(10_000)]
+        for module, name, value in ((client, "sweep", lambda **_: {"removed": [], "stopped": []}),
+                                    (client, "request", lambda *_, **__: {"workers": ["x" * 300_000]}),
+                                    (api, "inspect", lambda *_, **__: {"summary": "x" * 300_000}),
+                                    (api, "export", lambda *_, **__: files)):
+            self.enterContext(mock.patch.object(module, name, value))
         renderers = {"_verdict": lambda: _verdict(lambda: answer, prog="cad step dfm", as_json=True,
                                                   source="part.step"),
-                     "emit": lambda: emit(lambda: answer, prog="cad step solve", as_json=False)}
+                     "emit": lambda: emit(lambda: answer, prog="cad step solve", as_json=False),
+                     "status --json": lambda: engine_cli.run("status", ["--json"], "cad server status"),
+                     "inspect --json": lambda: engine_cli.run("inspect", ["part.step", "--json"], "cad step inspect"),
+                     "export --json": lambda: engine_cli.run("export", ["part.step", "part.stl", "--json"],
+                                                             "cad step export"),
+                     "export": lambda: engine_cli.run("export", ["part.step", "part.stl"], "cad step export")}
         for renderer, run in renderers.items():
             for gone in (_einval, lambda: BrokenPipeError(errno.EPIPE, "Broken pipe")):
                 for buffered in (False, True):

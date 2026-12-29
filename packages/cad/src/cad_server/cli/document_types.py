@@ -37,7 +37,11 @@ else in the installation's base, which does. A KiCad
 board's ``drc`` and a schematic's ``erc``, and their ``export``, are the kicad integration's, run the same
 way: here when this process runs KiCad itself (``CAD_KICAD_CLI``, or kicode installed here), else in the
 environment of ``cad[kicad]``. (A MuJoCo model's file is no document type: its check is the mujoco
-integration's, ``cad mujoco check``, ``cad_server.cli.integrations``.)
+integration's, ``cad mujoco check``, ``cad_server.cli.integrations``.) A GSL model's ``skill`` and ``eval`` are
+gsl's own command lines, passed on as they are (the registry's ``Operation.command``): ``cad gsl skill --grep
+blend`` is ``gsl skill --grep blend``, its output and exit code gsl's, run by the omega integration's runner of
+``gsl`` (``cad.omega._command``, as ``cad run gsl`` runs it) with this environment's Python where it holds
+omega-core, else with the Python of ``cad[omega]``'s environment, made on first need as ``validate``'s is.
 
 ``cad <type> --help`` lists the type's operations, worked out from the registry, and ``cad <type>
 <operation> --help`` that operation's options. A file of another type is refused by name, before
@@ -661,6 +665,63 @@ def _omega_result(operation: str, positional: list[Any], keywords: dict[str, Any
         return converted(asked([positional[0], Path(folder) / f"{Path(positional[0]).stem}.glb"]), out)
 
 
+def _passed_on_parser(document_type: str, operation: str, prog: str) -> argparse.ArgumentParser:
+    """The parser of an operation that is its tool's own command line (``Operation.command``): every word is the
+    tool's, so none is read as an option of cad's -- the parser takes no prefix character a word may start with,
+    and no ``--help`` of its own, which is the tool's too."""
+    from cad_server._internal.cli_parser import parser as command_parser
+
+    found = DOCUMENT_TYPES[document_type].operation(operation)
+    parser = command_parser(prog, description=f"{found.summary}. Its words are `{found.command}`'s, passed on as "
+                                              f"they are: `{prog} --help` is `{found.command} --help`.",
+                            prefix_chars="\0", add_help=False)
+    parser.add_argument("arguments", nargs="*", metavar="ARG", help=f"`{found.command}`'s own")
+    return parser
+
+
+def _passed_on(document_type: str, operation: str) -> Callable[[list[str], str], int]:
+    """``cad <type> <operation> ARGS`` for an operation that is its integration's own command line
+    (``Operation.command``: ``cad gsl skill ARGS`` is ``gsl skill ARGS``): run by the integration's runner of its
+    commands (``cad.<integration>._command``, as ``cad run`` runs one) with this environment's Python where it
+    holds the integration, else with the Python of the integration's environment, made on first need
+    (``integration_env``, as a GSL model's ``validate`` makes it). Its arguments, stdin, stdout, stderr and exit
+    code are the tool's; an environment that cannot be made, or holds no such tool, is said in one line."""
+
+    def run(argv: list[str], prog: str) -> int:
+        import subprocess
+
+        from cad._internal.integrations import INTEGRATIONS as RUNNABLE
+        from cad.registry import INTEGRATIONS
+        from cad_server._internal import cli_errors, integration_env
+
+        found = DOCUMENT_TYPES[document_type].operation(operation)
+        words = _passed_on_parser(document_type, operation, prog).parse_args(argv).arguments
+        integration = INTEGRATIONS[found.integration]
+        runner = RUNNABLE[integration.extra].runner
+
+        def said(line: str) -> None:
+            print(f"{prog}: {line}", file=sys.stderr, flush=True)
+
+        try:
+            python = (sys.executable if integration_env.carries(integration.name)
+                      else integration_env.environment(integration.name, said))
+        except Exception as error:  # noqa: BLE001 - the CLI boundary: said in one line, as validate says it
+            return cli_errors.write(cli_errors.classify(error), prog=prog, as_json=False)
+        sys.stdout.flush()
+        try:
+            child = subprocess.Popen([python, "-P", "-m", runner, "--prog", prog, *found.command.split(), *words])
+        except OSError as error:
+            said(f"cannot run {python}: {error.strerror or error}")
+            return cli_errors.FAILED
+        while True:
+            try:
+                return child.wait()
+            except KeyboardInterrupt:  # the tool was interrupted too: its exit code is the command's
+                continue
+
+    return run
+
+
 def _gsl_snapshot_parser(prog: str) -> argparse.ArgumentParser:
     from cad_server.engine.cli import parser_for
 
@@ -1032,6 +1093,8 @@ for _entry in DOCUMENT_TYPES.values():
             OPERATIONS[(_entry.id, _name)] = _ranges(_entry.id)
         elif (_entry.id, _name) == ("urdf", "validate"):
             OPERATIONS[(_entry.id, _name)] = _urdf_validate
+        elif _entry.operation(_name).command:
+            OPERATIONS[(_entry.id, _name)] = _passed_on(_entry.id, _name)
         else:
             OPERATIONS[(_entry.id, _name)] = _generated(_entry.id, _name)
 del _entry, _name
@@ -1052,6 +1115,8 @@ def build_parser(document_type: str, operation: str, prog: str | None = None) ->
         return _board_snapshot_parser(prog)
     if (document_type, operation) == ("gsl", "snapshot"):
         return _gsl_snapshot_parser(prog)
+    if DOCUMENT_TYPES[document_type].operation(operation).command:
+        return _passed_on_parser(document_type, operation, prog)
     if document_type == "kicad_sch":
         return _schematic_parser(prog, operation)
     if operation in _ENGINE_SOURCES:

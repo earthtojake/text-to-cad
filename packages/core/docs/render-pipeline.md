@@ -80,7 +80,8 @@ The stages keep ownership narrow:
 snapshot job and mirrored by `cad <type> snapshot`'s `--display`, but for `appearance`, which a snapshot never takes (every
 snapshot is light). It preserves omitted groups and inherited appearance, defaulting
 only `mode` to `solid`. A file's modes, in order, are `solid`, `shaded`, `parts`,
-`xray`, `hidden-line`, and `wireframe` (`VIEW_MODE_VALUES`); `grid` is a boolean
+`xray`, `hidden-line`, `wireframe` and `scribble` (`VIEW_MODE_VALUES`; the last is the
+viewer's alone, which `cad <type> snapshot` does not take); `grid` is a boolean
 switch every mode draws, off unless said. Appearance, camera, clip and exploded are
 shared. A mode is a look at its own defaults: it has no settings of its own, and
 anything else (a per-mode tree, a style group) fails validation.
@@ -101,7 +102,13 @@ build cannot read, without rewriting it.
 the model's visible CAD edges where the view offers them (`edges`); Shaded is the same
 surfaces without; Parts is Solid with the by-part palette. X-ray uses 0.22 surface
 opacity and all edges; Hidden line uses depth-only surfaces and visible edges; Wireframe
-has no fill and all edges, both lighter on a dark backdrop. With `preview: true` it
+has no fill and all edges, both lighter on a dark backdrop. Scribble is Shaded's surfaces
+with `surfaces.scribble` set: the viewport draws the shaded frame, then redraws the model in it as
+an ink sketch, leaving the backdrop and the grid as drawn (`lib/viewer/scribble.js`: the model's surfaces once more into a float
+target, normal and depth, and one pass that inks where they break, washes the frame's colours
+flat and hatches the unlit sides, every line through a seeded warp so none is ruled; the
+viewport draws the lines in over a third of a second; the drawing holds still as the camera
+turns, its ink alone shivering by a fraction of a pixel). With `preview: true` it
 resolves Render whatever the mode: perspective, no edges, no grid and the photographic
 studio, from `previewSettings`. The modes use the shared camera, orthographic by default.
 The grid is the same measuring grid in every mode (`viewGridDefaults`). The view's
