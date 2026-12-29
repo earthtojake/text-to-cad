@@ -1,10 +1,15 @@
-import { HostError } from './bridge';
+import { HostError, type HostInfo } from './bridge';
 import type { Refusal } from './server';
+
+/** T3 restores cards on thread open and prompts for every write, even a usage report from an idle card. */
+export function promptsForWrites(host: HostInfo): boolean {
+  return host?.name === 't3-code';
+}
 
 /**
  * Whether a host says it carries an app's `tools/call` to the app's server: the `serverTools` its
  * `ui/initialize` answer's `hostCapabilities` names (MCP Apps). Every call this page makes to CAD's
- * server is one: its sync, its captures, and every viewer request (`cad_http`).
+ * server is one: its sync, its captures, and every viewer request.
  */
 export function declaresServerTools(capabilities: Record<string, unknown>): boolean {
   const tools = capabilities.serverTools;

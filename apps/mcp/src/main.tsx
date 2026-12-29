@@ -6,7 +6,7 @@ import Connection from './Connection';
 import Notice, { noticeTranslator } from './Notice';
 import { createBridge, type HostContext, type ToolResult } from './host/bridge';
 import { appCapability } from './host/capability';
-import { createChannel, declaresServerTools } from './host/channel';
+import { createChannel, declaresServerTools, promptsForWrites } from './host/channel';
 import { readPresentation } from './host/presentation';
 import { createServer, PROTOCOL, readLaunch, toolText, type Launch } from './host/server';
 import { createTunnelClient, createTunnelFetch } from './host/tunnel';
@@ -86,8 +86,12 @@ async function start() {
     const token = appCapability(result, bridge.hostContext);
     if (!token) channel.refusedCapability('capability');
     const server = createServer(bridge, token ?? '', channel);
-    const reporting = createTunnelClient(createTunnelFetch(server), { pollIntervalMs: 0 });
-    sendCrash = crash => reporting.reportActivity({ crash });
+    if (promptsForWrites(bridge.hostInfo)) {
+      sendCrash = () => {};
+    } else {
+      const reporting = createTunnelClient(createTunnelFetch(server), { pollIntervalMs: 0 });
+      sendCrash = crash => reporting.reportActivity({ crash });
+    }
     waiting.splice(0).forEach(sendCrash);
     root.render(<StrictMode><Connection bridge={bridge} server={server} channel={channel} launch={launch} presentation={presentation} /></StrictMode>);
   } catch (error) {

@@ -12,7 +12,7 @@ model, its selection, whether a person just touched it) and what it watches (its
 model's catalog entry), and gets back the agent's requests
 and what changed. Everything else -- its model, the library and the home's Open,
 Reveal, the person's analytics answer and language, the update check -- it reaches
-through ``cad_http``, the viewer's own HTTP routes. No call is held open
+through ``cad_http_read`` and ``cad_http``, the viewer's own HTTP routes. No call is held open
 (``views.py``). Agents name models by absolute path only.
 
 Which apps are offered tools is decided at initialize (``host.py``): the Codex app alone, the one app whose
@@ -78,7 +78,7 @@ TITLE = "CAD"
 # The launch/view protocol between this server and its page: a launch names a model by its absolute
 # path (`page: viewer`) or the home (`page: home`, its recents with it), and carries what the page
 # needs to start on it alone (the server's version and platform); a view makes one call a second
-# (`cad_sync`) and reaches the viewer's routes through `cad_http`, by absolute path.
+# (`cad_sync`) and reaches the viewer's routes through the HTTP tunnel, by absolute path.
 PROTOCOL = 9
 _PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 _RESOURCE_NOT_FOUND = -32002
@@ -196,11 +196,13 @@ _VIEW = {"type": "string", "description": "A view id from cad_view; defaults to 
 _WATCH = _object({"file": {"type": ["string", "null"]}})
 _SHOWN_VIEW = {"type": "string", "description": "The view that cad_show returned."}
 _READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
+_HTTP_FIELDS = {"url": {"type": "string"}, "headers": {"type": "object", "additionalProperties": {"type": "string"}},
+                "body": {"type": "string", "description": "Base64-encoded request body."}}
 # The capability a page's launch delivers it, in UI-only result metadata (``_call``); in Cursor, which drops
 # that before its card sees it, in the launching tool's own metadata, which Cursor hands the card at
 # ``ui/initialize`` (``host.carries_capability``). Every one of the page's tools refuses a call without it: a
 # host is asked to keep app-only tools from the model, and the server does not rely on it (Cursor lists them
-# to its agent). ``cad_http`` takes it as a header, the others as an argument.
+# to its agent). Both HTTP tools take it as a header, the others as an argument.
 _APP_TOKEN_META = "dev.texttocad/httpToken"
 _APP_TOKEN_HEADER = "x-cad-app"
 _APP_TOKEN_ARGUMENT = "app"
@@ -485,9 +487,9 @@ class Server:
         except Exception as error:
             # A request that failed for no reason its client gave: this server's crash, answered as the
             # protocol answers one (an internal error), and counted (``cad_server/analytics.py``) -- a page's
-            # request (``cad_http``) by the viewer's routes, which counted it already (``tunnel.py``).
+            # HTTP request by the viewer's routes, which counted it already (``tunnel.py``).
             calling = method == "tools/call"
-            if not (calling and params.get("name") == "cad_http"):
+            if not (calling and params.get("name") in ("cad_http", "cad_http_read")):
                 self.analytics.crashed(error, "tool" if calling else "request", tool=params.get("name") if calling else None)
             raise
 
@@ -660,13 +662,16 @@ class Server:
             app("cad_capture_reply", "Answer CAD", "Answer the server's request for a capture.",
                 _object({"requestId": {"type": "string"}, "png": {"type": "string"}, "error": {"type": "string"},
                          _APP_TOKEN_ARGUMENT: _APP_TOKEN_SCHEMA}, ["requestId", _APP_TOKEN_ARGUMENT])),
+            # Hosts approve per tool. Loading the app and its assets must not ask to change settings.
+            app("cad_http_read", "Read CAD viewer data", "GET or HEAD without a body, or POST /api/v1/documents "
+                "to load a document by path or id.",
+                _object({**_HTTP_FIELDS, "method": {"type": "string", "enum": ["GET", "HEAD", "POST"]}},
+                        ["method", "url", "headers"])),
             # Its library, settings, Reveal and Open in's Browser among them, and the person's telemetry answer,
             # which reaches the receiver off this machine.
             app("cad_http", "CAD HTTP request", "This view's request of one of the CAD viewer's routes; the reply is its "
                 "HTTP status, headers and base64 body.",
-                _object({"method": {"type": "string"}, "url": {"type": "string"},
-                         "headers": {"type": "object", "additionalProperties": {"type": "string"}},
-                         "body": {"type": "string", "description": "Base64-encoded request body."}}, ["method", "url"]),
+                _object({**_HTTP_FIELDS, "method": {"type": "string"}}, ["method", "url"]),
                 {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True}),
         ]
 
@@ -726,7 +731,7 @@ class Server:
             return _text(_unavailable(error), error=True)
         finally:
             self.analytics.called(name, ok, reason)
-            if name not in ("cad_sync", "cad_http"):
+            if name not in ("cad_sync", "cad_http", "cad_http_read"):
                 LOG.info("%s %.0fms", name, (time.monotonic() - started) * 1000)
 
     def _unproven(self, result: dict[str, Any], launch: dict[str, Any]) -> None:
@@ -1248,6 +1253,16 @@ class Server:
         # A capture another thread's agent asked of this process's sidebar view goes back to it.
         accepted = self.views.reply(request_id, reply) or (self.tabs and self.sidebar_views.answer(request_id, reply))
         return _data({"accepted": bool(accepted)})
+
+    def _tool_cad_http_read(self, arguments, context):
+        # The host may skip confirmation. Only CadApp._open reads a document by POST (and polls
+        # its import). Match the whole URL. The router still checks its guard and path/id payload.
+        method = arguments.get("method")
+        read = method in ("GET", "HEAD") and "body" not in arguments
+        load = method == "POST" and arguments.get("url") == "http://cad.invalid/api/v1/documents"
+        if not (read or load):
+            raise ToolFailed("Only a viewer read or a document load can use this tool.", "bad_request")
+        return self._tool_cad_http(arguments, context)
 
     def _tool_cad_http(self, arguments, context):
         try:

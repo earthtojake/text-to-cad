@@ -322,8 +322,14 @@ the launch's `_meta` first (`host/capability.ts`).
   prompt destination's `kind`, a port's presence, `environment.compact`). A policy
   test enforces it: `tests/python/global/test_host_neutral_packages.py`.
 - **The web client's data path, unchanged.** `createCadClient` gets a `fetch`
-  that sends each request as a `cad_http` tool call against the placeholder
-  origin `http://cad.invalid`; the server hands it to the viewer's own router,
+  that sends requests against the placeholder origin `http://cad.invalid`. Hosts such as
+  T3 Code ask for approval per tool call. The app uses `cad_http_read` for GET and HEAD
+  and for loading a document by path or id (`POST /api/v1/documents`, including import
+  progress). The server enforces that list. All other requests use `cad_http`.
+  T3 Code restores cards when a thread opens. To avoid prompts on restore and every
+  minute a tool is active, those cards skip automatic Recents and thumbnail updates
+  and the page's usage and crash reports. Explicit library changes still use `cad_http`.
+  The server hands requests to the viewer's own router,
   over its own model library and analytics. Everything the page asks of the
   server travels this way, as the web page asks its own: the models -- a STEP's
   and an `.xbf`'s reads too, dispatched directly to the engine's document router
@@ -335,7 +341,7 @@ the launch's `_meta` first (`host/capability.ts`).
   answer and language. One route is the server's own, not the
   viewer's: `/api/v1/local/browser/open`, which opens the web viewer's page of what the view shows
   in the person's browser, for the file menu's Open in › Browser. Only the clipboard stays the host's: a
-  view copies through its frame. `cad_sync`, `cad_capture_reply` and `cad_http` are
+  view copies through its frame. `cad_sync`, `cad_capture_reply` and both HTTP tools are
   app-only and absent in text-only hosts. Every
   page launch includes the host connection's capability in result `_meta["dev.texttocad/httpToken"]`,
   which [MCP Apps hosts deliver to the UI](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx#2-tool-results), outside model context; content and structured content never
@@ -343,7 +349,7 @@ the launch's `_meta` first (`host/capability.ts`).
   instead ([Cards](#cards-where-the-pages-capability-comes-from)). A call refused for it answers
   `structuredContent: {"refused": "capability" | "stale"}` beside the words, and the card says it
   cannot connect (`Unreachable`), with Open in browser. The page sends `x-cad-app` with HTTP calls, and the same capability
-  as the `app` argument of `cad_sync` and `cad_capture_reply`; all three refuse a call
+  as the `app` argument of `cad_sync` and `cad_capture_reply`; all four refuse a call
   without it: a host is asked to keep app-only tools from the model, and the server
   does not rely on it. The server validates
   it before routing or serving cached ranges. An arbitrary guard header, view
@@ -354,7 +360,7 @@ the launch's `_meta` first (`host/capability.ts`).
   base64 (4/3 of its size), and a host that caps one message closes the
   connection past the cap, disconnecting its shim and views: the MCP
   TypeScript SDK's stdio reader caps it at 10 MiB unless a host sets more
-  (Claude Code 16 MiB, Claude Desktop 32 MiB). So no `cad_http` reply carries
+  (Claude Code 16 MiB, Claude Desktop 32 MiB). So no tunnel reply carries
   more than 4 MiB of body (`TUNNEL_REPLY_MAX_BYTES`), a message under 5.6 MB,
   for any model: every GET asks for its first 4 MiB as a byte range,
   and a longer body comes back a range at a time, which the tunnel puts together
@@ -368,7 +374,7 @@ the launch's `_meta` first (`host/capability.ts`).
   and may keep as long as it likes, is a small shell (`dist/shell.html`: `src/shell.ts`,
   `host/shell.ts`, built by `vite.shell.config.mjs`), named by the engine's release and
   its build (`ui://cad/<release>/<build>/app.html`). It loads the app from the engine that
-  answers it (`GET /app`, `dist/app.js`): through `cad_http` where the host
+  answers it (`GET /app`, `dist/app.js`): through `cad_http_read` where the host
   carries the card's calls, else straight from the engine with the launch's link,
   never a cookie; where neither reaches the engine it shows the app's own notice that this chat
   cannot connect (**A card says why it cannot work**, below), in words taken from `@cad/ui`'s
@@ -472,7 +478,7 @@ the launch's `_meta` first (`host/capability.ts`).
 The card shows the update button the browser viewer shows (`@cad/ui/update`, [the web README](../web/README.md)),
 outermost in its navbar, while a global install of cad is behind a newer release of its own major: its launch carries
 what the server last knew (`cadUpdate`, `auto_update.button`, left out where cad cannot update itself), so it draws with
-the card, and the card reads `GET /api/v1/server` again, through `cad_http`, when the person comes back to it and once
+the card, and the card reads `GET /api/v1/server` again, through `cad_http_read`, when the person comes back to it and once
 a minute while it is seen. A click (the download icon, "Update") is, at once,
 `POST /api/v1/local/update` through
 `cad_http`, the same request as `cad update`. While the update runs the card
@@ -489,6 +495,15 @@ host), and Dismiss, which the card's frame keeps (`host/dismissedNotices.ts`, it
 nothing shows it again in the next view).
 
 ## Protocol migration
+
+`cad_http_read` is additive. A cached protocol 9 shell can still read the app through
+`cad_http`. T3 Code saves the shell with the original tool result, so reopening an old
+card can still prompt for each part of `/app`. Open a new CAD card after updating to
+use the new shell. The host must have the updated tool list.
+
+In T3, files viewed only in a card may be absent from Recents and missing thumbnails
+stay blank until another viewer saves them. Parameter previews can run the model's
+script, so they still use `cad_http` and may prompt as a slider moves.
 
 `cad_http` is app-only, as the page's other tools are: agents no longer read or turn
 off telemetry through it (the person does, in the menu or with `cad telemetry`). The
@@ -509,13 +524,13 @@ values have no reader and cannot hide it. Settings files need no conversion.
 | `bridge.ts` | JSON-RPC 2.0 over `postMessage`: requests, the opening tool's result, host context, teardown; a failed request's `kind` (the host refused it, it timed out, the page closed) |
 | `channel.ts` | whether the host carries the page's calls to its server: what it declared (`serverTools`, `openLinks`), then what its calls showed (`Connection.tsx` routes the card by it) |
 | `direct.ts` | the engine reached over HTTP where the host carries no call: the launch's `engine` and link, the probe, and the `fetch` that swaps for the tunnel's |
-| `server.ts` | typed calls to the page's three tools: its sync, its answer to a capture, and `cad_http` |
+| `server.ts` | typed calls to the page's tools for sync, capture replies and HTTP requests |
 | `capture.ts` | a capture once the view shows the model asked about, loaded and drawn (`captureSettled`, within `CAPTURE_SETTLE_MS`), and the PNG shrunk to fit one reply (`fitCapture`) |
-| `tunnel.ts` | the `fetch` over `cad_http`, a long body a range at a time, and the CAD client over it (`App.tsx` makes one per view): the library, Open, Reveal and the person's settings among its requests |
+| `tunnel.ts` | the `fetch` over the HTTP tools, a long body a range at a time, and the CAD client over it (`App.tsx` makes one per view): the library, Open, Reveal and the person's settings among its requests |
 | `prompt.ts` | Quick Edit's chat: `chatReach`, what the host's chat takes, and the prompt port over it — Queue through `ui/update-model-context` (a text block titled `Quick edit · <file>` naming the snapshot path, kept until the host clears its model context), Send through `ui/message` — with references as absolute paths (Copy Prompt spells them as copied references are) |
 | `live.ts`, `sync.ts` | the mounted view's live controller (`@cad/ui/host`'s registry), and its sync (`cad_sync`), every second: its state for the agent, the agent's requests (`show`, `capture`) and the catalog's revision |
 | `presentation.ts` | how the host presents the page, and the election that retires older inline views |
-| `shell.ts` | the shell a host keeps (`src/shell.ts` starts it): the engine's app read through `cad_http` (`APP_ROUTE`, `/app`), a long one a part at a time, else from the engine with the launch's link, and imported; what it hands the app (`__cadShell`: the bridge, the presentation, the launch and the opening result, and `reload`, the engine's app loaded again in place after an update); where neither way reaches the engine, the no-channel notice (`unconnected`) |
+| `shell.ts` | the shell a host keeps (`src/shell.ts` starts it): the engine's app read through `cad_http_read` (`APP_ROUTE`, `/app`), a long one a part at a time, else from the engine with the launch's link, and imported; what it hands the app (`__cadShell`: the bridge, the presentation, the launch and the opening result, and `reload`, the engine's app loaded again in place after an update); where neither way reaches the engine, the no-channel notice (`unconnected`) |
 | `release.ts` | an update's end in the card: the next release's app loaded in place of this one (`loadNextRelease`, through the shell's `reload`), and the note the app loaded reads to say it is updated (`followedUpdate`) |
 | `capability.ts` | the page's capability: the launch's result `_meta`, else the launching tool's (`hostContext.toolInfo.tool`, Cursor) |
 | `unreachable.js` | the can't-connect notice's words, which the app's notice (`Notice.tsx`) and the shell both say in one look (`src/notice.css`): the line by whether there is a page and a model, or a capability from before CAD restarted (`refusalOf`), the button, the card's measured height, and the launch's page |

@@ -255,7 +255,7 @@ describe('the page\'s own calls', () => {
 });
 
 describe('the fetch tunnel', () => {
-  it('sends the request as cad_http and returns the reply as a Response', async () => {
+  it('uses the read-only tool for GET and HEAD and keeps writes on cad_http', async () => {
     const calls: any[] = [];
     const server = createServer({
       callTool: async (name, args) => {
@@ -273,6 +273,25 @@ describe('the fetch tunnel', () => {
     expect(await posted.json()).toEqual({ ok: true });
     const head = await tunnel(`${TUNNEL_ORIGIN}/api/v1/local/files?path=a`, { method: 'HEAD' });
     expect([head.status, head.headers.get('content-length'), await head.text()]).toEqual([200, '11', '']);
+    await tunnel(`${TUNNEL_ORIGIN}/api/v1/settings`);
+    expect(calls.slice(1)).toEqual([
+      { name: 'cad_http_read', args: { method: 'HEAD', url: `${TUNNEL_ORIGIN}/api/v1/local/files?path=a`, headers: { 'x-cad-app': 'app-capability' } } },
+      { name: 'cad_http_read', args: { method: 'GET', url: `${TUNNEL_ORIGIN}/api/v1/settings`, headers: { 'x-cad-app': 'app-capability', range: `bytes=0-${TUNNEL_REPLY_MAX_BYTES - 1}` } } },
+    ]);
+  });
+
+  it('loads documents without approving changes to them', async () => {
+    const tools: string[] = [];
+    const server = createServer({ callTool: async (name) => {
+      tools.push(name);
+      return { structuredContent: { status: 200, headers: {}, body: '' } };
+    } }, 'app-capability');
+    const tunnel = createTunnelFetch(server);
+    const documents = `${TUNNEL_ORIGIN}/api/v1/documents`;
+    await tunnel(documents, { method: 'POST', body: JSON.stringify({ path: '/part.step' }) });
+    await tunnel(documents, { method: 'PATCH' });
+    await tunnel(`${documents}/part/exports`, { method: 'POST' });
+    expect(tools).toEqual(['cad_http_read', 'cad_http', 'cad_http']);
   });
 
   it('keeps version reads from occupying a host call slot', async () => {

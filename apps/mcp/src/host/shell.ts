@@ -6,7 +6,7 @@
  * Desktop keeps a thread's page until it restarts), so the resource is this shell, and the app is
  * the engine's (`GET /app`: the app's code as one module, `cad_server/mcp/ui.py`). The shell
  * greets the host and waits for the launch, as the app did (`host/bridge.ts`), then reads the app
- * through the call the host carries back to CAD's server (`cad_http`, in parts as the tunnel sends
+ * through the call the host carries back to CAD's server (`cad_http_read`, in parts as the tunnel sends
  * long bodies), or, where the host carries no call, from the engine directly with the launch's link
  * (`host/direct.ts`'s way); imports it, and hands it what it greeted: `globalThis.__cadShell` (its
  * bridge, the launch and its result), which the app starts on (`main.tsx`). After an update the app
@@ -30,9 +30,9 @@ import { OPEN_IN_VIEWER, noticeHeight, refusalOf, unreachableKey, viewerPage } f
 
 /** The engine's route that serves the CAD app's code (`cad_server/viewer/http_app.py`). */
 export const APP_ROUTE = '/app';
-/** The origin a `cad_http` request is spelled on (`host/tunnel.ts`'s `TUNNEL_ORIGIN`): the server reads its path alone. */
+/** The origin a `cad_http_read` request is spelled on (`host/tunnel.ts`'s `TUNNEL_ORIGIN`): the server reads its path alone. */
 const TUNNEL_ORIGIN = 'http://cad.invalid';
-/** The most body one `cad_http` reply carries (`host/tunnel.ts`'s `TUNNEL_REPLY_MAX_BYTES`). */
+/** The most body one `cad_http_read` reply carries (`host/tunnel.ts`'s `TUNNEL_REPLY_MAX_BYTES`). */
 const PART_BYTES = 4 * 1024 * 1024;
 
 export interface CadShell {
@@ -66,7 +66,7 @@ function bytesOf(text: string): Uint8Array<ArrayBuffer> {
 async function bodyOf(reply: Reply): Promise<Uint8Array<ArrayBuffer>> {
   const bytes = bytesOf(reply.body);
   if (reply.encoding === undefined) return bytes;
-  if (reply.encoding !== 'gzip') throw new TypeError(`cad_http answered in an encoding this page cannot read: ${reply.encoding}`);
+  if (reply.encoding !== 'gzip') throw new TypeError(`cad_http_read answered in an encoding this page cannot read: ${reply.encoding}`);
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
@@ -75,7 +75,7 @@ async function bodyOf(reply: Reply): Promise<Uint8Array<ArrayBuffer>> {
 export async function viaTunnel(bridge: Pick<CadShell['bridge'], 'callTool'>, token: string): Promise<string> {
   const ask = async (range: string, etag?: string): Promise<Reply> => {
     const headers: Record<string, string> = { 'x-cad-app': token, range, ...(etag ? { 'if-range': etag } : {}) };
-    const result = await bridge.callTool('cad_http', { method: 'GET', url: `${TUNNEL_ORIGIN}${APP_ROUTE}`, headers, body: '' },
+    const result = await bridge.callTool('cad_http_read', { method: 'GET', url: `${TUNNEL_ORIGIN}${APP_ROUTE}`, headers },
       { timeoutMs: 120_000 });
     // CAD's server refused the shell's capability (none, or one from before CAD restarted): it cannot connect.
     const refused = refusalOf(result);
