@@ -18,6 +18,14 @@ test("a package:// mesh is the file under the folder named for its package above
   assert.equal(resolveLocalAssetFileRef("C:\\robots\\arm\\urdf\\a.urdf", "package://arm/meshes/x.stl"), "C:/robots/arm/meshes/x.stl");
 });
 
+test("a relative mesh keeps the deployment's sub-path, as the files route is served under it", () => {
+  const mounted = `https://cad.example.com/cad-viewer${SOURCE}`;
+  const url = resolveCadAssetMeshUrl("package://so101_description/meshes/base.stl", mounted);
+  assert.equal(new URL(url).pathname, "/cad-viewer/api/v1/local/files");
+  assert.equal(new URL(url).searchParams.get("path"), "/w/so101_description/meshes/base.stl");
+  assert.equal(new URL(url).searchParams.get("v"), "7");
+});
+
 test("a package:// mesh with no folder of its package's name above the description says so", () => {
   // Resolved against the server's root, it fetched the page and failed as a corrupt mesh.
   assert.throws(() => resolveCadAssetMeshUrl("package://other_description/meshes/base.stl", SOURCE),

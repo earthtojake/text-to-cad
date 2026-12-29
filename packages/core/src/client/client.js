@@ -486,7 +486,8 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       return (seen === undefined ? readSettings() : changeSettings({ whats_new: { seen } }, 'whats-new'))
         .then((settings) => settings.whats_new ?? null);
     },
-    // A fresh link for the page's own address (`GET /api/v1/local/link`): `{ link, expires }`.
+    // A fresh link for the page's own address (`GET /api/v1/local/link`): `{ link, expires }`, or
+    // `{}` behind a proxy of one's own (`CAD_VIEWER_URL`), which admits the person itself.
     link() {
       return request(`${API}/local/link`, { operation: 'link' });
     },
