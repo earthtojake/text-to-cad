@@ -56,3 +56,16 @@ test("an address that has lost its link, or holds one an earlier release printed
     assert.equal(new URLSearchParams(dom.window.location.search).get("token"), fresh);
   } finally { stop(); dom.window.close(); }
 });
+
+test("a page the server issues no link for keeps and copies its bare address", async () => {
+  const url = `https://cad.example.com/cad-viewer/${PAGE.split('/').pop()}`;
+  const dom = new JSDOM("<div></div>", { url });
+  let asked = 0;
+  const stop = keepAddressLink({ page: dom.window, now: () => NOW,
+    fetchLink: async () => { asked += 1; return {}; } });
+  try {
+    await stop.started;
+    assert.equal(asked, 1);
+    assert.equal(dom.window.location.href, url, "no token is written into the address");
+  } finally { stop(); dom.window.close(); }
+});

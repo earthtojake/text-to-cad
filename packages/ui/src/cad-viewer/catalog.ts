@@ -67,10 +67,11 @@ export function createCadFileSource(client: Pick<CadWorkspaceService, 'resolveEn
 export function createCadFileActions({ platform, clipboard, reveal, openIn, link }: {
   platform?: string; clipboard: Pick<ClipboardPort, 'writeText'>; reveal?: (path: string) => Promise<void>;
   /**
-   * Copy link: the engine's origin (the page's own on the web, the launch's in the CAD app, never a
-   * tunnel's) and the client that makes a fresh link (`link()`, `GET /api/v1/local/link`) and names a
-   * file's document (`entryOf`). The link copied is `<origin>/<document id>?token=<fresh link>`, the
-   * page's own address. Without it, no Copy link.
+   * Copy link: the address copies the page at -- the engine's origin and any deployment sub-path (the
+   * page's own on the web, the launch's in the CAD app, never a tunnel's) -- and the client that asks
+   * for a fresh link (`link()`, `GET /api/v1/local/link`) and names a file's document (`entryOf`).
+   * The link copied is `<origin>/<document id>?token=<fresh link>`, and `<origin>/<document id>` where
+   * the server issues no link (behind a proxy). Without it, no Copy link.
    */
   link?: { origin: string | (() => string); client: Pick<CadWorkspaceService, 'link' | 'entryOf'> };
   /**
@@ -90,10 +91,11 @@ export function createCadFileActions({ platform, clipboard, reveal, openIn, link
         const id = idOf(entry.path, entry.id);
         if (!id) throw new Error('This document has no page to link to yet.');
         const origin = (typeof link.origin === 'function' ? link.origin() : link.origin).replace(/\/+$/, '');
-        // The address still on its way: a host's clipboard starts the write inside the press that
+        // The address is still on its way: a host's clipboard starts the write inside the press that
         // asked for it (a browser refuses one begun after the link's request), then fills it in.
+        // The server issues no link behind a deployment's own proxy: then the bare address is copied.
         await clipboard.writeText(link.client.link().then(({ link: fresh }) =>
-          `${origin}/${encodeURIComponent(id)}?token=${encodeURIComponent(fresh)}`));
+          `${origin}/${encodeURIComponent(id)}${fresh ? `?token=${encodeURIComponent(fresh)}` : ''}`));
       } } : {}),
     },
     ...(openIn ? {
