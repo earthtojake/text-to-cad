@@ -330,7 +330,9 @@ def bind(host: str, asked: int | None, listen: Callable[[int, str], Any]) -> tup
     rolled port ``because`` (who holds 3245), and ``notice``, the line this start says once: a move of
     its port (a roll, or the return to 3245)."""
     from cad_server.engine import registry
+    from cad_server.engine.pages import viewer_url
 
+    viewer_url()  # a CAD_VIEWER_URL that is no page address: refused before anything listens, as a port that is none
     held = registry.current()
     record = held.engine(NAME) if held is not None else {}
     token = (held.token() if held is not None else None) or _new_token(held)
@@ -1732,7 +1734,9 @@ class Daemon:
                 return
             app = getattr(server.http, "app", None)
             token = app.token if app is not None else ""
-            send({"ok": True, "url": self.models.url(server, ident), "doc": ident, "token": token,
+            # The engine's own address, whatever CAD_VIEWER_URL says: its clients on this machine read the document
+            # there (``cad.engine.render.meshes``), with the token beside it.
+            send({"ok": True, "url": self.models.url(server, ident, own=True), "doc": ident, "token": token,
                   "port": server.port})
         elif op in ("viewer", "http"):
             server = self.serve(request)

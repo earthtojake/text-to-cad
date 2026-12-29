@@ -172,7 +172,8 @@ where those files ship, so these scripts are what produces them.
 - `test-viewer-browser.sh` — creates tiny inputs and owns its temporary project,
   engine daemon and viewer. Requires a bundled viewer and npm Playwright Chromium
   (`npx --no-install playwright install chromium`). Runs the format and camera
-  gates, exactly what `test.yml` runs.
+  gates, exactly what `test.yml` runs. It then runs `tests/browser/viewer-proxy-e2e.mjs`: the
+  same built viewer under a deployment prefix (`CAD_VIEWER_URL`), its home, a STEP and an STL.
   `--only NAME` selects a gate; `--out DIR` retains screenshots.
 - `check-dependencies.mjs`, `check-kit-boundaries.mjs`, `check-ui-strings.mjs` (each with its
   `.test.mjs`) — the JS workspaces' import graph, the renderer kit's format-blindness (and that
