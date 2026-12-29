@@ -109,6 +109,10 @@ def deflection(shape: Any) -> float:
 
     box = Bnd_Box()
     BRepBndLib.Add_s(shape, box, False)
+    if box.IsOpen():
+        # An unbounded line or plane left in a foreign file opens the box to
+        # +-1e100; size the deflection from the finite part alone.
+        box = box.FinitePart() if box.HasFinitePart() else Bnd_Box()
     if box.IsVoid():
         return 0.1
     box.SetGap(0.0)
