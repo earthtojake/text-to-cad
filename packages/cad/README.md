@@ -305,8 +305,9 @@ renumbers the list and every citation in the same change.
 20. **Operations on documents are Python functions the CLI exposes; process control is the CLI's
     alone.** *Every document.* A type's operations are functions of that type (`cad.model.export`,
     `cad.kicad_pcb.drc`, `cad.urdf.validate`), one to one with the commands that call them (`cad model
-    export`, `cad kicad_pcb drc`, `cad urdf validate`). Serving, the engine's status, stopping it and
-    deleting a document are commands only, with no function of the library. Every successful
+    export`, `cad kicad_pcb drc`, `cad urdf validate`), but for one that is its tool's own command line
+    passed on as it is (`cad gsl skill`, law 28), a command alone. Serving, the engine's status,
+    stopping it and deleting a document are commands only, with no function of the library. Every successful
     server-backed build reports its id and its page.
 21. **Push, not pull: a model is what its last run told the engine.** *Models.* The engine's knowledge
     of a model comes from a run an agent or a person starts, which pushes the model's code, key and
@@ -345,8 +346,9 @@ renumbers the list and every citation in the same change.
 26. **The CLI is `cad <document_type> <operation> <file>`.** *Every document.* `export` and `snapshot`
     are shared by every type that has them (`inspect` and `read` where a type has them); every other
     operation is named for what it does and means one thing: `dfm`, `interference`, `solve`, `ranges`,
-    `drc`, `erc`, `validate`. One result shape per operation: a check returns findings, each with
-    a severity, a code and a location (`cad.results.CheckResult`), and `export` says the files it wrote.
+    `drc`, `erc`, `validate`, and a GSL model's `skill` and `eval`. One result shape per operation: a
+    check returns findings, each with a severity, a code and a location (`cad.results.CheckResult`),
+    `export` says the files it wrote, and `skill` and `eval` answer as gsl does (law 28).
     A new shared operation must be code-free, frequently needed and meaningful across types. A file cad
     checks and never shows has no document type, and its check is its tool's integration's (`cad mujoco
     check robot.xml`, the one such operation). A name is a type's or an integration's, never both, and
@@ -367,7 +369,12 @@ renumbers the list and every citation in the same change.
     imports it, its command line (through `cad run` where an extra installs it), its app in the
     person's hands. So cad has no command that only passes arguments on, no helper that renames a
     tool's function, and no code that rebuilds from a tool's own folders and caches what the tool
-    exports: a skill teaches the tool's way instead.
+    exports: a skill teaches the tool's way instead. The one exception is a GSL model's `cad gsl skill`
+    and `cad gsl eval`, which are `gsl skill` and `gsl eval` as they are (the registry's
+    `Operation.command`). What they add is cad's own name: an agent reaches gsl's reference and its
+    field queries without running a program cad fetches by its name (`cad run gsl ...`), which a
+    review of an agent's instructions refuses as a download-and-run command. `cad run gsl ...` is
+    still all of gsl.
     *Pressure-test*: delete the helper and write what a skill would say in its place. If that is the
     tool's own command or call and nothing is lost, the helper was a wrapper. `flat_pattern` and the
     five helpers beside it were: each gave what build123d's own `Plane.to_local_coords`, `offset` and
