@@ -605,19 +605,21 @@ def progress_log(logger: Narration):
 
 
 #: What a solve writes into its folder, by name: the answer, the coloured surface any viewer opens, the fields for a
-#: program's own questions, a picture of each field, and (asked for) the input CalculiX solved.
+#: program's own questions, a picture of each field, and (asked for) the input CalculiX solved or ParaView helper files.
 RESULT_JSON, RESULT_GLB, RESULT_VTU, STRESS_PNG, DISPLACEMENT_PNG, DECK = (
     "result.json", "result.glb", "result.vtu", "stress.png", "displacement.png", "ccx.inp")
+FIXTURES_VTU, LOADS_VTU, PEAK_VTU, PARAVIEW_SCENE = ("fixtures.vtu", "loads.vtu", "peak.vtu", "scene.py")
 
 
-def solve_study(target: Path, out: Path, *, study, deck: bool = False, verbose: bool = False,
+def solve_study(target: Path, out: Path, *, study, deck: bool = False, paraview: bool = False, verbose: bool = False,
                 label: Path | None = None) -> FeaResult:
     """Mesh, solve and check one study, then write its results into the folder ``out``: ``result.json`` (the
     :class:`FeaResult` returned, as ``--json`` prints it), ``result.glb`` (the deformed surface coloured by its stress,
     the raw fields as attributes), ``result.vtu`` (the volume mesh and its fields), ``stress.png`` and
     ``displacement.png`` (drawn by the engine's stills, where it can draw: a missing display is a ``solver_note``, not a
-    failure) and, with ``deck``, ``ccx.inp``. Nothing else in the folder is touched. ``label`` is what the result names
-    the source as where ``target`` is not it (a model's id, its ``.xbf`` written for the study).
+    failure), with ``deck`` ``ccx.inp``, and with ``paraview`` ``fixtures.vtu``, ``loads.vtu``, ``peak.vtu`` and
+    ``scene.py``. Nothing else in the folder is touched. ``label`` is what the result names the source as where
+    ``target`` is not it (a model's id, its ``.xbf`` written for the study).
 
     The physics is :mod:`.static`'s: its solve, checks and summary; this is the orchestration.
 
@@ -627,10 +629,11 @@ def solve_study(target: Path, out: Path, *, study, deck: bool = False, verbose: 
     written, reported and checked (the first solve's peak is kept for convergence only); when it fails the result
     stays the first solve's and carries one warning saying why.
     """
-    return _solve_study(Path(target), Path(out), study, deck, verbose, None if label is None else Path(label))
+    return _solve_study(Path(target), Path(out), study, deck, paraview, verbose, None if label is None else Path(label))
 
 
-def _solve_study(document: Path, folder: Path, study, deck: bool, verbose: bool, label: Path | None) -> FeaResult:
+def _solve_study(document: Path, folder: Path, study, deck: bool, paraview: bool, verbose: bool,
+                 label: Path | None) -> FeaResult:
     from cad._internal.fea.study import parse_study
 
     parsed = parse_study(study)  # stdlib, before any heavy import
@@ -645,14 +648,14 @@ def _solve_study(document: Path, folder: Path, study, deck: bool, verbose: bool,
     folder.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=".solve-", dir=folder))
     try:
-        return _solved(document, folder, staging, parsed, deck, logger, progress, label)
+        return _solved(document, folder, staging, parsed, deck, paraview, logger, progress, label)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
         if made and not any(folder.iterdir()):  # a study refused or stopped writes nothing, not even its folder
             folder.rmdir()
 
 
-def _solved(document: Path, folder: Path, staging: Path, parsed, deck: bool, logger: Narration, progress,
+def _solved(document: Path, folder: Path, staging: Path, parsed, deck: bool, paraview: bool, logger: Narration, progress,
             label: Path | None) -> FeaResult:
     named = label or document
 
@@ -685,7 +688,8 @@ def _solved(document: Path, folder: Path, staging: Path, parsed, deck: bool, log
     import numpy as np
 
     from cad._internal.fea import solve, static
-    from cad._internal.fea.outputs import RAMP, auto_deformation_scale, draw_pictures, write_glb, write_vtu
+    from cad._internal.fea.outputs import (RAMP, auto_deformation_scale, draw_pictures, write_glb, write_paraview,
+                                         write_vtu)
     from cad.calculix._program import keeping_deck
     from cad._internal.fea.study import refine_points
 
@@ -871,10 +875,26 @@ def _solved(document: Path, folder: Path, staging: Path, parsed, deck: bool, log
     parts_of = {} if plan is None or by_part is None else {"values_by_part": by_part, "part_of_triangle": part_of_triangle}
     write_glb(staging / RESULT_GLB, values=outcome.von_mises, value_range=(0.0, summary["max_von_mises_MPa"]),
               extras=extras, **surface, **parts_of)
-    vertex_count = outcome.vertices
-    write_vtu(staging / RESULT_VTU, positions=outcome.dof_locations[:vertex_count], tets=outcome.tets,
-              displacement=outcome.displacement[:vertex_count], values=outcome.von_mises[:vertex_count],
-              part_of_tet=None if plan is None else volume.domain)
+    tets_vtu = outcome.tets if outcome.tets_quadratic is None else outcome.tets_quadratic
+    write_vtu(staging / RESULT_VTU, positions=outcome.dof_locations, tets=tets_vtu,
+              displacement=outcome.displacement, values=outcome.von_mises,
+              part_of_tet=None if plan is None else volume.domain,
+              load=outcome.nodal_loads, reaction=outcome.nodal_reactions, held=outcome.held)
+    if paraview:
+        node_count = len(outcome.dof_locations)
+        write_paraview(
+            staging,
+            positions=outcome.dof_locations,
+            displacement=outcome.displacement,
+            values=outcome.von_mises,
+            held=np.zeros(node_count, dtype=np.int32) if outcome.held is None else outcome.held,
+            hold_direction=(np.zeros((node_count, 3), dtype=np.float64)
+                            if outcome.hold_direction is None else outcome.hold_direction),
+            load=np.zeros((node_count, 3), dtype=np.float64) if outcome.nodal_loads is None else outcome.nodal_loads,
+            reaction=(np.zeros((node_count, 3), dtype=np.float64)
+                      if outcome.nodal_reactions is None else outcome.nodal_reactions),
+            scale=scale if scale is not None else 1.0,
+        )
     if deck and not (staging / DECK).is_file():
         raise RuntimeError("CalculiX's input was not kept")
     # A picture of each field, as the engine's stills draw a GLB. A computer the stills cannot draw on (no display)
@@ -896,7 +916,8 @@ def _solved(document: Path, folder: Path, staging: Path, parsed, deck: bool, log
     weakest = f"weakest part '{summary['weakest_part']}', " if summary.get("weakest_part") else ""
     line = (f"solved {occurrence_ref} of {_display_name(named)}: {weakest}peak {summary.get('max_von_mises_MPa')} MPa, "
             f"safety factor {summary.get('safety_factor')}")
-    names = (RESULT_JSON, RESULT_GLB, RESULT_VTU, STRESS_PNG, DISPLACEMENT_PNG, DECK)
+    names = (RESULT_JSON, RESULT_GLB, RESULT_VTU, STRESS_PNG, DISPLACEMENT_PNG, DECK,
+             FIXTURES_VTU, LOADS_VTU, PEAK_VTU, PARAVIEW_SCENE)
     staged = [name for name in names if name == RESULT_JSON or (staging / name).is_file()]
     answer = FeaResult(ok=ok, path=named, findings=said, summary=line,
                        measurements={**summary, "mesh": mesh_info, "timings": timings, **reported},

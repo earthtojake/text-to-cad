@@ -454,8 +454,8 @@
     },
     {
      "command": "cad model solve",
-     "summary": "a linear static stress study of a part or a bonded assembly: with --study and --out DIR, the solve, its results written into DIR (result.json, result.glb, result.vtu, stress.png, displacement.png), each part's peak stress and safety factor, and a part that yields failing it; with no --study, the parts, the pairs that touch and a part's faces a study names",
-     "usage": "cad model solve [--study STUDY] [--out OUT] [--occurrence OCCURRENCE] [--deck] [--verbose] [--json] SOURCE",
+     "summary": "a linear static stress study of a part or a bonded assembly: with --study and --out DIR, the solve, its results written into DIR (result.json, result.glb, result.vtu, stress.png, displacement.png; --paraview adds ParaView scenes), each part's peak stress and safety factor, and a part that yields failing it; with no --study, the parts, the pairs that touch and a part's faces a study names",
+     "usage": "cad model solve [--study STUDY] [--out OUT] [--occurrence OCCURRENCE] [--deck] [--paraview] [--verbose] [--json] SOURCE",
      "description": 53,
      "arguments": [
       {
@@ -493,9 +493,15 @@
       },
       {
        "flags": [
-        "--verbose"
+        "--paraview"
        ],
        "help": 59
+      },
+      {
+       "flags": [
+        "--verbose"
+       ],
+       "help": 60
       },
       {
        "flags": [
@@ -509,11 +515,11 @@
      "command": "cad model ranges",
      "summary": "each joint's stops found from the geometry: the joint turned or slid alone, a step at a time each way, until its parts meet another part; the stops and which parts meet, nothing written",
      "usage": "cad model ranges [--step STEP] [--clearance CLEARANCE] [--joint JOINT] [--verbose] [--json] SOURCE",
-     "description": 60,
+     "description": 61,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 61
+       "help": 62
       }
      ],
      "options": [
@@ -522,7 +528,7 @@
         "--step"
        ],
        "metavar": "STEP",
-       "help": 62,
+       "help": 63,
        "default": 1.0
       },
       {
@@ -530,7 +536,7 @@
         "--clearance"
        ],
        "metavar": "CLEARANCE",
-       "help": 63,
+       "help": 64,
        "default": 0.3
       },
       {
@@ -538,14 +544,14 @@
         "--joint"
        ],
        "metavar": "JOINT",
-       "help": 64,
+       "help": 65,
        "repeatable": true
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 65
+       "help": 66
       },
       {
        "flags": [
@@ -569,7 +575,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 66
+       "help": 67
       },
       {
        "name": "DST",
@@ -614,7 +620,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 67,
+       "help": 68,
        "optional": true
       },
       {
@@ -722,7 +728,7 @@
      "arguments": [
       {
        "name": "document",
-       "help": 66
+       "help": 67
       },
       {
        "name": "ref",
@@ -761,7 +767,7 @@
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 68
+       "help": 69
       }
      ],
      "options": [
@@ -958,7 +964,7 @@
      "arguments": [
       {
        "name": "FILE",
-       "help": 66
+       "help": 67
       }
      ],
      "options": [
@@ -1010,8 +1016,8 @@
     },
     {
      "command": "cad xbf solve",
-     "summary": "a linear static stress study of a part or a bonded assembly: with --study and --out DIR, the solve, its results written into DIR (result.json, result.glb, result.vtu, stress.png, displacement.png), each part's peak stress and safety factor, and a part that yields failing it; with no --study, the parts, the pairs that touch and a part's faces a study names",
-     "usage": "cad xbf solve [--study STUDY] [--out OUT] [--occurrence OCCURRENCE] [--deck] [--verbose] [--json] SOURCE",
+     "summary": "a linear static stress study of a part or a bonded assembly: with --study and --out DIR, the solve, its results written into DIR (result.json, result.glb, result.vtu, stress.png, displacement.png; --paraview adds ParaView scenes), each part's peak stress and safety factor, and a part that yields failing it; with no --study, the parts, the pairs that touch and a part's faces a study names",
+     "usage": "cad xbf solve [--study STUDY] [--out OUT] [--occurrence OCCURRENCE] [--deck] [--paraview] [--verbose] [--json] SOURCE",
      "description": 53,
      "arguments": [
       {
@@ -1049,9 +1055,15 @@
       },
       {
        "flags": [
-        "--verbose"
+        "--paraview"
        ],
        "help": 59
+      },
+      {
+       "flags": [
+        "--verbose"
+       ],
+       "help": 60
       },
       {
        "flags": [
@@ -1065,11 +1077,11 @@
      "command": "cad xbf ranges",
      "summary": "each joint's stops found from the geometry: the joint turned or slid alone, a step at a time each way, until its parts meet another part; the stops and which parts meet, nothing written",
      "usage": "cad xbf ranges [--step STEP] [--clearance CLEARANCE] [--joint JOINT] [--verbose] [--json] SOURCE",
-     "description": 60,
+     "description": 61,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 61
+       "help": 62
       }
      ],
      "options": [
@@ -1078,7 +1090,7 @@
         "--step"
        ],
        "metavar": "STEP",
-       "help": 62,
+       "help": 63,
        "default": 1.0
       },
       {
@@ -1086,7 +1098,7 @@
         "--clearance"
        ],
        "metavar": "CLEARANCE",
-       "help": 63,
+       "help": 64,
        "default": 0.3
       },
       {
@@ -1094,14 +1106,14 @@
         "--joint"
        ],
        "metavar": "JOINT",
-       "help": 64,
+       "help": 65,
        "repeatable": true
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 65
+       "help": 66
       },
       {
        "flags": [
@@ -1125,7 +1137,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 69
+       "help": 70
       },
       {
        "name": "DST",
@@ -1170,7 +1182,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 70,
+       "help": 71,
        "optional": true
       },
       {
@@ -1278,7 +1290,7 @@
      "arguments": [
       {
        "name": "document",
-       "help": 69
+       "help": 70
       },
       {
        "name": "ref",
@@ -1317,7 +1329,7 @@
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 71
+       "help": 72
       }
      ],
      "options": [
@@ -1326,7 +1338,7 @@
         "--process"
        ],
        "metavar": "{cnc,sheet,molding,printing}",
-       "help": 72,
+       "help": 73,
        "choices": [
         "cnc",
         "sheet",
@@ -1514,7 +1526,7 @@
      "arguments": [
       {
        "name": "FILE",
-       "help": 73
+       "help": 74
       }
      ],
      "options": [
@@ -1566,8 +1578,8 @@
     },
     {
      "command": "cad step solve",
-     "summary": "a linear static stress study of a part or a bonded assembly: with --study and --out DIR, the solve, its results written into DIR (result.json, result.glb, result.vtu, stress.png, displacement.png), each part's peak stress and safety factor, and a part that yields failing it; with no --study, the parts, the pairs that touch and a part's faces a study names",
-     "usage": "cad step solve [--study STUDY] [--out OUT] [--occurrence OCCURRENCE] [--deck] [--verbose] [--json] SOURCE",
+     "summary": "a linear static stress study of a part or a bonded assembly: with --study and --out DIR, the solve, its results written into DIR (result.json, result.glb, result.vtu, stress.png, displacement.png; --paraview adds ParaView scenes), each part's peak stress and safety factor, and a part that yields failing it; with no --study, the parts, the pairs that touch and a part's faces a study names",
+     "usage": "cad step solve [--study STUDY] [--out OUT] [--occurrence OCCURRENCE] [--deck] [--paraview] [--verbose] [--json] SOURCE",
      "description": 53,
      "arguments": [
       {
@@ -1605,9 +1617,15 @@
       },
       {
        "flags": [
-        "--verbose"
+        "--paraview"
        ],
        "help": 59
+      },
+      {
+       "flags": [
+        "--verbose"
+       ],
+       "help": 60
       },
       {
        "flags": [
@@ -1621,11 +1639,11 @@
      "command": "cad step ranges",
      "summary": "each joint's stops found from the geometry: the joint turned or slid alone, a step at a time each way, until its parts meet another part; the stops and which parts meet, nothing written",
      "usage": "cad step ranges [--step STEP] [--clearance CLEARANCE] [--joint JOINT] [--verbose] [--json] SOURCE",
-     "description": 60,
+     "description": 61,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 61
+       "help": 62
       }
      ],
      "options": [
@@ -1634,7 +1652,7 @@
         "--step"
        ],
        "metavar": "STEP",
-       "help": 62,
+       "help": 63,
        "default": 1.0
       },
       {
@@ -1642,7 +1660,7 @@
         "--clearance"
        ],
        "metavar": "CLEARANCE",
-       "help": 63,
+       "help": 64,
        "default": 0.3
       },
       {
@@ -1650,14 +1668,14 @@
         "--joint"
        ],
        "metavar": "JOINT",
-       "help": 64,
+       "help": 65,
        "repeatable": true
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 65
+       "help": 66
       },
       {
        "flags": [
@@ -1681,11 +1699,11 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 74
+       "help": 75
       },
       {
        "name": "DST",
-       "help": 75,
+       "help": 76,
        "repeatable": true
       }
      ],
@@ -1694,7 +1712,7 @@
        "flags": [
         "--json"
        ],
-       "help": 76
+       "help": 77
       }
      ]
     },
@@ -1705,7 +1723,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 77,
+       "help": 78,
        "optional": true
       },
       {
@@ -1810,11 +1828,11 @@
      "command": "cad stl dfm",
      "summary": "check it can be 3D printed (--process printing), measured as a mesh and judged against general, cited rules",
      "usage": "cad stl dfm [--process {cnc,sheet,molding,printing}] [--material MATERIAL] [--units {mm,cm,m,in,ft}] [--technology {fdm,sls,sla,mjf,pbf}] [--build-volume VOLUME] [--angle-limit LIMIT] [--samples SAMPLES] [--layer-height HEIGHT] [--nozzle NOZZLE] [--printer PRINTER] [--candidates] [--strict] [--json] SOURCE",
-     "description": 78,
+     "description": 79,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 79
+       "help": 80
       }
      ],
      "options": [
@@ -1823,7 +1841,7 @@
         "--process"
        ],
        "metavar": "{cnc,sheet,molding,printing}",
-       "help": 80,
+       "help": 81,
        "choices": [
         "cnc",
         "sheet",
@@ -1844,7 +1862,7 @@
         "--units"
        ],
        "metavar": "{mm,cm,m,in,ft}",
-       "help": 81,
+       "help": 82,
        "choices": [
         "mm",
         "cm",
@@ -1913,7 +1931,7 @@
        "flags": [
         "--candidates"
        ],
-       "help": 82
+       "help": 83
       },
       {
        "flags": [
@@ -1943,11 +1961,11 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 83
+       "help": 84
       },
       {
        "name": "DST",
-       "help": 75,
+       "help": 76,
        "repeatable": true
       }
      ],
@@ -1956,7 +1974,7 @@
        "flags": [
         "--json"
        ],
-       "help": 76
+       "help": 77
       }
      ]
     },
@@ -1967,7 +1985,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 84,
+       "help": 85,
        "optional": true
       },
       {
@@ -2075,7 +2093,7 @@
      "arguments": [
       {
        "name": "document",
-       "help": 83
+       "help": 84
       },
       {
        "name": "ref",
@@ -2110,11 +2128,11 @@
      "command": "cad glb dfm",
      "summary": "check it can be 3D printed (--process printing), measured as a mesh and judged against general, cited rules",
      "usage": "cad glb dfm [--process {cnc,sheet,molding,printing}] [--material MATERIAL] [--technology {fdm,sls,sla,mjf,pbf}] [--build-volume VOLUME] [--angle-limit LIMIT] [--samples SAMPLES] [--layer-height HEIGHT] [--nozzle NOZZLE] [--printer PRINTER] [--candidates] [--strict] [--json] SOURCE",
-     "description": 78,
+     "description": 79,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 85
+       "help": 86
       }
      ],
      "options": [
@@ -2123,7 +2141,7 @@
         "--process"
        ],
        "metavar": "{cnc,sheet,molding,printing}",
-       "help": 80,
+       "help": 81,
        "choices": [
         "cnc",
         "sheet",
@@ -2199,7 +2217,7 @@
        "flags": [
         "--candidates"
        ],
-       "help": 82
+       "help": 83
       },
       {
        "flags": [
@@ -2229,11 +2247,11 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 86
+       "help": 87
       },
       {
        "name": "DST",
-       "help": 75,
+       "help": 76,
        "repeatable": true
       }
      ],
@@ -2242,7 +2260,7 @@
        "flags": [
         "--json"
        ],
-       "help": 76
+       "help": 77
       }
      ]
     },
@@ -2253,7 +2271,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 87,
+       "help": 88,
        "optional": true
       },
       {
@@ -2358,11 +2376,11 @@
      "command": "cad threemf dfm",
      "summary": "check it can be 3D printed (--process printing), measured as a mesh and judged against general, cited rules",
      "usage": "cad threemf dfm [--process {cnc,sheet,molding,printing}] [--material MATERIAL] [--technology {fdm,sls,sla,mjf,pbf}] [--build-volume VOLUME] [--angle-limit LIMIT] [--samples SAMPLES] [--layer-height HEIGHT] [--nozzle NOZZLE] [--printer PRINTER] [--candidates] [--strict] [--json] SOURCE",
-     "description": 78,
+     "description": 79,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 88
+       "help": 89
       }
      ],
      "options": [
@@ -2371,7 +2389,7 @@
         "--process"
        ],
        "metavar": "{cnc,sheet,molding,printing}",
-       "help": 80,
+       "help": 81,
        "choices": [
         "cnc",
         "sheet",
@@ -2447,7 +2465,7 @@
        "flags": [
         "--candidates"
        ],
-       "help": 82
+       "help": 83
       },
       {
        "flags": [
@@ -2477,7 +2495,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 89,
+       "help": 90,
        "optional": true
       },
       {
@@ -2582,11 +2600,11 @@
      "command": "cad dxf dfm",
      "summary": "check it as a sheet's cut file (--process sheet): closed contours, nothing cut twice, features against the kerf and the thickness, the sheet's size",
      "usage": "cad dxf dfm [--process {sheet}] [--material MATERIAL] [--units {mm,cm,m,in,ft}] [--thickness THICKNESS] [--k-factor FACTOR] [--bend-radius RADIUS] [--kerf KERF] [--sheet-size SIZE] [--strict] [--json] SOURCE",
-     "description": 90,
+     "description": 91,
      "arguments": [
       {
        "name": "SOURCE",
-       "help": 91
+       "help": 92
       }
      ],
      "options": [
@@ -2595,7 +2613,7 @@
         "--process"
        ],
        "metavar": "{sheet}",
-       "help": 92,
+       "help": 93,
        "choices": [
         "sheet"
        ],
@@ -2613,7 +2631,7 @@
         "--units"
        ],
        "metavar": "{mm,cm,m,in,ft}",
-       "help": 81,
+       "help": 82,
        "choices": [
         "mm",
         "cm",
@@ -2685,7 +2703,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 93,
+       "help": 94,
        "optional": true
       },
       {
@@ -2790,11 +2808,11 @@
      "command": "cad urdf validate",
      "summary": "check it for conformance: structure, joints, inertials, mesh references",
      "usage": "cad urdf validate [--strict] [--packages NAME=PATH] [--verbose] [--json] PATH",
-     "description": 94,
+     "description": 95,
      "arguments": [
       {
        "name": "PATH",
-       "help": 95
+       "help": 96
       }
      ],
      "options": [
@@ -2802,21 +2820,21 @@
        "flags": [
         "--strict"
        ],
-       "help": 96
+       "help": 97
       },
       {
        "flags": [
         "--packages"
        ],
        "metavar": "NAME=PATH",
-       "help": 97,
+       "help": 98,
        "repeatable": true
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 98
+       "help": 99
       },
       {
        "flags": [
@@ -2840,7 +2858,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 99,
+       "help": 100,
        "optional": true
       },
       {
@@ -2945,11 +2963,11 @@
      "command": "cad srdf validate",
      "summary": "check it against its URDF: every name, chain, state and disabled pair",
      "usage": "cad srdf validate [--strict] [--urdf URDF] [--verbose] [--json] PATH",
-     "description": 100,
+     "description": 101,
      "arguments": [
       {
        "name": "PATH",
-       "help": 101
+       "help": 102
       }
      ],
      "options": [
@@ -2957,20 +2975,20 @@
        "flags": [
         "--strict"
        ],
-       "help": 102
+       "help": 103
       },
       {
        "flags": [
         "--urdf"
        ],
        "metavar": "URDF",
-       "help": 103
+       "help": 104
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 104
+       "help": 105
       },
       {
        "flags": [
@@ -2991,11 +3009,11 @@
      "command": "cad kicad_pcb export",
      "summary": "write its fabrication and 3D outputs with KiCad into a folder: gerbers, drill, pos, bom, step, glb, odb, ipc2581, pdf or dxf",
      "usage": "cad kicad_pcb export --to {gerbers,drill,pos,bom,step,glb,odb,ipc2581,pdf,dxf} --out DIR [--json] BOARD",
-     "description": 105,
+     "description": 106,
      "arguments": [
       {
        "name": "BOARD",
-       "help": 106
+       "help": 107
       }
      ],
      "options": [
@@ -3004,7 +3022,7 @@
         "--to"
        ],
        "metavar": "{gerbers,drill,pos,bom,step,glb,odb,ipc2581,pdf,dxf}",
-       "help": 107,
+       "help": 108,
        "choices": [
         "gerbers",
         "drill",
@@ -3025,14 +3043,14 @@
         "--out"
        ],
        "metavar": "DIR",
-       "help": 108,
+       "help": 109,
        "required": true
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 109
+       "help": 110
       }
      ]
     },
@@ -3043,7 +3061,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 110,
+       "help": 111,
        "optional": true
       },
       {
@@ -3147,7 +3165,7 @@
         "--window"
        ],
        "metavar": "X0,Y0,X1,Y1",
-       "help": 111
+       "help": 112
       }
      ]
     },
@@ -3155,11 +3173,11 @@
      "command": "cad kicad_pcb inspect",
      "summary": "what the board holds: its format, thickness, size, layers, parts and nets",
      "usage": "cad kicad_pcb inspect [--json] BOARD",
-     "description": 112,
+     "description": 113,
      "arguments": [
       {
        "name": "BOARD",
-       "help": 106
+       "help": 107
       }
      ],
      "options": [
@@ -3167,7 +3185,7 @@
        "flags": [
         "--json"
        ],
-       "help": 109
+       "help": 110
       }
      ]
     },
@@ -3175,11 +3193,11 @@
      "command": "cad kicad_pcb drc",
      "summary": "KiCad's design rule check: errors and unconnected items fail it, warnings are said",
      "usage": "cad kicad_pcb drc [--json] BOARD",
-     "description": 113,
+     "description": 114,
      "arguments": [
       {
        "name": "BOARD",
-       "help": 114
+       "help": 115
       }
      ],
      "options": [
@@ -3202,11 +3220,11 @@
      "command": "cad kicad_sch export",
      "summary": "write it with KiCad: a pdf, an svg per sheet, the netlist or a BOM, into a folder",
      "usage": "cad kicad_sch export --to {pdf,svg,netlist,bom} --out DIR [--json] SCHEMATIC",
-     "description": 115,
+     "description": 116,
      "arguments": [
       {
        "name": "SCHEMATIC",
-       "help": 116
+       "help": 117
       }
      ],
      "options": [
@@ -3215,7 +3233,7 @@
         "--to"
        ],
        "metavar": "{pdf,svg,netlist,bom}",
-       "help": 117,
+       "help": 118,
        "choices": [
         "pdf",
         "svg",
@@ -3230,14 +3248,14 @@
         "--out"
        ],
        "metavar": "DIR",
-       "help": 108,
+       "help": 109,
        "required": true
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 109
+       "help": 110
       }
      ]
     },
@@ -3245,11 +3263,11 @@
      "command": "cad kicad_sch snapshot",
      "summary": "draw one sheet flat, as KiCad's schematic editor shows it, into a PNG",
      "usage": "cad kicad_sch snapshot SRC OUT.png [options] | --job PACKET [SRC] [options]",
-     "description": 118,
+     "description": 119,
      "arguments": [
       {
        "name": "SRC",
-       "help": 119,
+       "help": 120,
        "optional": true
       },
       {
@@ -3353,13 +3371,13 @@
         "--sheet"
        ],
        "metavar": "PATH",
-       "help": 120
+       "help": 121
       },
       {
        "flags": [
         "--border"
        ],
-       "help": 121
+       "help": 122
       }
      ]
     },
@@ -3367,15 +3385,15 @@
      "command": "cad kicad_sch inspect",
      "summary": "what the schematic holds: its sheets, parts and nets; with a ref, what that names",
      "usage": "cad kicad_sch inspect [--json] SCHEMATIC [REF]",
-     "description": 122,
+     "description": 123,
      "arguments": [
       {
        "name": "SCHEMATIC",
-       "help": 116
+       "help": 117
       },
       {
        "name": "REF",
-       "help": 123,
+       "help": 124,
        "optional": true
       }
      ],
@@ -3384,7 +3402,7 @@
        "flags": [
         "--json"
        ],
-       "help": 109
+       "help": 110
       }
      ]
     },
@@ -3392,11 +3410,11 @@
      "command": "cad kicad_sch erc",
      "summary": "KiCad's electrical rules check: errors fail it, warnings are said",
      "usage": "cad kicad_sch erc [--json] SCHEMATIC",
-     "description": 124,
+     "description": 125,
      "arguments": [
       {
        "name": "SCHEMATIC",
-       "help": 125
+       "help": 126
       }
      ],
      "options": [
@@ -3419,15 +3437,15 @@
      "command": "cad gsl export",
      "summary": "write its mesh as a GLB, an STL or a 3MF, with values for its names: the mesh validate checks, written only once it has passed, and kept, so the same model and values are meshed once",
      "usage": "cad gsl export [--define DEFINE] [--depth DEPTH] [--strict] [--verbose] [--json] PATH OUT",
-     "description": 126,
+     "description": 127,
      "arguments": [
       {
        "name": "PATH",
-       "help": 127
+       "help": 128
       },
       {
        "name": "OUT",
-       "help": 128
+       "help": 129
       }
      ],
      "options": [
@@ -3436,7 +3454,7 @@
         "--define"
        ],
        "metavar": "DEFINE",
-       "help": 129,
+       "help": 130,
        "repeatable": true
       },
       {
@@ -3444,19 +3462,19 @@
         "--depth"
        ],
        "metavar": "DEPTH",
-       "help": 130
+       "help": 131
       },
       {
        "flags": [
         "--strict"
        ],
-       "help": 102
+       "help": 103
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 104
+       "help": 105
       },
       {
        "flags": [
@@ -3473,7 +3491,7 @@
      "arguments": [
       {
        "name": "SRC",
-       "help": 131,
+       "help": 132,
        "optional": true
       },
       {
@@ -3577,7 +3595,7 @@
         "--define"
        ],
        "metavar": "NAME=NUMBER",
-       "help": 132,
+       "help": 133,
        "repeatable": true
       },
       {
@@ -3585,7 +3603,7 @@
         "--depth"
        ],
        "metavar": "N",
-       "help": 133
+       "help": 134
       }
      ]
     },
@@ -3593,11 +3611,11 @@
      "command": "cad gsl validate",
      "summary": "mesh it with gsl and check the mesh against the field: it compiles, it is closed and manifold, it points outward, it stops short of the @scene box, and its volume is the field's",
      "usage": "cad gsl validate [--mesh MESH] [--define DEFINE] [--depth DEPTH] [--strict] [--verbose] [--json] PATH",
-     "description": 134,
+     "description": 135,
      "arguments": [
       {
        "name": "PATH",
-       "help": 135
+       "help": 136
       }
      ],
      "options": [
@@ -3606,14 +3624,14 @@
         "--mesh"
        ],
        "metavar": "MESH",
-       "help": 136
+       "help": 137
       },
       {
        "flags": [
         "--define"
        ],
        "metavar": "DEFINE",
-       "help": 129,
+       "help": 130,
        "repeatable": true
       },
       {
@@ -3621,19 +3639,19 @@
         "--depth"
        ],
        "metavar": "DEPTH",
-       "help": 130
+       "help": 131
       },
       {
        "flags": [
         "--strict"
        ],
-       "help": 102
+       "help": 103
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 104
+       "help": 105
       },
       {
        "flags": [
@@ -3647,11 +3665,11 @@
      "command": "cad gsl skill",
      "summary": "print gsl's reference: the language and an index of its library; with NAME a function or a package in full, with --grep TEXT every function whose name or description holds the text (gsl's own, as it is)",
      "usage": "cad gsl skill [ARG ...]",
-     "description": 137,
+     "description": 138,
      "arguments": [
       {
        "name": "ARG",
-       "help": 138,
+       "help": 139,
        "optional": true,
        "repeatable": true
       }
@@ -3661,11 +3679,11 @@
      "command": "cad gsl eval",
      "summary": "ask the model's field, with no mesh, the questions an ASK.json names: values, a proven box, a proof that a clearance holds, a volume; --help lists every op (gsl's own, as it is)",
      "usage": "cad gsl eval [ARG ...]",
-     "description": 139,
+     "description": 140,
      "arguments": [
       {
        "name": "ARG",
-       "help": 140,
+       "help": 141,
        "optional": true,
        "repeatable": true
       }
@@ -3684,11 +3702,11 @@
      "command": "cad mujoco check",
      "summary": "compile a MuJoCo model (an MJCF) with MuJoCo and check it: what MuJoCo refuses or warns of, the model-health checks, what collides as what, and the contact excludes",
      "usage": "cad mujoco check [--strict] [--verbose] [--json] PATH",
-     "description": 141,
+     "description": 142,
      "arguments": [
       {
        "name": "PATH",
-       "help": 142
+       "help": 143
       }
      ],
      "options": [
@@ -3696,13 +3714,13 @@
        "flags": [
         "--strict"
        ],
-       "help": 102
+       "help": 103
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 104
+       "help": 105
       },
       {
        "flags": [
@@ -3723,11 +3741,11 @@
      "command": "cad orcaslicer thumbnails",
      "summary": "write the thumbnails a printer's screen shows into a G-code: a picture, at the sizes and in the formats its thumbnails setting names",
      "usage": "cad orcaslicer thumbnails --image IMAGE [--size SIZE] [--json] PATH",
-     "description": 143,
+     "description": 144,
      "arguments": [
       {
        "name": "PATH",
-       "help": 144
+       "help": 145
       }
      ],
      "options": [
@@ -3736,7 +3754,7 @@
         "--image"
        ],
        "metavar": "IMAGE",
-       "help": 145,
+       "help": 146,
        "required": true
       },
       {
@@ -3744,7 +3762,7 @@
         "--size"
        ],
        "metavar": "SIZE",
-       "help": 146,
+       "help": 147,
        "repeatable": true
       },
       {
@@ -3763,7 +3781,7 @@
    "command": "cad cache",
    "summary": "cad's cache: dir, prune (what this release cannot use), clean (all of it)",
    "usage": "cad cache {dir,prune,clean} ...",
-   "description": 147,
+   "description": 148,
    "arguments": [
     {
      "name": "{dir,prune,clean} ...",
@@ -3779,29 +3797,29 @@
    "command": "cad cache dir",
    "summary": "print where cad's cache is",
    "usage": "cad cache dir",
-   "description": 148
+   "description": 149
   },
   {
    "command": "cad cache prune",
    "summary": "remove what this release of cad cannot use",
    "usage": "cad cache prune",
-   "description": 149
+   "description": 150
   },
   {
    "command": "cad cache clean",
    "summary": "remove all of cad's cache; cad makes it again as it needs it",
    "usage": "cad cache clean",
-   "description": 150
+   "description": 151
   },
   {
    "command": "cad delete",
    "summary": "delete documents: record, cached document, the engine's copy",
    "usage": "cad delete [--dry-run] [--yes] [--json] DOC [DOC ...]",
-   "description": 151,
+   "description": 152,
    "arguments": [
     {
      "name": "DOC",
-     "help": 152,
+     "help": 153,
      "repeatable": true
     }
    ],
@@ -3810,20 +3828,20 @@
      "flags": [
       "--dry-run"
      ],
-     "help": 153
+     "help": 154
     },
     {
      "flags": [
       "-y",
       "--yes"
      ],
-     "help": 154
+     "help": 155
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 155
+     "help": 156
     }
    ]
   },
@@ -3831,19 +3849,19 @@
    "command": "cad doctor",
    "summary": "report this cad, its folders, its kernel and the server; it changes nothing",
    "usage": "cad doctor [--check] [--json]",
-   "description": 156,
+   "description": 157,
    "options": [
     {
      "flags": [
       "--check"
      ],
-     "help": 157
+     "help": 158
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 158
+     "help": 159
     }
    ]
   },
@@ -3851,13 +3869,13 @@
    "command": "cad mcp",
    "summary": "serve the CAD app to the agent app that starts it, over MCP on stdin and stdout",
    "usage": "cad mcp",
-   "description": 159
+   "description": 160
   },
   {
    "command": "cad plugin",
    "summary": "the plugin in your agent apps: `install` puts it in or updates it; `update auto`: whether cad's updates update it too",
    "usage": "cad plugin {install} ...",
-   "description": 160,
+   "description": 161,
    "arguments": [
     {
      "name": "{install} ...",
@@ -3872,7 +3890,7 @@
    "command": "cad plugin install",
    "summary": "install the plugin in every agent app found on this computer, or update it there",
    "usage": "cad plugin install",
-   "description": 161
+   "description": 162
   },
   {
    "command": "cad plugin update",
@@ -3891,7 +3909,7 @@
    "command": "cad plugin update auto",
    "summary": "show or change whether cad's updates update the plugin too",
    "usage": "cad plugin update auto [{status,on,off}]",
-   "description": 162,
+   "description": 163,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -3908,13 +3926,13 @@
    "command": "cad run",
    "summary": "run a script (or -m, -c) as uv run does, cad pinned at this device's release with the integrations its imports use",
    "usage": "cad run [uv run's options] SCRIPT.py [ARGS...] | -m MODULE [ARGS...] | -c CODE [ARGS...] | COMMAND [ARGS...]",
-   "description": 163
+   "description": 164
   },
   {
    "command": "cad server",
    "summary": "the cad server: start, stop, status",
    "usage": "cad server [--rotate-token] [--yes] {start,stop,status} ...",
-   "description": 164,
+   "description": 165,
    "arguments": [
     {
      "name": "{start,stop,status} ...",
@@ -3930,14 +3948,14 @@
      "flags": [
       "--rotate-token"
      ],
-     "help": 165
+     "help": 166
     },
     {
      "flags": [
       "-y",
       "--yes"
      ],
-     "help": 166
+     "help": 167
     }
    ]
   },
@@ -3945,20 +3963,20 @@
    "command": "cad server start",
    "summary": "start the cad server where it is not running",
    "usage": "cad server start [--port PORT] [--foreground]",
-   "description": 167,
+   "description": 168,
    "options": [
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 168
+     "help": 169
     },
     {
      "flags": [
       "--foreground"
      ],
-     "help": 169
+     "help": 170
     }
    ]
   },
@@ -3971,7 +3989,7 @@
      "flags": [
       "--json"
      ],
-     "help": 170
+     "help": 171
     }
    ]
   },
@@ -3984,7 +4002,7 @@
      "flags": [
       "--json"
      ],
-     "help": 171
+     "help": 172
     }
    ]
   },
@@ -3992,7 +4010,7 @@
    "command": "cad telemetry",
    "summary": "show or change the usage stats and crash reports CAD sends: status, on, off",
    "usage": "cad telemetry [{status,on,off}]",
-   "description": 172,
+   "description": 173,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -4009,7 +4027,7 @@
    "command": "cad update",
    "summary": "update cad now to the newest release; `update auto`: whether it does so itself",
    "usage": "cad update\ncad update auto [{status,on,off}]",
-   "description": 173,
+   "description": 174,
    "arguments": [
     {
      "name": "{auto} ...",
@@ -4023,7 +4041,7 @@
    "command": "cad update auto",
    "summary": "show or change whether cad updates itself: status, on, off",
    "usage": "cad update auto [{status,on,off}]",
-   "description": 174,
+   "description": 175,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -4040,11 +4058,11 @@
    "command": "cad viewer",
    "summary": "open a viewer page on the running cad server",
    "usage": "cad viewer [--host HOST] [--port PORT] [--json] [--no-open] [--dist DIST] [--api-only] [FILE ...]",
-   "description": 175,
+   "description": 176,
    "arguments": [
     {
      "name": "FILE",
-     "help": 176,
+     "help": 177,
      "optional": true,
      "repeatable": true
     }
@@ -4055,39 +4073,39 @@
       "--host"
      ],
      "metavar": "HOST",
-     "help": 177
+     "help": 178
     },
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 178
+     "help": 179
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 179
+     "help": 180
     },
     {
      "flags": [
       "--no-open"
      ],
-     "help": 180
+     "help": 181
     },
     {
      "flags": [
       "--dist"
      ],
      "metavar": "DIST",
-     "help": 181
+     "help": 182
     },
     {
      "flags": [
       "--api-only"
      ],
-     "help": 182
+     "help": 183
     }
    ]
   }
@@ -4152,6 +4170,7 @@
   "the folder a solve writes its results into, made when missing; a study's alone.",
   "the part whose faces the setup lists, by its name or ref, where the document holds several.",
   "also write ccx.inp, the input CalculiX solved (the finer solve's when there were two); a study's alone.",
+  "also write fixtures.vtu, loads.vtu, peak.vtu and scene.py beside result.vtu for ParaView; a study's alone.",
   "say every progress line and the timings on stderr. Without it a long solve still says how far it has got about every 10 s.",
   "Each joint's stops, found from the geometry: where its parts first meet another part.",
   "the document: a .step or .xbf, or a model's document id the engine holds (cad model ranges), or the handle its call returns.",

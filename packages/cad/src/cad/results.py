@@ -335,6 +335,15 @@ class FeaResult(CheckResult):
         return self._written("ccx.inp")
 
     @property
+    def paraview(self) -> tuple[Path, ...]:
+        """``fixtures.vtu``, ``loads.vtu``, ``peak.vtu`` and ``scene.py``, where the solve was asked for ParaView files."""
+        return tuple(
+            found
+            for name in ("fixtures.vtu", "loads.vtu", "peak.vtu", "scene.py")
+            if (found := self._written(name))
+        )
+
+    @property
     def solved(self) -> bool:
         """Whether this is a solve's result: a study ran and its results were written."""
         return self.folder is not None

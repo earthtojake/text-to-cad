@@ -18,7 +18,7 @@ from pathlib import Path
 
 from tests.python.support.fea_fixtures import (
     notes, kinds,
-    class_directory, glb_array, glb_attribute_names, glb_extras, needs_fea, quiet, reported, solve,
+    class_directory, glb_array, glb_attribute_names, glb_extras, needs_fea, quiet, read_vtu, reported, solve,
 )
 from tests.python.support.fea_fixtures import AL6061_NUMBERS, STEEL_NUMBERS  # noqa: E402
 
@@ -716,6 +716,24 @@ class SolveAssemblyTest(unittest.TestCase):
         self.assertEqual(extras["weakest_part_peak_MPa"], summary["weakest_part_peak_MPa"])
         self.assertEqual(extras["safety_factor"], summary["safety_factor"])
         self.assertEqual(extras["max_displacement_mm"], summary["max_displacement_mm"])
+
+    def test_the_assembly_vtu_has_quadratic_elements_part_cells_and_boundary_forces(self):
+        import numpy as np
+
+        vtu = read_vtu(self.mixed.vtu)
+        summary = self.mixed.measurements
+        mesh = summary["mesh"]
+        self.assertEqual((vtu["n_points"], vtu["n_cells"]), (mesh["nodes"], mesh["elements"]))
+        self.assertTrue((vtu["types"] == 24).all())
+        self.assertEqual(set(vtu["cell_data"]["part"].tolist()), {0, 1})
+        self.assertEqual(len(vtu["cell_data"]["part"]), mesh["elements"])
+        self.assertAlmostEqual(float(vtu["point_data"]["von_mises"].max()), summary["max_von_mises_MPa"], delta=1e-3)
+        held = vtu["point_data"]["held"]
+        self.assertTrue((held[vtu["points"][:, 2] > 1e-6] == 0).all())
+        self.assertGreater(int((held == 3).sum()), 0)
+        for col in range(3):
+            self.assertAlmostEqual(float(vtu["point_data"]["load_N"][:, col].sum()), summary["applied_force_N"][col], delta=1e-2)
+            self.assertAlmostEqual(float(vtu["point_data"]["reaction_N"][:, col].sum()), summary["reaction_force_N"][col], delta=1e-2)
 
     def test_the_glb_connection_lists_the_interface_faces_of_both_sides(self):
         extras = glb_extras(self.mixed.glb)

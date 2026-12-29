@@ -185,6 +185,41 @@ def glb_array(path: Path, name: str, width: int = 1):
     return data.reshape(-1, width).astype(float)
 
 
+def read_vtu(path: Path) -> dict:
+    """Decode a binary VTK XML UnstructuredGrid (.vtu) written by cad."""
+    import base64
+    import xml.etree.ElementTree as ET
+    import numpy as np
+
+    dtypes = {"Float64": "<f8", "Float32": "<f4", "Int64": "<i8", "Int32": "<i4", "UInt8": "<u1"}
+
+    def decode(el: ET.Element):
+        raw = base64.b64decode(el.text or "")
+        (size,) = struct.unpack_from("<Q", raw, 0)
+        arr = np.frombuffer(raw[8:8 + size], dtype=dtypes[el.attrib["type"]]).copy()
+        comp = int(el.attrib.get("NumberOfComponents", "1"))
+        return arr.reshape(-1, comp) if comp > 1 else arr
+
+    root = ET.fromstring(Path(path).read_text(encoding="utf-8"))
+    piece = root.find("./UnstructuredGrid/Piece")
+    assert piece is not None
+    points = piece.find("./Points/DataArray")
+    assert points is not None
+    cells = {el.attrib["Name"]: decode(el) for el in piece.findall("./Cells/DataArray")}
+    point_data = {el.attrib["Name"]: decode(el) for el in piece.findall("./PointData/DataArray")}
+    cell_data = {el.attrib["Name"]: decode(el) for el in piece.findall("./CellData/DataArray")}
+    return {
+        "n_points": int(piece.attrib["NumberOfPoints"]),
+        "n_cells": int(piece.attrib["NumberOfCells"]),
+        "points": decode(points),
+        "connectivity": cells["connectivity"],
+        "offsets": cells["offsets"],
+        "types": cells["types"],
+        "point_data": point_data,
+        "cell_data": cell_data,
+    }
+
+
 # The PR's verbs by their earlier names, as the suites call them: each a use of the one operation.
 faces = setup
 parts = setup

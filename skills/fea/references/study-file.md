@@ -185,10 +185,15 @@ never mixes two solves. Beyond what SKILL.md's table says of each file:
   low, red high). Its vertices carry the raw fields as attributes (`_VON_MISES`, `_DISPLACEMENT`
   in glTF metres, `_FACE`, an assembly's `_PART`), and the mesh's `extras` say what each is, with
   the deformation scale, the face refs, the study and its checks.
-- `result.vtu`: VTK's unstructured grid, binary, which meshio, PyVista and ParaView read as it is.
+- `result.vtu`: VTK's unstructured grid, binary, holding 10-node quadratic tetrahedra with `von_mises`,
+  `displacement`, `load_N` (including body loads), `reaction_N` and `held` at every node (plus
+  cell `part` for assemblies), which meshio, PyVista and ParaView read as it is.
 - `stress.png`, `displacement.png`: each has a colour bar under it, from 0 to the field's peak.
 - `ccx.inp`: the nodes, the C3D10 elements, the materials, the supports and the nodal loads of
   the solve written (the finer one, where there were two).
+- `fixtures.vtu`, `loads.vtu`, `peak.vtu`, `scene.py`: written with `--paraview`; point datasets
+  for held nodes, loaded nodes plus resultant (`is_resultant == 1`) and peak von Mises node, with
+  a standalone ParaView Python script showing deformed stress and displacement views side by side.
 
 `result.json` is what `--json` prints: `ok`, `path`, `summary`, `findings` (each with its
 `severity`, `code`, `message`, `location` and `hint`), `written` (the files) and `measurements`.

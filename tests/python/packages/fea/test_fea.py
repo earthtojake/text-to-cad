@@ -11,6 +11,7 @@ to a temporary STEP; nothing under ``models/`` is read.
 
 from __future__ import annotations
 
+import ast
 import io
 import dataclasses
 import json
@@ -26,7 +27,8 @@ from types import SimpleNamespace
 
 from tests.python.support.fea_fixtures import (
     notes, kinds,
-    box_step, class_directory, ends, glb_array, glb_extras, needs_fea, quiet, read_glb, reported, setup, solve, value_error,
+    box_step, class_directory, ends, glb_array, glb_extras, needs_fea, quiet, read_glb, read_vtu, reported, setup,
+    solve, value_error,
 )
 from tests.python.support.fea_fixtures import AL6061_NUMBERS, AL7075_NUMBERS, PLA_NUMBERS, STEEL_NUMBERS  # noqa: E402
 
@@ -93,19 +95,9 @@ def _glb_peak_at(path: Path) -> list[float]:
 
 
 def _vtu_von_mises(path: Path) -> "tuple[np.ndarray, np.ndarray]":
-    """The VTU's corner-node positions (N, 3) and von Mises (N,)."""
-    import numpy as np
-
-    import base64
-
-    vtu = path.read_text(encoding="utf-8")
-
-    def block(marker: str) -> np.ndarray:  # binary, base64 of a UInt64 byte count and the float64s
-        start = vtu.index(">", vtu.index(marker) + len(marker)) + 1
-        raw = base64.b64decode(vtu[start:vtu.index("</DataArray>", start)])
-        return np.frombuffer(raw[8:], dtype="<f8")
-
-    return block("<Points><DataArray").reshape(-1, 3), block('Name="von_mises"')
+    """The VTU's node positions (N, 3) and von Mises (N,)."""
+    vtu = read_vtu(path)
+    return vtu["points"], vtu["point_data"]["von_mises"]
 
 
 BASE = {"material": STEEL_NUMBERS, "fixtures": [{"faces": ["face 1"]}], "loads": [{"faces": ["face 2"], "type": "force", "vector_N": [1, 0, 0]}]}
@@ -344,7 +336,7 @@ class Cantilever(unittest.TestCase):
         self.assertAlmostEqual(self.result.measurements["safety_factor"], STEEL.yield_strength / peak, places=2)
 
     def test_the_top_fibre_stress_a_quarter_along_matches_my_over_i(self):
-        # Probe the VTU: von Mises at the corner nodes on the top face near x = L/4.
+        # Probe the VTU: von Mises at the nodes on the top face near x = L/4.
         import numpy as np
 
         xyz, values = _vtu_von_mises(self.result.vtu)
@@ -356,8 +348,9 @@ class Cantilever(unittest.TestCase):
     def test_the_results_are_the_folders_files_and_the_json_is_the_answer(self):
         names = ["result.json", "result.glb", "result.vtu"]
         self.assertEqual([path.name for path in self.result.written], names)
-        self.assertEqual((self.result.folder, self.result.glb, self.result.vtu, self.result.deck, self.result.pictures),
-                         (self.out, self.out / "result.glb", self.out / "result.vtu", None, ()))
+        self.assertEqual((self.result.folder, self.result.glb, self.result.vtu, self.result.deck,
+                          self.result.paraview, self.result.pictures),
+                         (self.out, self.out / "result.glb", self.out / "result.vtu", None, (), ()))
         # The files asked for, and nothing beside them: no staging folder is left behind.
         self.assertEqual(sorted(path.name for path in self.out.iterdir()), sorted(names))
         said = reported(self.result)
@@ -368,13 +361,35 @@ class Cantilever(unittest.TestCase):
         self.assertEqual(said["measurements"]["mesh"]["order"], 2)
         self.assertEqual(reported(FeaResult.from_data(said)), said)
 
-    def test_the_vtu_is_the_volume_with_its_fields_at_the_corner_nodes(self):
+    def test_the_vtu_is_the_quadratic_volume_with_boundary_conditions_and_loads(self):
         import numpy as np
 
-        xyz, values = _vtu_von_mises(self.result.vtu)
-        self.assertEqual(len(xyz), len(values))
-        # The corner nodes alone: the reported peak, which counts the mid-edge nodes too, is at least theirs.
-        self.assertLessEqual(float(values.max()), self.result.measurements["max_von_mises_MPa"] + 1e-3)
+        vtu = read_vtu(self.result.vtu)
+        xyz = vtu["points"]
+        values = vtu["point_data"]["von_mises"]
+        disp = vtu["point_data"]["displacement"]
+        load_n = vtu["point_data"]["load_N"]
+        react_n = vtu["point_data"]["reaction_N"]
+        held = vtu["point_data"]["held"]
+        mesh = self.result.measurements["mesh"]
+
+        self.assertEqual((vtu["n_points"], vtu["n_cells"]), (mesh["nodes"], mesh["elements"]))
+        self.assertTrue((vtu["types"] == 24).all())
+        self.assertEqual(len(vtu["connectivity"]), 10 * mesh["elements"])
+        self.assertEqual(vtu["offsets"][0], 10)
+        # All nodes (corners and mid-edge nodes): VTU peak matches result.json directly.
+        self.assertAlmostEqual(float(values.max()), self.result.measurements["max_von_mises_MPa"], delta=1e-3)
+        self.assertAlmostEqual(float(np.linalg.norm(disp, axis=1).max()),
+                               self.result.measurements["max_displacement_mm"], delta=1e-6)
+        self.assertEqual(held.dtype, np.int32)
+        self.assertTrue(((held == 0) | (held == 3)).all())
+        self.assertTrue(np.allclose(xyz[held == 3, 0], 0.0, atol=1e-6))
+        self.assertTrue((held[xyz[:, 0] > 1e-6] == 0).all())
+        self.assertTrue(np.allclose(load_n[xyz[:, 0] < LENGTH - 1e-6], 0.0, atol=1e-12))
+        self.assertTrue(np.allclose(react_n[held == 0], 0.0, atol=1e-12))
+        for col in range(3):
+            self.assertAlmostEqual(float(load_n[:, col].sum()), self.result.measurements["applied_force_N"][col], delta=1e-3)
+            self.assertAlmostEqual(float(react_n[:, col].sum()), self.result.measurements["reaction_force_N"][col], delta=1e-3)
         # Inside the bar too, not only its skin.
         inside = (np.abs(xyz[:, 1]) < WIDTH / 2 - 0.1) & (np.abs(xyz[:, 2]) < HEIGHT / 2 - 0.1)
         self.assertTrue(inside.any())
@@ -579,6 +594,7 @@ class Cantilever(unittest.TestCase):
         self.assertIn("is a file", value_error(self, solve, self.step, self.out / "result.json", self.study))
         self.assertIn("give --out DIR", value_error(self, solve, self.step, None, self.study))
         self.assertIn("--deck is a solve's", value_error(self, setup, self.step, deck=True))
+        self.assertIn("--paraview is a solve's", value_error(self, setup, self.step, paraview=True))
 
     def test_the_deck_kept_is_the_input_calculix_solved(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -597,6 +613,64 @@ class Cantilever(unittest.TestCase):
             # Solved again without it, the folder holds no deck of an earlier solve.
             solve(self.step, out, self.study)
             self.assertFalse(deck.exists())
+
+    def test_paraview_writes_helpers_and_is_cleaned_up_on_next_solve(self):
+        import numpy as np
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "pv"
+            result = solve(self.step, out, self.study, paraview=True)
+            names = ("fixtures.vtu", "loads.vtu", "peak.vtu", "scene.py")
+            self.assertEqual(result.paraview, tuple(out / name for name in names))
+            for path in result.paraview:
+                self.assertTrue(path.is_file(), path)
+
+            fixtures = read_vtu(out / "fixtures.vtu")
+            self.assertTrue((fixtures["types"] == 1).all())
+            self.assertTrue((fixtures["point_data"]["held"] == 3).all())
+            self.assertTrue(np.allclose(fixtures["points"][:, 0], 0.0, atol=1e-6))
+            for col in range(3):
+                self.assertAlmostEqual(float(fixtures["point_data"]["reaction_N"][:, col].sum()),
+                                       result.measurements["reaction_force_N"][col], delta=1e-3)
+
+            loads = read_vtu(out / "loads.vtu")
+            self.assertTrue((loads["types"] == 1).all())
+            is_res = loads["point_data"]["is_resultant"]
+            self.assertEqual(int((is_res == 1).sum()), 1)
+            self.assertTrue(np.allclose(loads["points"][:, 0], LENGTH, atol=1e-6))
+            for col in range(3):
+                self.assertAlmostEqual(float(loads["point_data"]["load_N"][:, col].sum()),
+                                       result.measurements["applied_force_N"][col], delta=1e-3)
+                self.assertAlmostEqual(float(loads["point_data"]["resultant_N"][:, col].sum()),
+                                       result.measurements["applied_force_N"][col], delta=1e-3)
+
+            peak = read_vtu(out / "peak.vtu")
+            self.assertEqual((peak["n_points"], peak["n_cells"]), (1, 1))
+            self.assertAlmostEqual(float(peak["point_data"]["von_mises"][0]),
+                                   result.measurements["max_von_mises_MPa"], delta=1e-3)
+            self.assertTrue(np.allclose(peak["points"][0], result.measurements["max_von_mises_at_mm"], atol=1e-3))
+
+            scene = (out / "scene.py").read_text(encoding="utf-8")
+            tree = ast.parse(scene)
+            imported = [
+                alias.name
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Import)
+                for alias in node.names
+            ] + [
+                node.module
+                for node in ast.walk(tree)
+                if isinstance(node, ast.ImportFrom) and node.module
+            ]
+            self.assertFalse(any(name == "cad" or name.startswith("cad.") for name in imported), imported)
+            for token in ("result.vtu", "fixtures.vtu", "loads.vtu", "peak.vtu", "von_mises", "displacement", "ThresholdMethod"):
+                self.assertIn(token, scene)
+
+            # Solved again without --paraview: stale ParaView helper files are removed atomically.
+            again = solve(self.step, out, self.study)
+            self.assertEqual(again.paraview, ())
+            for name in names:
+                self.assertFalse((out / name).exists(), name)
 
     def test_a_model_is_studied_from_an_xbf_of_it_and_named_by_its_document_id(self):
         import cad
