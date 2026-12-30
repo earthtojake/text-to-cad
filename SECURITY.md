@@ -92,7 +92,8 @@ listens where it did, the token is the same, and it admits the same credentials;
 --api-only --json` prints the token, as before. Whatever your proxy forwards, whoever it admits can do
 what a link can, so let through only what you mean to offer. Behind the setting, `GET /api/v1/local/link`
 issues no link (`{}`): a page's own **Copy link** and the address it keeps carry no token, only its bare
-address under the deployment's origin and sub-path.
+address under the deployment's origin and sub-path. [Behind your own proxy](docs/install.md#behind-your-own-proxy)
+has the deployment steps.
 
 **The credentials are the boundary.** Whoever holds the token, a link, or a session cookie can read any CAD file on your machine by its path, list
 folders, export, and use every Viewer action. So keep links private: treat a

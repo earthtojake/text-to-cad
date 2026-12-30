@@ -560,3 +560,84 @@ sudo apt install libgl1
 
 The viewer link cad prints in the WSL terminal opens in the Windows browser: WSL 2 forwards
 localhost, so the link works as it is.
+
+## Behind your own proxy
+
+When cad runs on a machine the person is not at — a container, a remote IDE, a shared host — put
+your own reverse proxy in front of the viewer. cad keeps listening on `127.0.0.1` and refuses any
+`Host` that is not a local name, so the proxy is the way in.
+
+Set `CAD_VIEWER_URL` in the server's environment before `cad server start` — the shell, a service
+unit's `Environment=`, or a container's:
+
+```bash
+export CAD_VIEWER_URL=https://cad.example.com/cad-viewer
+cad server stop
+cad server start
+```
+
+In PowerShell, set `$env:CAD_VIEWER_URL` the same way first. The value is an http(s) origin with an
+optional path; a query, a fragment, a user name or password, a space, or anything else that is no
+http(s) address with a host is refused where the engine binds, and the server does not start. A
+trailing `/` is dropped. The engine reads the setting when it binds: restart the server after
+changing it.
+
+Where it is set, every page address cad prints or opens is at that address and carries no
+`?token=`: `cad run`'s `view:` line, `cad viewer` and its `--json`, `cad_show` and a CAD app card's
+page. `GET /api/v1/local/link` answers `{}`, and **Copy link** copies the bare
+address. The engine writes the path into every HTML page as its `<base href>`, and the client builds
+its API and asset addresses under it: the proxy strips the prefix and forwards the rest unchanged.
+With no path, the page is served as built, at `/`. The bind, the token and the credentials the
+engine admits stay as they are; `cad viewer --api-only --json` still prints the token, for a
+development proxy on this machine alone.
+
+The proxy must:
+
+- admit the person by its own login, for pages and API calls alike: the page address is no longer a
+  credential, and the person it admits has a link's full reach ([SECURITY.md](../SECURITY.md));
+- send `Authorization: Bearer <token>` on every upstream request. Read `<state>/engines/token` for
+  each request (strip its newline), as the user that runs cad; `<state>` is the data folder
+  `cad doctor` prints. A token rotation then needs no proxy restart. Never put the token in a page,
+  a URL or a log;
+- send a local `Host` — `127.0.0.1:<port>` or `localhost:<port>`. The engine refuses any other
+  with `403 Host is not a local name`. The port is the `serving` address `cad server status` prints
+  (3245 until another program holds it);
+- strip the mount prefix: `/<prefix>/<id>` upstream as `/<id>`, `/<prefix>/` as `/`;
+- hide the engine's `Set-Cookie` and drop the browser's `Cookie` upstream, so the browser carries
+  only the proxy's own session;
+- forward the browser's `x-cad-viewer` (`1`) and `content-type` on writes: the engine refuses a
+  write without the custom header.
+
+With your login setting `$cad_token` for the request (an `auth_request` service returning it to
+`auth_request_set`, or a gateway of your own), nginx forwards like this (replace 3245 with the
+serving port `cad server status` prints):
+
+```nginx
+location = /cad-viewer { return 301 /cad-viewer/; }
+
+location /cad-viewer/ {
+    proxy_pass http://127.0.0.1:3245/;          # the trailing / strips /cad-viewer
+    proxy_set_header Host 127.0.0.1:3245;       # the engine refuses any other Host
+    proxy_set_header Authorization "Bearer $cad_token";
+    proxy_set_header Cookie "";
+    proxy_hide_header Set-Cookie;
+    proxy_read_timeout 60s;                     # longer than the page's 25 s version poll (?wait=25)
+}
+```
+
+Whoever gets through can do what a link can, so forward only what you mean to offer. As a starting
+point, a proxy that only shows one document the engine holds, read-only, allows only `GET` and
+`HEAD` on the page `/<id>`, `/assets/**`, `/api/v1/server`, `/api/v1/settings`, `/api/v1/look`,
+`/api/v1/look/environment`, `/api/v1/documents/<id>`, `/api/v1/documents/<id>/version` (a long poll:
+keep the read timeout above its `?wait=`), `/api/v1/local/link` (it answers `{}` here),
+and, under `/api/v1/documents/<kind>/<id>`, its `structure`, `parts/<key>`,
+`parts/<key>/(faces|edges|vertices)/<ordinal>` and `parts/<key>/groups`, and allows
+`POST /api/v1/documents` with `{"id": "<uuid>"}` as its body alone, the one write: a
+`{"path": ...}` body asks the engine to read that file on its machine by path. Refuse the document
+list and its path queries, the rest of `local/**`, exports, Parameters saves and every other write.
+These routes belong to the viewer the engine ships: check the list against the engine you run and
+the requests a real page makes.
+
+To check: after the restart, `cad viewer --no-open <file>` prints the public address with no
+`token`, and `cad run` prints it on its `view:` line; open it through the proxy and the model, its
+parts and **Copy link** work; the same address without your login is refused by your proxy.
