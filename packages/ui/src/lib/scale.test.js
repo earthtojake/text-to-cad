@@ -6,7 +6,9 @@ import { DESKTOP_SCALE, PHONE_SCALE } from "./scale.js";
 
 // The script's numbers are the stylesheet's tokens: a desktop's `:root`, and the ONE phone switch.
 test("the scale's numbers in script are the stylesheet's tokens, a desktop's and a phone's", () => {
-  const css = readFileSync(new URL("../styles/globals.css", import.meta.url), "utf8");
+  // The stylesheet's line endings are the checkout's (CRLF on Windows); the selectors below are
+  // written with "\n", so read it as one spelling.
+  const css = readFileSync(new URL("../styles/globals.css", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   const block = selector => css.slice(css.indexOf(selector)).split("}")[0];
   const desktop = block(":root {\n  --cad-text-tiny"), phone = block(':root:has([data-viewer-layout="mobile"]:not([data-offscreen-picture] *)) {');
   const names = { control: "control", iconButton: "icon-button", row: "row", rowSm: "row-sm", glyph: "glyph", glyphSm: "glyph-sm", pad: "pad", step: "step", radiusControl: "radius-control",

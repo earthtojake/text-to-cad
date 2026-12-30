@@ -192,8 +192,11 @@ const settle = page => page.evaluate(() => new Promise(resolve => requestAnimati
 // track, a box, and the last piece of a line in the right half (a row's last action, a value's unit, the head's last
 // icon), but a word a button or a box holds, whose box stands on the line.
 const LEVEL = 10, NAME = 16;
+// A measure lands on its line to within half a pixel: the box a font draws is the platform's, and Windows' metrics
+// put a text's left 0.23px past the line where Linux' put it on it (the head's "Parts", 16.734375 against 16).
+const NEAR = 1;
 function offInset({ clientWidth, items }) {
-  const right = clientWidth - INSET, near = (value, line) => Math.abs(value - line) <= 0.5;
+  const right = clientWidth - INSET, near = (value, line) => Math.abs(value - line) <= NEAR;
   const off = [];
   for (const item of items) {
     const level = INSET + LEVEL * item.depth;
