@@ -845,8 +845,9 @@ it("Preview's Display is pressed while its card is open and a second press close
   expect([button().getAttribute('aria-pressed'), previewSettings() !== null]).toEqual(['true', true]);
   expect(previewSettings()!.closest('[data-settings-card-slide]')!.className).toContain(PANEL_PEEK_IN_RIGHT_CLASS);
   await user.click(button());
-  expect([button().getAttribute('aria-pressed'), previewSettings(), out()!.hasAttribute('inert'), out()!.className]).toEqual(['false', null, true,
-    expect.stringContaining(PANEL_PEEK_OUT_RIGHT_CLASS)]);
+  // The slide's own node is a render behind the press, so the state it is read in is awaited, not assumed.
+  await waitFor(() => expect([button().getAttribute('aria-pressed'), previewSettings(), out()!.hasAttribute('inert'), out()!.className]).toEqual(['false', null, true,
+    expect.stringContaining(PANEL_PEEK_OUT_RIGHT_CLASS)]));
   await waitFor(() => expect(document.querySelector('[data-preview-panel]')).toBeNull());
   // Its own X closes it too, and the button is no longer pressed.
   await user.click(button());
