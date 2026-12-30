@@ -18,7 +18,7 @@ export function formatNumber(value, digits = 2) {
   if (!Number.isFinite(numeric)) {
     return "—";
   }
-  return numeric.toLocaleString(undefined, { maximumFractionDigits: digits });
+  return numeric.toLocaleString('en-US', { maximumFractionDigits: digits });
 }
 
 // One row of a detail's facts grid (`ItemDetail.jsx`'s `<dl>`, two columns): the label, muted, in the

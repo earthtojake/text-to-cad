@@ -59,7 +59,7 @@ export function xbfMeasurementRows(kind, facts, t = english) {
 const significant = value => {
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return "—";
-  return numeric.toLocaleString(undefined, Math.abs(numeric) >= 1000 ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: 3 });
+  return numeric.toLocaleString("en-US", Math.abs(numeric) >= 1000 ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: 3 });
 };
 // A unit a step up once the number would pass four figures in the smaller one.
 const scaled = (value, steps) => {
