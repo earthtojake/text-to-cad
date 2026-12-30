@@ -128,7 +128,7 @@ for (const root of files.filter(file => ['packages/ui/', 'apps/web/', 'apps/mcp/
   const seen = new Set();
   function checkBrowser(file) {
     if (seen.has(file)) return; seen.add(file);
-    if (nodeModules.has(file)) errors.push(`${path.relative(repo, root)} reaches Node-only ${path.relative(repo, file)}`);
+    if (nodeModules.has(file)) errors.push(`${repoPath(root)} reaches Node-only ${repoPath(file)}`);
     for (const dependency of edges.get(file) || []) checkBrowser(dependency);
   }
   checkBrowser(root);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -9,6 +9,9 @@ import { fileURLToPath } from "node:url";
 // or a container query — never the window's `sm:`/`md:` breakpoints. Document content
 // (markdown, code) keeps its own content styles and is not chrome.
 const root = fileURLToPath(new URL(".", import.meta.url));
+// `relative` spells a path with the platform's separator; the lists below are written with "/", so
+// the same names have to hold on Windows too (`scripts/test/check-dependencies.mjs`'s `repoPath`).
+const repoPath = file => relative(root, file).split(sep).join("/");
 const CHROME = ["file-viewer", "host", "primitives", "loading", "annotation", "library", "cad-viewer", "renderers/kit", "renderers/glb", "renderers/mesh", "renderers/dxf",
   "renderers/board", "renderers/workspace"];
 const sources = dir => readdirSync(dir).flatMap(name => {
@@ -23,7 +26,7 @@ test("viewer chrome uses the type scale and the viewer breakpoint, never window 
   const found = [];
   for (const dir of CHROME) for (const file of sources(join(root, dir))) {
     readFileSync(file, "utf8").split("\n").forEach((line, index) => {
-      if (WINDOW_BREAKPOINT.test(line) || PIXEL_FONT_SIZE.test(line)) found.push(`${relative(root, file)}:${index + 1}: ${line.trim().slice(0, 120)}`);
+      if (WINDOW_BREAKPOINT.test(line) || PIXEL_FONT_SIZE.test(line)) found.push(`${repoPath(file)}:${index + 1}: ${line.trim().slice(0, 120)}`);
     });
   }
   assert.deepEqual(found, []);
@@ -42,9 +45,9 @@ const SCROLL_REGIONS = ["renderers/kit/tools/ToolPanel.jsx", "primitives/dropdow
 test("every scroll region in the viewer's chrome is the ScrollArea primitive, never a native scroller", () => {
   const found = [];
   for (const dir of [...CHROME, "renderers/xbf", "renderers/robot"]) for (const file of sources(join(root, dir))) {
-    if (PAGES.includes(relative(root, file))) continue;
+    if (PAGES.includes(repoPath(file))) continue;
     readFileSync(file, "utf8").split("\n").forEach((line, index) => {
-      if (NATIVE_SCROLLER.test(line) && !line.includes("[scrollbar-width:none]")) found.push(`${relative(root, file)}:${index + 1}: ${line.trim().slice(0, 120)}`);
+      if (NATIVE_SCROLLER.test(line) && !line.includes("[scrollbar-width:none]")) found.push(`${repoPath(file)}:${index + 1}: ${line.trim().slice(0, 120)}`);
     });
   }
   assert.deepEqual(found, []);
@@ -98,7 +101,7 @@ test("the type scale is three sizes and a heading on fixed line heights, a phone
   assert.deepEqual([...css.matchAll(/font-size:\s*\d[^;]*;/g)].map(([match]) => match), [], "no pixel or rem font size but the scale's variables");
   const found = [];
   for (const dir of [...CHROME, "renderers/xbf", "renderers/robot"]) for (const file of sources(join(root, dir))) {
-    if (/\btext-micro\b/.test(readFileSync(file, "utf8"))) found.push(relative(root, file));
+    if (/\btext-micro\b/.test(readFileSync(file, "utf8"))) found.push(repoPath(file));
   }
   assert.deepEqual(found, []);
 });
@@ -158,7 +161,7 @@ const openingTag = (text, from) => {
 test("a panel row is padded by the row primitive alone: no list pads one, reads the old insets, or draws its own chevron", () => {
   const found = [];
   for (const file of sources(root)) {
-    const name = relative(root, file);
+    const name = repoPath(file);
     if (ROW_OWNERS.includes(name)) continue;
     const text = readFileSync(file, "utf8");
     if (ROW_CONSTANTS.test(text)) found.push(`${name}: ${text.match(ROW_CONSTANTS)[1]}`);
@@ -179,7 +182,7 @@ const SLIDER_OWNERS = ["renderers/kit/inspector/SliderField.jsx", "renderers/kit
 // Radix's slider under it, which only the primitive itself wraps.
 const SLIDER_IMPORT = /primitives\/slider(?:\.jsx)?["'/]|@radix-ui\/react-slider/;
 test("only the slider control and the scrubber import the slider primitive", () => {
-  const found = sources(root).map(file => relative(root, file))
+  const found = sources(root).map(file => repoPath(file))
     .filter(name => ![...SLIDER_OWNERS, "primitives/slider.jsx"].includes(name) && SLIDER_IMPORT.test(readFileSync(join(root, name), "utf8")));
   assert.deepEqual(found, []);
 });

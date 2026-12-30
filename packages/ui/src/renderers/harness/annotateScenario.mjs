@@ -21,6 +21,10 @@ const HIDDEN = '[data-cad-tool-groups], [data-nav-gizmo], [aria-label="View cube
 const RED = (r, g, b) => r > 200 && g < 100 && b > 50 && b < 150;
 const GREEN = (r, g, b) => g > 200 && r < 140 && b < 100;
 const NONE = 10;
+// How far the ink's middle may sit from where it sat before an undo and a redo: the stroke is drawn again
+// from the same points, but its edge is antialiased, and a software rasteriser spreads those edge pixels
+// differently from one frame to the next, which walks the middle of a small stroke a pixel or two.
+const CENTROID = 10;
 
 /**
  * @param {{ page: import('playwright').Page, pane: import('playwright').Locator, errors: string[],
@@ -67,12 +71,12 @@ export async function runAnnotateScenario({ page, pane, errors, update }) {
     return seen;
   };
   // The view reaches what `wanted` asks of its ink: screenshots until it does, failing with the last.
-  const until = async (what, wanted, timeout = 10000) => {
+  const until = async (what, wanted, timeout = 10000, note = () => '') => {
     const deadline = Date.now() + timeout;
     for (;;) {
       const seen = await ink();
       if (wanted(seen)) return seen;
-      if (Date.now() > deadline) assert.fail(`${what}: ${JSON.stringify(seen)}`);
+      if (Date.now() > deadline) assert.fail(`${what}: ${JSON.stringify(seen)}${note(seen)}`);
     }
   };
   const drag = async (from, to) => {
@@ -133,8 +137,14 @@ export async function runAnnotateScenario({ page, pane, errors, update }) {
     window.__annotateCamera = now;
     return resting;
   }, null, { polling: 100 });
-  const orbited = await until('the ink moves with the model',
-    seen => seen.red > 50 && Math.hypot(seen.x - stroke.x, seen.y - stroke.y) > 20);
+  // The ink at rest: the pan eases out, so its middle is read until two frames agree, and only then is it
+  // the reference a redo is held to.
+  let previous = null;
+  const orbited = await until('the ink moves with the model and comes to rest', seen => {
+    const still = previous !== null && Math.hypot(seen.x - previous.x, seen.y - previous.y) < 1;
+    previous = seen;
+    return seen.red > 50 && Math.hypot(seen.x - stroke.x, seen.y - stroke.y) > 20 && still;
+  });
   assert.ok(await moved(before) > 1e-3, 'a right drag moved the camera');
   const turned = Math.hypot(...(await eyeToTarget()).map((value, index) => value - facing[index]));
   assert.ok(turned < 1e-4 * Math.hypot(...facing), `a right drag pans, never turns the view: ${turned}`);
@@ -144,7 +154,8 @@ export async function runAnnotateScenario({ page, pane, errors, update }) {
   await page.keyboard.press('ControlOrMeta+KeyZ');
   await until('Undo removes the stroke', seen => seen.red < NONE);
   await page.keyboard.press('ControlOrMeta+Shift+KeyZ');
-  await until('Redo brings it back', seen => seen.red > 50 && Math.hypot(seen.x - orbited.x, seen.y - orbited.y) < 10);
+  await until('Redo brings it back', seen => seen.red > 50 && Math.hypot(seen.x - orbited.x, seen.y - orbited.y) < CENTROID,
+    10000, seen => ` (${Math.hypot(seen.x - orbited.x, seen.y - orbited.y).toFixed(2)}px from where it was)`);
 
   // Another colour for what is drawn next: a green rectangle beside the red stroke. Each drawing kind keeps its
   // own colour: the pen's is green now, and Shapes' is still the red it opened with until it is chosen too.

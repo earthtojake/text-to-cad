@@ -85,6 +85,6 @@ export function TreeFilterMatch({ text, query }) {
 export function TreeSearchStatus({ shown, total, hit = false }) {
   const { t } = useI18n();
   return <p role="status" className="px-[calc(var(--tree-row-pad,5px)-var(--tree-row-hang,0px))] py-1 text-muted-foreground" data-tree-status="" data-flat-panel-hit={hit ? '' : undefined}>
-    {total > shown ? t('tree.firstMatches', { shown, total: total.toLocaleString() }) : t(total === 1 ? 'tree.match' : 'tree.matches', { count: total })}
+    {total > shown ? t('tree.firstMatches', { shown, total: total.toLocaleString('en-US') }) : t(total === 1 ? 'tree.match' : 'tree.matches', { count: total })}
   </p>;
 }

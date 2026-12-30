@@ -12,7 +12,7 @@ import { english, useI18n } from "@cad/ui/i18n";
 const significant = value => {
   const number = Number(value);
   if (!Number.isFinite(number)) return "—";
-  return number.toLocaleString(undefined, Math.abs(number) >= 1000 ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: 3 });
+  return number.toLocaleString("en-US", Math.abs(number) >= 1000 ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: 3 });
 };
 // A mass in kg as a card shows it: kg, or g under 10 g.
 const massText = kg => (Math.abs(kg) >= 0.01 ? `${significant(kg)} kg` : `${significant(kg * 1e3)} g`);

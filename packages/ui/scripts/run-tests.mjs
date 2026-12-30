@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // Pure helpers and browser integration tests run in Node; React/editor unit tests use Vitest.
@@ -61,7 +61,7 @@ const browserConcurrency = Math.max(1, Number.parseInt(process.env.UI_BROWSER_TE
 const run = (files, concurrency) => files.length ? spawnSync(process.execPath, [
   "--test",
   `--test-concurrency=${concurrency}`,
-  "--import", path.join(packageRoot, "scripts/registerJsxLoader.mjs"),
+  "--import", pathToFileURL(path.join(packageRoot, "scripts/registerJsxLoader.mjs")).href,
   ...files,
 ], {
   cwd: packageRoot,

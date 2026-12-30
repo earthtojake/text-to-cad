@@ -314,7 +314,10 @@ test('an STL opens in Select, its one body the file: display settings, orbit, ho
   // browser's own stays off the canvas.
   await page.evaluate(() => {
     window.nativeMenu = [];
-    document.addEventListener('contextmenu', event => window.nativeMenu.push(event.defaultPrevented));
+    // In the capture phase: the menu the press opens stands under the pointer, and its own `contextmenu`
+    // handler stops the event there, so a listener on `document` in the bubble phase never sees it. The
+    // event is kept and read after the handlers have run, which is when `defaultPrevented` is settled.
+    document.addEventListener('contextmenu', event => window.nativeMenu.push(event), { capture: true });
   });
   await page.mouse.click(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2, { button: 'right' });
   // The press has reached the page, and a menu it opened would be up two frames on.
@@ -322,7 +325,7 @@ test('an STL opens in Select, its one body the file: display settings, orbit, ho
   await settle(page);
   // A file of one body hides it, as a part file's eye does; Isolate and Hide others need several.
   assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Copy Reference', 'Select', 'Hide', 'Zoom to fit', 'Zoom to selection']);
-  assert.deepEqual(await page.evaluate(() => window.nativeMenu), [true], 'the native menu is still prevented');
+  assert.deepEqual(await page.evaluate(() => window.nativeMenu.map(event => event.defaultPrevented)), [true], 'the native menu is still prevented');
   await page.keyboard.press('Escape');
   await page.getByRole('menu').waitFor({ state: 'detached' });
 

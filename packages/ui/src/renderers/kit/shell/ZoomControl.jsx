@@ -44,7 +44,7 @@ const ZOOM_BUTTON_CLASS = cn(DISPLAY_COLUMN_BUTTON_CLASS, DISPLAY_COLUMN_WORD_CL
 export default function ZoomPill({ zoom, style = null }) {
   const { t } = useI18n();
   const percent = useZoomPercent(zoom);
-  const shown = `${Math.round(percent).toLocaleString()}%`;
+  const shown = `${Math.round(percent).toLocaleString('en-US')}%`;
   return <div className={PILL_CLASS} style={style ?? viewCornerLayout().pill} data-zoom-pill="">
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
