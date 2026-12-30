@@ -83,7 +83,7 @@ when it restarts. Behind the credentials:
 server's machine), `CAD_VIEWER_URL` in the server's environment names the address your proxy serves the
 viewer at, an http or https origin with an optional path (`https://cad.example.com/cad-viewer`; a query,
 a fragment or a user name is refused when the server starts to serve). Every page address text-to-cad
-then prints or opens is at that address and carries **no link**: a build's `view:` line, `cad serve`'s,
+then prints or opens is at that address and carries **no link**: a build's `view:` line,
 `cad viewer` (and its `--json`, which then names no `token`), `cad_show`'s and a CAD app card's page. So
 nothing handed to a person, a chat or a log is a credential, and your proxy must supply one: it admits
 the person by its own login and sends the server the token (`engines/token`; read it per request, and a

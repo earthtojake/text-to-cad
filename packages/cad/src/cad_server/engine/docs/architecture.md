@@ -96,7 +96,7 @@ folder (`places.engine_dir`; **Starting and updating**): its door, lock and port
 **Behind a deployment's own proxy**, where the person is never on the engine's machine (a container, a
 remote IDE), `CAD_VIEWER_URL` names the address that proxy serves the viewer at: an http(s) origin with
 an optional path, read from the engine's own environment as `CAD_ENGINE_PORT` is. Every page address the
-engine hands out is then at that address and carries no link -- a build's `view:`, a `cad serve` page,
+engine hands out is then at that address and carries no link -- a build's `view:`,
 `cad viewer` and its `--json`, `cad_show`'s and a card's page -- since the proxy admits the person by its
 own login and sends the engine the token itself, as a Bearer header on loopback. One module builds every
 such address (`engine/pages.py`: `page_url`, `viewer_url`), and a value that is no such address is refused

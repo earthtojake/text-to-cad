@@ -112,7 +112,7 @@ cad_server/
   makes.
 - **`cad viewer`** opens a page of the running server; `cad delete` deletes documents. Behind a proxy of
   a deployment's own, `CAD_VIEWER_URL` in the server's environment is the address every page it hands out
-  is at, with no link (`cad run`'s `view:`, a `serve` page, `cad viewer` and its `--json`, `cad_show`): the
+  is at, with no link (`cad run`'s `view:`, `cad viewer` and its `--json`, `cad_show`): the
   proxy supplies the credential ([Architecture](engine/docs/architecture.md), **Behind a deployment's own
   proxy**).
 - **`cad doctor`**: one read-only report: this cad's release, its Python, where it runs from (the environment,
