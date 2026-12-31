@@ -30,6 +30,7 @@ the last column says which page holds each.
 | [Kinematics](docs/kinematics.md) | How joints become the document's AP242 mechanism: pairing, what AP242 cannot hold, couplings, the viewer's Position | What AP242 cannot hold is refused or left out, never patched; Couplings; A pinion that holds no part; The viewer's Position |
 | [Configuration sequences](docs/configuration-sequences.md) | A motion: states over time, as the model declares it and the document keeps it |  |
 | [Animations](docs/animations.md) | A GLB's own animation, and how sequences and animations are baked into one | The bake |
+| [PMI](docs/pmi.md) | Datums, dimensions, tolerances, notes and named views | AP242 export and verification |
 | [Materials](docs/materials.md) | Materials and looks; what a model declares for a robot description (mass, the zero pose, couplings and loops, physics and units, appearance) | What a model declares for a robot description; Mass; The zero, the scene and what an export says; Couplings and loops in a robot description; Physics and units; Appearance |
 | [Imports](docs/imports.md) | Reading STEP, XBF and STL into a model; why an xbf is the fast input; the reader process | The fast input is an xbf; A STEP is parsed in a reader process; A STEP is the file it is |
 | [Placements](docs/placements.md) | One prototype placed many times: how a part used ten times stays one part |  |

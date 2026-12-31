@@ -66,9 +66,10 @@ export const quickEditSelection = references => references.filter(reference => r
  *   files?: Promise<{ snapshot?: string, inline?: string }> | null, notes?: readonly string[],
  *   read?: (path: string) => Promise<Blob>, folders?: Promise<{ start?: string, home?: string }> | null }} quickEdit
  */
-export function createQuickEditContext({ resource, references = [], text, views = [], files = null, read = null, viewUnavailable = "", folders = null, notes = [] }) {
+export function createQuickEditContext({ resource, references = [], text, views = [], files = null, read = null, viewUnavailable = "", folders = null, notes = [], requests = [] }) {
   const parts = [
     textPart(String(text || "").trim(), "text"),
+    ...(requests.length ? [textPart(`Requested changes:\n\n${requests.join("\n\n")}`, "requests")] : []),
     ...notes.map(note => String(note || "").trim()).filter(Boolean).map((note, index) => textPart(note, `note-${index}`)),
     ...(viewUnavailable ? [textPart(`View replay unavailable: ${viewUnavailable}`, "view-unavailable")] : []),
     referencePart({ resource: { ...resource }, target: { kind: "whole-resource" } }, "file"),

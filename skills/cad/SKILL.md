@@ -30,6 +30,8 @@ Files are exports, written when asked.
 | Explode, reveal or showcase a model | `animation()` in the body | [Animation](references/animation.md) |
 | Can it be machined, bent, molded or printed? | `cad model dfm <id> --process ...` | [Can it be made?](#can-it-be-made) |
 | Open an existing CAD file | Show it | [Show the model](#show-the-model) |
+| **Add datums, tolerances, GD&T, notes or named views** (a model-based definition) | `annotate` (`cad.build123d`) on the part, in the body. | [PMI](references/pmi.md) |
+| **Get a part ready to machine**: its material, general tolerance, finish, datums and what its holes are for, asked only where the part cannot tell; or **what changed between two revisions** | Specify's interview on its STEP (`cad run --with specify-core==0.1.17 specify-core ...`). | [Specify](references/specify.md) |
 
 Whether a part holds under load is the fea skill's; a robot description, the robot-simulation skill's.
 

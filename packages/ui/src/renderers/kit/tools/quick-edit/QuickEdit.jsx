@@ -67,6 +67,7 @@ export function quickEditReferenceIds(selection) {
  *   references?: readonly import("@cad/core/prompt").PromptReference[],
  *   chips?: readonly import("./ReferenceChips.jsx").ReferenceChip[] | null,
  *   annotation?: { present: boolean, clear?: () => void } | null,
+ *   requests?: ReadonlyArray<import("./ReferenceChips.jsx").ReferenceChip & { request: string }> | null,
  *   prompt?: { views(): { label: string }[], files(views: { label: string }[], references?: object[]): Promise<object> | null,
  *     read(path: string): Promise<Blob>, annotation(): object | null, unavailable?(): string } | null,
  *   nameReference?: ((reference: import("@cad/core/prompt").PromptReference) => string | import("../../inspector/pickGlyph.jsx").CompactName) | null,
@@ -87,7 +88,7 @@ export function quickEditReferenceIds(selection) {
  *   with a note keeps it, and Escape only hands the keyboard back to the view. `hidden`: out of
  *   sight with all it holds (the view is loading).
  */
-export default function QuickEdit({ resource, references = EMPTY, chips = null, annotation = null, prompt = null, nameReference = null, notes = null, onCopy, onEscape, onClear, disabled = false,
+export default function QuickEdit({ resource, references = EMPTY, chips = null, annotation = null, requests = null, prompt = null, nameReference = null, notes = null, onCopy, onEscape, onClear, disabled = false,
   hidden = false, docked = false, className, style }) {
   const { t } = useI18n();
   const host = useViewerHost();
@@ -102,7 +103,8 @@ export default function QuickEdit({ resource, references = EMPTY, chips = null, 
   const selection = useMemo(() => quickEditSelection(references), [references]);
   const referenceIds = useMemo(() => quickEditReferenceIds(selection), [selection]);
   const annotated = Boolean(annotation?.present);
-  const attached = referenceIds.length > 0 || annotated;
+  const requested = Boolean(requests?.length);
+  const attached = referenceIds.length > 0 || annotated || requested;
   const written = Boolean(text.trim());
   const replayUnavailable = prompt?.unavailable?.() || "";
   // Counted as its attachments come (`quick_edit_shown`): how often it has something to carry.
@@ -177,7 +179,8 @@ export default function QuickEdit({ resource, references = EMPTY, chips = null, 
 
   const canQueue = destination.kind === "composer" && destination.available;
   const canSend = typeof host.promptContext.send === "function";
-  const ready = written && !pending && !disabled;
+  // A requested change says what it wants on its own: it goes with or without a note.
+  const ready = (written || requested) && !pending && !disabled;
 
   // The note, and everything it would carry: the box goes with them.
   const clearAll = () => { setText(""); field.current?.replaceChildren(); setError(""); onClear?.(); };
@@ -209,7 +212,7 @@ export default function QuickEdit({ resource, references = EMPTY, chips = null, 
       const folders = host.promptFiles?.folders?.() ?? null;
       void folders?.catch(() => {});
       const context = createQuickEditContext({ resource, references: selection, text, views, files, read: prompt?.read, viewUnavailable: unavailable, folders,
-        notes: note?.text ? [note.text] : [] });
+        requests: (requests || EMPTY).map(item => item.request).filter(Boolean), notes: note?.text ? [note.text] : [] });
       if (action === "send") outcome = host.promptContext.send(context);
       else if (action === "queue") outcome = host.promptContext.deliver(context);
       else outcome = host.clipboard.writeText(copiedQuickEdit(context)).then(() => ({ status: "copied" }));
@@ -324,7 +327,7 @@ export default function QuickEdit({ resource, references = EMPTY, chips = null, 
   const order = useRef(new Map());
   const copiedChips = useRef(new Map());
   const shownChips = useMemo(() => {
-    const all = [annotationChip, ...ownChips].filter(Boolean);
+    const all = [annotationChip, ...(requests || EMPTY), ...ownChips].filter(Boolean);
     const seen = order.current;
     const keys = new Set(all.map(chip => chip.key));
     for (const key of [...seen.keys()]) if (!keys.has(key)) seen.delete(key);
@@ -335,7 +338,7 @@ export default function QuickEdit({ resource, references = EMPTY, chips = null, 
       if (value) copiedChips.current.set(String(value).trim(), chip);
       return value;
     } } : chip));
-  }, [annotationChip, ownChips]);
+  }, [annotationChip, requests, ownChips]);
   const section = <section ref={box} aria-label={t("quickEdit.title")} data-quick-edit-box=""
       // The bar: the toolbar's shape, a chat's input — its attachments on a row over the note when it has any, the note
       // with its buttons at its right.

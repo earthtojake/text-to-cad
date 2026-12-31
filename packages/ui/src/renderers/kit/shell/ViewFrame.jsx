@@ -205,7 +205,7 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
   const panelNode = has && !mobile ? <FlatPanel mode="docked" open={mode !== "closed" || peek.shown} peek={mode === "closed" && peek.shown}
     peekLeaving={peek.leaving} peekEntered={peek.entered} onPeekExited={peek.exited} loading={panelLoading}
     surfaceRef={peek.panelRef} surfaceProps={peek.panelHandlers} hidden={previewing} onClose={toggle}
-    label={panel.label} searchLabel={panel.searchLabel} tabs={panel.tabs ?? null} sections={panel.sections ?? null} tab={flat.tab} onTabChange={flat.changeTab}
+    label={panel.label} searchLabel={panel.searchLabel} tabs={panel.tabs ?? null} sections={panel.sections ?? null} tab={flat.tab} onTabChange={flat.changeTab} onShowTab={flat.showTab}
     width={flat.width} maxWidth={flat.maxWidth} onWidthChange={flat.changeWidth} focusSearch={flat.focusSearch} /> : null;
   // A phone's: the same panel, its tabs, search and every tab's content, the same components at the same sizes (a tree
   // row's own touch height aside), in a sheet from the left over the model (`FlatPanel`'s "page" mode), in the viewer's element.
@@ -220,7 +220,7 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
       aria-describedby={undefined} className={cn("h-auto w-[85%] max-w-[20rem] gap-0 overflow-hidden border-border bg-transparent p-0 shadow-none", PANEL_SHEET_LEFT_CLASS)} data-panel-sheet="">
       <SheetTitle className="sr-only">{panel.label}</SheetTitle>
       <FlatPanel mode="page" open onClose={closeSheet} loading={panelLoading} label={panel.label} searchLabel={panel.searchLabel} tabs={panel.tabs ?? null}
-        sections={panel.sections ?? null} tab={flat.tab} onTabChange={flat.changeTab} width={flat.width} maxWidth={flat.maxWidth}
+        sections={panel.sections ?? null} tab={flat.tab} onTabChange={flat.changeTab} onShowTab={flat.showTab} width={flat.width} maxWidth={flat.maxWidth}
         onWidthChange={flat.changeWidth} focusSearch={flat.focusSearch} />
     </SheetContent>
   </Sheet> : null;
