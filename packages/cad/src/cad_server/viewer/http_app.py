@@ -24,6 +24,7 @@ card's own origin and no credentials (``engine_app.EngineApp.preflight``).
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import os
 import re
@@ -532,14 +533,42 @@ class CadApp:
         if not (file_path == self.dist_dir or file_path.startswith(self.dist_dir + os.sep)):
             response.send_plain(403, "Forbidden")
             return
-        if self._serve_file(response, file_path, content_type_for_static_asset(file_path)):
+        index_html = os.path.join(self.dist_dir, "index.html")
+        content_type = content_type_for_static_asset(file_path)
+        if (content_type or "").startswith("text/html"):
+            # Every HTML page (the home's `/index.html`, too) carries the viewer's `<base>`, not the
+            # fallback alone; `_serve_file` would stream it as built and the home would ask the root.
+            if self._serve_page(response, file_path):
+                return
+        elif self._serve_file(response, file_path, content_type):
             return
         if request_path.startswith("/assets/"):
             response.send_plain(404, "Not found")
             return
-        index_html = os.path.join(self.dist_dir, "index.html")
-        if not self._serve_file(response, index_html, content_type_for_static_asset(index_html)):
-            response.send_plain(404, "Not found")
+        if self._serve_page(response, index_html):
+            return
+        response.send_plain(404, "Not found")
+
+    def _serve_page(self, response, index_html) -> bool:
+        """The page, with the ``<base>`` its deployment serves it under (``pages.viewer_base``).
+
+        Read and rewritten rather than streamed, since the path the viewer is served at is the
+        engine's to tell the page and no build can know it: a proxy under a sub-path forwards
+        ``/cad-viewer/<id>`` here, and the page's own client has to ask for ``/cad-viewer/api/v1``.
+        ``/`` is the text an unset setting leaves, so a plain deployment serves its file as built.
+        """
+        from cad_server.engine.pages import viewer_base
+
+        try:
+            with open(index_html, "rb") as handle:
+                page = handle.read()
+        except (OSError, ValueError):
+            return False
+        base = viewer_base()
+        if base != "/":
+            page = page.replace(b"<head>", f'<head><base href="{html.escape(base, quote=True)}">'.encode("utf-8"), 1)
+        response.send_bytes(200, page, "text/html; charset=utf-8", PAGE_HEADERS)
+        return True
 
     # --- dispatch ---------------------------------------------------------
 
@@ -689,7 +718,7 @@ class CadApp:
         if payload.get("telemetry") is not None:
             telemetry = payload["telemetry"]
             if type(telemetry) is not dict or not isinstance(telemetry.get("share"), bool) \
-                    or not set(telemetry) <= {"share", "reason", "policy", "saved"}:
+                    or not set(telemetry) <= {"share", "reason", "ask", "policy", "saved"}:
                 raise ValueError("a telemetry change is {\"share\": true or false}")
             if self.analytics is None:
                 raise ApiError(409, "this server keeps no usage stats", "change it in Settings on CAD's page in your browser")
@@ -1427,13 +1456,16 @@ class CadApp:
 
     def _consent(self, share=None) -> dict:
         """Settings' Telemetry switch: whether usage stats are shared (``share``,
-        the key a change names too) and why, and, from the person's click, their answer, which changes it whenever. Nothing asks: telemetry is on by default once a
-        ``cadgen`` command has said so (``cad_server/analytics.py``)."""
-        from cad_server.analytics import PRIVACY_URL
+        the key a change names too) and why, and, from the person's click, their answer, which changes it whenever.
+        ``ask``: whether the views put the question to the person (``ConsentCard``): only while nobody has answered,
+        and only where the first command's line is said too (``analytics.asks``) -- never in CI or a development
+        install. Telemetry is opt-in (``cad_server/analytics.py``)."""
+        from cad_server.analytics import PRIVACY_URL, asks
 
         changed = self.analytics.choose(share, by=self.consent_by) if isinstance(share, bool) else None
         found = self.analytics.status()
-        return {"share": found["sharing"], "reason": found["reason"], "policy": PRIVACY_URL,
+        return {"share": found["sharing"], "reason": found["reason"], "ask": found["reason"] == "untold" and asks(),
+                "policy": PRIVACY_URL,
                 **({"saved": bool(changed.get("saved"))} if changed is not None else {})}
 
     def _version(self) -> dict:

@@ -3,11 +3,12 @@ import { PerspectiveCamera } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { guardedOrbitControls } from './orbitControlsPointers.js';
 
-// jsdom has PointerEvent but no pointer capture; OrbitControls calls both on the canvas.
-if (!HTMLElement.prototype.setPointerCapture) {
-  HTMLElement.prototype.setPointerCapture = () => {};
-  HTMLElement.prototype.releasePointerCapture = () => {};
-}
+// OrbitControls captures and releases each pointer on the canvas. jsdom either has no pointer capture
+// or (from 31.3) counts only its own mouse, id 1, as active: a dispatched event makes no pointer
+// active, so any other id throws NotFoundError. These presses stand for pointers the browser knows,
+// so capture always succeeds here; the test of one it does not know makes its canvas throw.
+HTMLElement.prototype.setPointerCapture = () => {};
+HTMLElement.prototype.releasePointerCapture = () => {};
 
 const ViewerOrbitControls = guardedOrbitControls(OrbitControls);
 let controls: InstanceType<typeof OrbitControls> | null = null;

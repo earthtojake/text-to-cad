@@ -89,3 +89,16 @@ test('viewport PNG copy uses the guarded local endpoint without browser clipboar
     assert.equal(calls[0][1].body, png);
   } finally { restore(); }
 });
+
+test('viewport PNG copy asks under the page base behind a deployment sub-path', async () => {
+  const calls = [];
+  const restoreFetch = replaceGlobal('fetch', async (...args) => { calls.push(args); return { ok: true }; });
+  const restoreDocument = replaceGlobal('document', {
+    baseURI: 'https://cad.example.com/cad-viewer/6f1c2a4e-1b2c-5d3e-8f4a-000000000001',
+    querySelector: () => ({ getAttribute: () => '/cad-viewer/' }),
+  });
+  try {
+    await browserClipboard.writeImage(Promise.resolve(new Blob(['png'], { type: 'image/png' })));
+    assert.equal(calls[0][0], '/cad-viewer/api/v1/local/clipboard');
+  } finally { restoreFetch(); restoreDocument(); }
+});

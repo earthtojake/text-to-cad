@@ -1760,6 +1760,7 @@ def _read(path: Path) -> Any:
             if reader.ReadFile(str(path)) != IFSelect_RetDone:
                 raise ValueError(f"cannot read {path}")
             refuse_external_files(reader, path)
+            hide_step_attributes(reader)
             if not reader.Transfer(doc):
                 raise ValueError(f"cannot read {path}")
             correct_step_densities(doc, path)
@@ -1847,13 +1848,58 @@ def correct_step_densities(doc: Any, path: Any) -> int:
     return corrected
 
 
+def hide_step_attributes(reader: Any) -> None:
+    """A STEP's user-defined attributes kept from OCCT's material reader, after ``ReadFile`` and before
+    ``Transfer``. The reader links a part to the last descriptive item among its properties, so an attribute
+    takes a declared material's place, which nothing read after the transfer can restore. A property a
+    ``GENERAL_PROPERTY`` names, whatever its description (OCCT writes ``$``), is given in the read model a
+    representation holding one plain item, which the reader passes over (one with no items ends the reading of the
+    part's material). One naming a material (``PTC_MATERIAL_NAME``) on a part that declares none stays, for
+    ``forget_step_attributes`` to name."""
+    from OCP.collections import HArray1_StepRepr_RepresentationItem
+    from OCP.StepBasic import StepBasic_GeneralPropertyAssociation
+    from OCP.StepRepr import (StepRepr_PropertyDefinitionRepresentation, StepRepr_Representation,
+                              StepRepr_RepresentationItem)
+    from OCP.TCollection import TCollection_HAsciiString
+
+    model = reader.ChangeReader().Model()
+    if not model.Entities().NbTyped(StepBasic_GeneralPropertyAssociation.get_type_descriptor_s()):
+        return
+    attributes: dict[Any, str] = {}  # each attribute's property, and its name
+    representations: list[Any] = []
+    for number in range(1, model.NbEntities() + 1):
+        entity = model.Value(number)
+        if isinstance(entity, StepBasic_GeneralPropertyAssociation):
+            attributes[entity.PropertyDefinition()] = entity.GeneralProperty().Name().ToCString()
+        elif isinstance(entity, StepRepr_PropertyDefinitionRepresentation):
+            representations.append(entity)
+    properties = [(representation, representation.Definition().PropertyDefinition())
+                  for representation in representations]
+    declared = {held.Definition().ProductDefinition() for _, held in properties
+                if held is not None and held.Name().ToCString() == "material property"}
+    nameless = TCollection_HAsciiString("")
+    plain = StepRepr_RepresentationItem()
+    plain.Init(nameless)
+    items = HArray1_StepRepr_RepresentationItem(1, 1)
+    items.SetValue(1, plain)
+    for representation, held in properties:
+        name = attributes.get(held)
+        if name is None:
+            continue
+        if "MATERIAL" in name.upper() and held.Definition().ProductDefinition() not in declared:
+            continue
+        empty = StepRepr_Representation()
+        empty.Init(nameless, items, representation.UsedRepresentation().ContextOfItems())
+        representation.SetUsedRepresentation(empty)
+
+
 def forget_step_attributes(doc: Any, path: Any) -> int:
     """A read STEP's user-defined attributes that OCCT's reader took for materials, made no material: returns how
     many it forgot or named.
 
     A CAD tool writes a part's parameters as user-defined attributes (``GENERAL_PROPERTY('', 'QTY', 'user defined
-    attribute')`` and a ``DESCRIPTIVE_REPRESENTATION_ITEM`` holding its value): a sheet-metal default, a quantity, the
-    file the part came from. OCCT's reader reads a property's descriptive item as a material's name and description,
+    attribute')``, or with ``$`` for the description, and a ``DESCRIPTIVE_REPRESENTATION_ITEM`` holding its value):
+    a sheet-metal default, a quantity, the file the part came from. OCCT's reader reads a property's descriptive item as a material's name and description,
     so each arrived a material named for the parameter (``QTY``, ``PTC_COMMON_NAME``) with no density, and every part
     carrying one was listed under it. Such a material -- its name an attribute's, no density -- is made nameless
     here, which ``_label_material`` reads as none; one whose attribute names a material (``PTC_MATERIAL_NAME``) and
@@ -1866,10 +1912,10 @@ def forget_step_attributes(doc: Any, path: Any) -> int:
     from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_Material
 
     data = Path(path).read_bytes()
-    if b"user defined attribute" not in data:
+    if b"GENERAL_PROPERTY" not in data:
         return 0
-    attributes = set(re.findall(r"GENERAL_PROPERTY\s*\(\s*'[^']*'\s*,\s*'([^']*)'\s*,\s*'user defined attribute'",
-                                data.decode("latin-1"), re.IGNORECASE))
+    attributes = set(re.findall(r"GENERAL_PROPERTY\s*\(\s*'[^']*'\s*,\s*'([^']*)'\s*,", data.decode("latin-1"),
+                                re.IGNORECASE))
     forgotten = 0
     tool = XCAFDoc_DocumentTool.MaterialTool_s(doc.Main())
     children = TDF_ChildIterator(tool.Label())

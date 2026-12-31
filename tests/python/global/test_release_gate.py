@@ -242,7 +242,7 @@ class PublishGate(unittest.TestCase):
         self.assertIn("plugin_branch.py --commit --copy latest", body)
         self.assertIn("plugin_branch.py --commit --copy directory", body)
         self.assertIn('git push --atomic "$remote" "$latest:refs/heads/latest" "$directory:refs/heads/claude-plugin" \\\n'
-                      '            "$codex:refs/heads/codex-plugin" "$RELEASE_SHA:refs/heads/release"\n', body)
+                      '              "$codex:refs/heads/codex-plugin" "$RELEASE_SHA:refs/heads/release"\n', body)
         # The release commit as it is, no commit of its own and no force: each release's is on main after the last.
         self.assertIn("RELEASE_SHA: ${{ needs.gate.outputs.release_sha }}", body)
         self.assertNotIn("--force", body)
@@ -260,6 +260,26 @@ class PublishGate(unittest.TestCase):
         self.assertIn("if: steps.gate.outputs.should_publish == 'true' && steps.gate.outputs.is_main == 'true'", check)
         self.assertIn("INSTALL_BRANCHES_KEY: ${{ secrets.INSTALL_BRANCHES_KEY }}", check)
         self.assertNotIn("PUBLISH_PUSH_TOKEN", WORKFLOW)
+
+    def test_claude_plugin_updates_can_be_paused_in_the_workflow(self):
+        # PAUSE_CLAUDE_PLUGIN, set in the workflow itself: "true" leaves claude-plugin out of the push, and only it;
+        # "false" pushes it as before, built on the tip it was left at.
+        value = re.search(r'^env:\n  PAUSE_CLAUDE_PLUGIN: "(\w*)"$', WORKFLOW, re.M)
+        self.assertIsNotNone(value, "a workflow-level env entry")
+        self.assertIn(value[1], ("true", "false"))
+        body = JOBS["tag-release"].split("- name: Commit the plugin onto latest, claude-plugin and codex-plugin, and push "
+                                          "them and release\n", 1)[1].split("\n      - name: ", 1)[0]
+        paused, pushed = body.split('if [ "$PAUSE_CLAUDE_PLUGIN" = "true" ]; then\n', 1)[1].split("\n          else\n", 1)
+        pushed = pushed.split("\n          fi\n", 1)[0]
+        self.assertIn("::notice::claude-plugin updates are paused", paused)
+        self.assertNotIn("refs/heads/claude-plugin", paused)
+        self.assertIn('git push --atomic "$remote" "$latest:refs/heads/latest" \\\n'
+                      '              "$codex:refs/heads/codex-plugin" "$RELEASE_SHA:refs/heads/release"', paused)
+        self.assertIn('"$directory:refs/heads/claude-plugin"', pushed)
+        self.assertIn('directory_parent="$(tip claude-plugin || true)"', body)
+        self.assertIn('--copy directory --parent "$directory_parent"', body)
+        self.assertLess(body.index('if [ "$PAUSE_CLAUDE_PLUGIN"'), body.index('echo "pushed=true"'))
+        self.assertIn('if [ "$PAUSE_CLAUDE_PLUGIN" = "true" ]; then', JOBS["publish"].split("- name: Rehearsal summary", 1)[1])
 
     def test_nothing_purges_the_version_feed(self):
         # The feed (apps/api) names a release only once every file of it has been on PyPI an hour, and each location
@@ -361,6 +381,11 @@ class PrepareRelease(unittest.TestCase):
         self.assertIn("GH_TOKEN: ${{ secrets.PREPARE_RELEASE_TOKEN }}", opened)
         self.assertIn("scripts/release/bump-version.sh", PREPARE_WORKFLOW)
         self.assertNotRegex(PREPARE_WORKFLOW, r"gh pr merge|/merge\b|workflow run release-publish")
+
+    def test_its_branch_can_sit_beside_the_release_branch(self):
+        # The docs site's `release` branch exists, and Git refuses `release/X.Y.Z` beside it.
+        self.assertIn('branch="release-$VERSION"', PREPARE_WORKFLOW)
+        self.assertNotIn('branch="release/', PREPARE_WORKFLOW)
 
 
 if __name__ == "__main__":

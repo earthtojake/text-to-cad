@@ -116,7 +116,7 @@ typed. A batch with nothing in it is never sent: a process the host started and 
 for nothing. The receiver (``cad_server/_internal/api.py``) is ours, so the service behind it can change
 without a release.
 
-It is sent by default once the person has been told, and never after their no. Strongest first:
+It is opt-in: nothing is sent until the person says yes, and nothing after their no. Strongest first:
 
 1. The environment: ``DO_NOT_TRACK=1`` or ``CAD_TELEMETRY=0`` turns it off,
    ``CAD_TELEMETRY=1`` on, over the person's choice -- for the process it is set in, but never written
@@ -126,15 +126,17 @@ It is sent by default once the person has been told, and never after their no. S
    ``settings.json`` in the state folder) and shared by every process: either app's Settings,
    or ``cad telemetry on|off``. A yes sends all of
    the above; a no, nothing.
-3. Otherwise the default: all of the above, from the moment the person has been told -- one line,
-   said once by the first ``cadgen`` command that may (``notify``). What a running process noted
-   before that is never sent, and turning it off deletes what was. Nothing is sent by default in CI
-   or from a development install (``_here``), where nobody is told, even where a person was told
-   elsewhere: what runs there is a machine, or a developer at work.
+3. Otherwise nothing. The first ``cadgen`` command that may (``notify``) says, once, in one line, that
+   telemetry is off and the command that turns it on; it never asks or waits, and saying it is not a yes.
+   The CAD views ask with a card until the person answers (``@cad/ui/consent``'s ``ConsentCard``), and
+   Settings' switch changes the answer. (Through 0.11.22 the default was on from that line, ``NOTICE`` 1;
+   those told then hear the new line once, send nothing until they say yes, and the install id made for
+   them then is deleted, though never while ``CAD_TELEMETRY=1`` sends under it.) Neither the card nor the line is
+   put in CI or from a development install, or where the environment decided (``asks``): nobody there would answer.
 
 A no is kept and never undone: not by a restart, an update, or more being sent. When more is
-sent, a yes to less (``DISCLOSURE``) counts as no answer, and a default that grew (``NOTICE``)
-is said again before it is sent. Nothing in a CAD app asks: the telling is the CLI's.
+sent, a yes to less (``DISCLOSURE``) counts as no answer, and nothing is sent under it until the
+person says yes again. Either app's menu, or ``cad telemetry on``, is where a yes is given.
 
 Before telemetry, cadgen 0.7.7 to 0.7.15 kept these answers as ``analytics`` (the settings section,
 ``cadgen analytics``), for a few days. No answer kept there carries over (``LEGACY``). One may
@@ -260,14 +262,20 @@ SCHEMA = 14
 DISCLOSURE = 1
 # What the notice told (``notify``): what is sent by default, without a yes. Raise it when that grows,
 # and the next ``cadgen`` command says it again; nothing is sent by default until it has.
-NOTICE = 1
+# 2: telemetry became opt-in. Those told under 1 ("cad now sends...") hear, once, that it no longer does.
+NOTICE = 2
 
 
 def notice_text() -> str:
-    """The notice (``notify``), its command to turn telemetry off the one that runs this installation
-    (``off_command``)."""
-    return ("cad now sends usage stats and crash reports, tagged with a random ID — never your files, paths or "
-            f"prompts. Turn off: {off_command()} · {PRIVACY_URL}")
+    """The notice (``notify``): what could be sent, that nothing is unless the person turns it on, and the
+    command that does, the one that runs this installation (``on_command``)."""
+    return ("cad can send anonymous usage stats and crash reports to help improve it, tagged with a random ID — "
+            f"never your files, paths or prompts. It is off unless you turn it on: {on_command()} · {PRIVACY_URL}")
+
+
+def on_command() -> str:
+    """``cad telemetry on``, as ``off_command`` spells its command for this installation."""
+    return off_command()[: -len("off")] + "on"
 
 
 def off_command() -> str:
@@ -890,18 +898,31 @@ def _here(env: Any = None) -> bool:
     return not _in_ci(env) and not development()
 
 
+def asks(env: Any = None) -> bool:
+    """Whether anyone here is asked about telemetry, or told it is off: the one gate for the CAD views' card (the
+    settings' ``ask``, ``viewer/http_app.py``) and the first command's line (``notify``). Not where the environment
+    decided, and never in CI or from a development install (``_here``): nobody there would answer, and a card would
+    sit over the view in a test's way."""
+    return _environment(env) is None and _here(env)
+
+
 def _decide(kept: dict[str, Any], forced: bool | None, here: bool = True) -> tuple[bool, str | None]:
-    """Whether to share, and why (``None``: nothing decided and nobody told -- or not ``here`` -- so
-    nothing is sent)."""
+    """Whether to share, and why (``None``: the person has not said yes or no, so nothing is sent).
+    Telemetry is opt-in: only the environment or the person's own yes turns it on. ``here`` is kept for
+    callers; it no longer changes the answer, since there is no default left to withhold."""
     if forced is not None:
         return forced, "environment"
     if kept.get("choice") == "off":
         return False, "choice"
     if kept.get("choice") == "on" and _disclosure(kept) >= DISCLOSURE:
         return True, "choice"
-    if here and _told(kept) is not None:
-        return True, "default"
-    return False, None
+    return False, None  # no yes, no telemetry: being told (``notify``) is not a yes
+
+
+def _answered(kept: dict[str, Any]) -> bool:
+    """Whether there is nothing to tell: the person said yes or no (``_decide``), or was told already
+    (``_told``). Telling is said once; it is never a yes."""
+    return _decide(kept, None)[1] is not None or _told(kept) is not None
 
 
 def _answer(kept: dict[str, Any]) -> tuple[Any, Any]:
@@ -949,13 +970,32 @@ def _can_keep(path: Path) -> bool:
     return True
 
 
+def _stale(kept: dict[str, Any], forced: bool | None = None) -> bool:
+    """Whether ``kept`` holds the install id a release before opt-in made for a person who was told of the old default
+    (a ``notice`` below ``NOTICE``) and never said yes. A yes keeps its id, even one to less than is sent now; a no has
+    none; an id made while ``CAD_TELEMETRY=1`` forced telemetry on has no old telling behind it, and is kept for the
+    next such run. None is stale while telemetry is forced on (``forced``): that run sends under it."""
+    notice = kept.get("notice")
+    return (forced is not True and _identified(kept) and kept.get("choice") != "on"
+            and isinstance(kept.get("notifiedAt"), (int, float)) and isinstance(notice, int) and notice < NOTICE)
+
+
+def _drop_stale(path: Path, kept: dict[str, Any], forced: bool | None = None) -> dict[str, Any] | None:
+    """``kept`` with a stale id (``_stale``) deleted from the settings, under the lock; as it was when there is none.
+    ``None`` when it could not be written."""
+    if not _stale(kept, forced):
+        return kept
+    return _update(path, lambda section: {key: value for key, value in section.items() if key != "id"}
+                   if _stale(section, forced) else section)
+
+
 def status(*, path: Path | None = None, probe: bool = True, keep: bool = True,
            env: Mapping[str, str] | None = None) -> dict[str, Any]:
     """``{sharing, reason, id}``: whether counts are sent, why, and under which install id: by this process's
     environment, or by ``env``, the one of the person a count is for (the daemon's builds: its asker's).
 
     ``reason`` is ``environment``, ``choice``, ``default`` (the person was told and chose nothing),
-    ``untold`` (nothing is sent: nobody has been told yet, or not here -- ``_here``) or
+    ``untold`` (nothing is sent: nobody has answered -- asked only where ``asks``) or
     ``unavailable`` (nothing is sent, and nothing said: no answer could be kept). Sharing makes the
     install's id where it is missing -- but with ``keep`` false (``cad doctor --check``, which writes
     nothing), which says the id as it is, none. ``probe=False`` takes no answer that could be kept for
@@ -967,6 +1007,10 @@ def status(*, path: Path | None = None, probe: bool = True, keep: bool = True,
     kept = _read(path)
     if kept is None:  # there, but unreadable now: neither sent under nor said
         return {"sharing": False, "reason": "environment", "id": None} if forced is False else dict(UNAVAILABLE)
+    if keep and _stale(kept, forced):  # an id made under the old default, deleted on the first read after the upgrade
+        kept = _drop_stale(path, kept, forced)
+        if kept is None:
+            return dict(UNAVAILABLE)
     here = _here(env)
     sharing, reason = _decide(kept, forced, here)
     if reason is None:  # a telling that could not be kept would be said again on every command
@@ -1060,30 +1104,35 @@ def forget_pending(*, path: Path | None = None, forget: Callable[[str], bool] | 
 
 
 def notify(stream: Any = None, *, path: Path | None = None) -> bool:
-    """Tell the person, once, what is sent by default: ``notice_text()``, a line on ``stream`` (stderr)
-    from the first ``cadgen`` command that may say it, kept as said (``notifiedAt``): every process
-    sends from then on, never what it noted before. Nothing is said where nothing would be sent by
-    default: where the environment or the person decided, in CI or from a development install
-    (``_here``), from a launch whose output reaches nobody (``NOTICE_ENV``), or where it could not be
-    kept as said -- it would be said on every command. ``True`` when it was said. Never raises: the
-    command it rides on comes first."""
+    """Tell the person, once, in one line on ``stream`` (stderr), that telemetry is off and the command that turns it
+    on (``notice_text``), from the first ``cadgen`` command that may say it, kept as said (``notifiedAt``) so it is not
+    said again. It never asks and never reads: an agent running ``cad`` in a pseudo-terminal looks like a person at a
+    terminal, and a question would hang its first command. It sends nothing and turns nothing on. Nothing is said
+    where there is no one to tell: where the person decided, where the card would not ask either (``asks``: the
+    environment decided, CI, a development install), from a launch whose output reaches nobody (``NOTICE_ENV``), or where it could not be kept as said --
+    it would be said on every command. An install id kept under the old default is deleted (``_drop_stale``).
+    ``True`` when it was said. Never raises: the command it rides on comes first."""
     try:
-        if _environment() is not None or os.environ.get(NOTICE_ENV) == "0" or not _here():
+        if not asks() or os.environ.get(NOTICE_ENV) == "0":
             return False
         path = path or settings_path()
         kept = _read(path)
-        if kept is None or _decide(kept, None)[1] is not None or not _can_keep(path):
+        if kept is not None and _stale(kept):
+            kept = _drop_stale(path, kept)
+        if kept is None or _answered(kept) or not _can_keep(path):
+            return False
+
+        def tell(section: dict[str, Any]) -> dict[str, Any]:
+            if _answered(section):  # decided or told meanwhile: as it is now
+                return section
+            return {**section, "notifiedAt": time.time(), "notice": NOTICE}
+
+        if _update(path, tell) is None:
             return False
         out = stream if stream is not None else sys.stderr
         out.write(notice_text() + "\n")
         out.flush()
-
-        def tell(section: dict[str, Any]) -> dict[str, Any]:
-            if _decide(section, None)[1] is not None:  # decided or told meanwhile: as it is now
-                return section
-            return {**section, "notifiedAt": time.time(), "notice": NOTICE}
-
-        return _update(path, tell) is not None
+        return True
     except Exception:  # noqa: BLE001 - the notice never fails the command it rides on
         LOG.debug("telemetry notice failed", exc_info=True)
         return False

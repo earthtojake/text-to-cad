@@ -346,7 +346,7 @@ The steps, for whoever ships one:
 gh workflow run release-prepare.yml --ref main -f bump=patch     # or minor, major; -f set_version=X.Y.Z
 ```
 
-It runs `bump-version.sh` on a fresh `release/X.Y.Z` branch from `main` and opens that pull request
+It runs `bump-version.sh` on a fresh `release-X.Y.Z` branch from `main` and opens that pull request
 with `PREPARE_RELEASE_TOKEN`: a pull request the workflow's own token opens starts no workflows, so
 no check would ever run on it. It never merges anything. `-f dry_run=true` shows the version changes
 and opens nothing.
@@ -429,7 +429,8 @@ On the merge commit, in this order (the workflow's comments say why each step is
    holds is downloaded and checked against PyPI's sha256 for the GitHub Release to attach; a file
    PyPI holds that the run did not build stops the release.
 6. **Install branches.** `plugin_branch.py` commits the plugin alone onto `latest`, `claude-plugin`
-   and `codex-plugin`, in one atomic push. Only now does an installer see the version. The same push
+   and `codex-plugin`, in one atomic push (`claude-plugin` only while its updates are not
+   [paused](#pausing-claude-plugin)). Only now does an installer see the version. The same push
    moves `release` to the release commit, and Cloudflare builds and deploys the docs site from it, its
    header naming the release ([The docs site](#the-docs-site)).
 7. **Announce**, in the same job. The `v<VERSION>` tag and the GitHub Release, with these assets:
@@ -606,8 +607,12 @@ plugin. A release whose plugin did not change adds no commit.
   and the ZIP cannot differ.
 
 A store's copy (`claude-plugin`, `codex-plugin` and the ZIP) is delivered and updated by its store.
-Every copy holds `main`'s skills byte for byte, so the same Setup block, which installs cad by uv's
-line, `uv tool install cad`. No copy names our install script or pipes a download to a shell
+`latest` and Codex's copies hold `main`'s skills byte for byte, so the same Setup block, which installs
+cad by uv's line, `uv tool install cad`. `claude-plugin` pins cad: claude.ai's directory asks a plugin to pin the
+release of a package it has Claude install, so what is installed is what it reviewed. Its Setup blocks and README
+install the release the skills were written for, `cad==<VERSION>`, in place of the newest and of `cad update`, and
+the build fails where anything in it installs or updates cad unpinned (`plugin_branch.pinned`). A cad installed so
+does not update itself (uv's receipt names its release); the next release's copy installs its own. No copy names our install script or pipes a download to a shell
 (`plugin_zip.text_errors` and `plugin_branch.PIPE_TO_SHELL` fail the build): the directory flags
 `curl ... | sh` as an install-time risk. Nor does one tell anyone to switch a sandbox off or widen it
 whole, or to approve a run that reaches a socket (`plugin_zip.SANDBOX_OFF`), which the directory refuses: a
@@ -619,9 +624,9 @@ build when what it replaces is not there exactly once:
 
 | | `latest` | `codex-plugin` and the OpenAI ZIP | `claude-plugin` |
 | --- | --- | --- | --- |
-| Skills | as `main` | as `main` | as `main` |
+| Skills | as `main` | as `main` | as `main`, but each Setup block installs `cad==<VERSION>` where `main`'s installs the newest or runs `cad update` |
 | Codex's server line | as `main`: `uvx ... cad@<VERSION> mcp` in `codex.mcp.json` | the same, in `.mcp.json` | none: no MCP config |
-| README's install section | uv's line and one paragraph, in place of the Quickstart's one-liners | no README | the same as `latest` |
+| README's install section | uv's line and one paragraph, in place of the Quickstart's one-liners | no README | the same as `latest`, the line pinned to `cad==<VERSION>` and the paragraph saying so |
 | README's badges | as `main` | no README | without the donation badge's line |
 | `.claude-plugin/plugin.json` | as `main` | not shipped | without `documentationUrl`, `privacyPolicyUrl`, `supportUrl` and `termsOfServiceUrl`, which the directory's validation does not know; the README links the same pages |
 
@@ -645,6 +650,14 @@ existed, is no longer written: it stays at 0.7.14 until it is deleted. And claud
 on `claude-plugin`: the portal refuses a tracked-branch change while a reviewer has the plugin, and
 moving it to `latest` would hand the directory every other app's manifest and MCP config, which it
 refuses.
+
+### Pausing `claude-plugin`
+
+`claude-plugin` updates are paused for now. `PAUSE_CLAUDE_PLUGIN`, set in `release-publish.yml` itself, is
+`"true"`: a release leaves `claude-plugin` out of its push, says so in a notice, and moves `latest`,
+`codex-plugin` and `release`, uploads to PyPI and tags as usual. A pull request that sets it to `"false"`
+resumes them: the next release commits onto `claude-plugin`'s tip, as every release does.
+`test_release_gate.py` holds the switch.
 
 ## The version feed
 

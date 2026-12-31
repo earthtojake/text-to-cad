@@ -20,6 +20,7 @@ import { createWebPromptContext } from './host/promptContext';
 import { useViewerLinks } from './host/viewerLinks.js';
 import { EngineStopped } from './EngineStopped';
 import { documentHref, readDefaultFileParam, readDocumentId, writeDocumentId } from './client/workbench/fileParam.js';
+import { viewerBase } from './host/basePath.js';
 import { applyColorSchemeToDocument, resolveColorSchemeMode } from './client/ui/colorScheme.js';
 
 /** The keyboard the page is typed on — ⌘ on Apple devices, Ctrl elsewhere: the host's one platform answer. */
@@ -64,8 +65,11 @@ export default function App({ client, server, tabStore, language: chosenLanguage
   // server runs on, labeled for its platform, Copy link, and Open in's apps there (the server's own table).
   const fileActions = useMemo(() => createCadFileActions({ platform: server.platform, clipboard: browserClipboard,
     reveal: path => client.reveal(path), openIn: client,
-    // Copy link: this page's own origin, and a fresh link from the server.
-    link: { origin: () => window.location.origin, client } }), [server.platform, client]);
+    // Copy link: the address this page is served at -- its origin and the sub-path a deployment's own
+    // proxy serves it under (`viewerBase`, the page's `<base>`) -- and a fresh link from the server.
+    // The path alone: a query is the page's, not the address the copied link is built on.
+    link: { origin: () => `${window.location.origin}${viewerBase()}`.replace(/\/+$/u, ''), client } }),
+    [server.platform, client]);
   // A copied Quick Edit's annotation, saved by the server beside it on this machine.
   const promptFiles = useMemo(() => createHttpPromptFiles({ origin: client.origin }), [client]);
   // The view on screen, for the library's pictures of what was opened.
@@ -151,10 +155,10 @@ export default function App({ client, server, tabStore, language: chosenLanguage
   const { locale, language } = useLanguage(client.language, { preferred: navigator.languages ?? [navigator.language], initial: chosenLanguage });
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
   sayRef.current = translator(locale);
-  // The usage stats text-to-cad sends (its telemetry), the same as the CAD app's: nothing asks here (a
-  // cad command says it once), and Settings' switch changes it. The answer is the person's,
-  // shared with the CAD app.
-  const { appSettings } = useAnalyticsConsent(client.consent, locale);
+  // The usage stats text-to-cad can send (its telemetry, opt-in), the same as the CAD app's: asked by a card,
+  // top-right, until the person answers (`ask`), and Settings' switch changes it. The answer is the
+  // person's, shared with the CAD app.
+  const { appSettings, ask } = useAnalyticsConsent(client.consent, locale);
   // What's new: once after a release with notes is installed, over the home or a file's view, kept
   // seen in the person's settings for every CAD view (`@cad/ui/whats-new`).
   const whatsNew = useWhatsNew(client.whatsNew);
@@ -229,6 +233,7 @@ export default function App({ client, server, tabStore, language: chosenLanguage
       colorScheme={colorScheme} language={language}
       update={updater.shown ? <UpdateButton state={updater.state} phase={updater.phase} onUpdate={updater.update} /> : null}
       alert={updater.alert}
-      whatsNew={engineGone || updating ? undefined : { entry: whatsNew.entry, onDismiss: whatsNew.dismiss }} />
+      whatsNew={engineGone || updating ? undefined : { entry: whatsNew.entry, onDismiss: whatsNew.dismiss }}
+      consent={engineGone || updating ? undefined : { open: ask.open, policy: ask.policy, onAnswer: ask.answer }} />
   </div></div>;
 }

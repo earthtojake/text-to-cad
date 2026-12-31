@@ -291,7 +291,9 @@ cache has no size to set, keeping every document until a person deletes it
 `CAD_ENGINE_DEFAULT_PORT` stands in for 3245 as the default port (`daemon.default_port`): the
 tests' seam, so a suite holds or frees a default of its own and never touches the machine's 3245.
 `CAD_ENGINE_MEMO=0` turns memo hits off. `CAD_VIEWER_WARM=0` keeps `cad viewer`
-from warming the engine at its launch (**The viewer and the snapshot**). `CAD_ENGINE_MESH=processes|inline`
+from warming the engine at its launch (**The viewer and the snapshot**). `CAD_VIEWER_URL` is the address
+a deployment's own proxy serves the viewer at, at which every page is handed out with no link
+(**Behind a deployment's own proxy**). `CAD_ENGINE_MESH=processes|inline`
 picks how parts are meshed. The default, `processes`, uses a warm pool of
 processes started with the first page or view, each handed one part's shape as bytes,
 largest first, a large part meshed with the kernel's face parallelism too.

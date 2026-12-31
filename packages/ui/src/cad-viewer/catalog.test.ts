@@ -63,6 +63,18 @@ test('Copy link copies the page\'s own address with a fresh link: the given orig
   expect('copy-link' in createCadFileActions({ clipboard }).perform!).toBe(false);
 });
 
+test('Copy link behind a proxy copies the bare page address at its sub-path, with no token', async () => {
+  const id = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
+  const copied: string[] = [];
+  const client = { link: vi.fn(async () => ({})), entryOf: (path: string) => ({ id, file: path }) };
+  const actions = createCadFileActions({
+    clipboard: { writeText: async (text: string | Promise<string>) => { copied.push(await text); } },
+    link: { origin: 'https://cad.example.com/cad-viewer', client: client as never },
+  });
+  await actions.perform!['copy-link']!({ path: id, kind: 'file' });
+  expect(copied).toEqual([`https://cad.example.com/cad-viewer/${id}`]);
+});
+
 test('Open in asks the client for a document\'s apps by its id: a model\'s by its own, a file\'s by its row\'s', async () => {
   const id = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
   const files = { targets: [] };
