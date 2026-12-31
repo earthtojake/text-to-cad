@@ -103,6 +103,38 @@ class LocatedFindings(unittest.TestCase):
         self.assertIsNone(none.as_data()["at"])
         self.assertIn("none was found in B.Cu's saved copper", none.note)
 
+    def test_multiple_copper_slivers_on_one_layer_survive_findings_and_pair_with_the_board(self) -> None:
+        from cad.kicad._check import _findings, with_board
+
+        second_spike = (
+            '(gr_poly (pts (xy 24 14) (xy 34 14.25) (xy 24 14.5) (xy 23.5 16) (xy 23 16) '
+            '(xy 22.5 15) (xy 22.5 13.5) (xy 23 13)) '
+            '(stroke (width 0) (type solid)) (fill yes) (layer "F.Cu") '
+            '(uuid "5117e000-0000-4000-8000-000000000009"))'
+        )
+        with tempfile.TemporaryDirectory(prefix="drc-two-slivers-") as folder:
+            board = write_board(Path(folder))
+            text = board.read_text(encoding="utf-8").rstrip()
+            board.write_text(text[:-1] + SPIKE + second_spike + "\n)\n", encoding="utf-8")
+            report = {
+                "violations": [
+                    {"type": "copper_sliver", "severity": "warning", "description": "Copper sliver (F.Cu)", "items": []},
+                    {"type": "copper_sliver", "severity": "warning", "description": "Copper sliver (F.Cu)", "items": []},
+                    # Duplicate item-bearing violations (e.g. through-hole pad per layer) still deduplicate.
+                    {"type": "clearance", "severity": "error", "description": "Clearance violation",
+                     "items": [{"uuid": UUIDS["vbus track"], "description": "Track [VBUS]", "pos": {"x": 5, "y": 15}}]},
+                    {"type": "clearance", "severity": "error", "description": "Clearance violation",
+                     "items": [{"uuid": UUIDS["vbus track"], "description": "Track [VBUS]", "pos": {"x": 5, "y": 15}}]},
+                ]
+            }
+            located = with_board(_findings(report), board)
+        slivers_found = [item for item in located if item.type == "copper_sliver"]
+        clearances = [item for item in located if item.type == "clearance"]
+        self.assertEqual(len(clearances), 1)
+        self.assertEqual([(item.at, item.at_source) for item in slivers_found],
+                         [((34.0, 4.25), "board"), ((34.0, 14.25), "board")])
+        self.assertIn("paired with KiCad's 2 on F.Cu top to bottom", slivers_found[0].note)
+
 
 if __name__ == "__main__":
     unittest.main()
