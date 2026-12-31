@@ -96,8 +96,9 @@ Units are fixed: mm, N, MPa (pressure, modulus and stress), t/mm³ for density (
    | `result.json` | The answer, which `--json` also prints. Read this first |
    | `stress.png`, `displacement.png` | The deformed part coloured by each field, the deformation exaggerated by `deformation_scale`. They show whether the load points the way you meant and which faces are held |
    | `result.glb` | The same coloured surface, for `cad viewer` or any glTF viewer |
-   | `result.vtu` | The volume mesh with `displacement` (mm) and `von_mises` (MPa) at its corner nodes |
+   | `result.vtu` | The volume mesh (quadratic 10-node tetrahedra) with `von_mises` (MPa), `displacement` (mm), `load_N` (N), `reaction_N` (N) and `held` (constrained directions, 0..3) at every node |
    | `ccx.inp` | With `--deck`: the input CalculiX solved, to run or edit yourself (`cad run ccx -i ccx`, in that folder) |
+   | `fixtures.vtu`, `loads.vtu`, `peak.vtu`, `scene.py` | With `--paraview`: fixtures, nodal loads plus resultant, peak marker and a standalone ParaView script (`paraview --script=scene.py`) |
 
    `result.json` holds `ok`, `findings` and `measurements`: the peak stress and where
    (`max_von_mises_MPa`, `max_von_mises_at_mm`), `yield_MPa`, `safety_factor`,
@@ -134,9 +135,10 @@ near = np.linalg.norm(xyz - [42, 12, 3], axis=1) < 5             # within 5 mm o
 print(stress[near].max(), moved[xyz[:, 2] > 49].max())
 ```
 
-It holds the tetrahedra's corner nodes, inside the part as well as on its skin. The reported peak
-also counts mid-edge nodes, so it can be a little above the VTU's maximum. An assembly's cells carry
-their `part`, the index into the summary's `parts`.
+It holds all quadratic nodes (corners and mid-edge nodes), inside the part as well as on its skin, so
+its peak matches `result.json`, alongside nodal `load_N`, `reaction_N` and `held` (`3` fixed, `1`
+flat roller, `2` roller edge, `0` free). An assembly's cells carry their `part`, the index into the
+summary's `parts`.
 
 ## Assemblies
 

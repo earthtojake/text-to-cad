@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import unittest
 
-from tests.python.support.fea_fixtures import notes, kinds, box_step, class_directory, ends, glb_extras, needs_fea, solve
+from tests.python.support.fea_fixtures import notes, kinds, box_step, class_directory, ends, glb_extras, needs_fea, read_vtu, solve
 from tests.python.support.fea_fixtures import STEEL_NUMBERS  # noqa: E402
 
 from cad._internal.fea.materials import material_from_spec  # noqa: E402
@@ -43,11 +43,21 @@ class SelfWeight(unittest.TestCase):
         self.assertAlmostEqual(summary["max_displacement_at_mm"][0], LENGTH, delta=1e-6)
 
     def test_the_weight_is_applied_and_the_clamp_carries_it(self):
+        import numpy as np
+
         weight = STEEL.density * LENGTH * SIDE * SIDE * G0
         applied, reaction = self.gravity.measurements["applied_force_N"], self.gravity.measurements["reaction_force_N"]
         self.assertAlmostEqual(applied[2] / -weight, 1.0, delta=1e-3)
         self.assertAlmostEqual(reaction[2] / weight, 1.0, delta=1e-3)
         self.assertEqual(notes(self.gravity), ())
+        for res in (self.gravity, self.lifted):
+            vtu = read_vtu(res.vtu)
+            load_n = vtu["point_data"]["load_N"]
+            react_n = vtu["point_data"]["reaction_N"]
+            self.assertGreater(int(np.any(load_n != 0.0, axis=1).sum()), 10)
+            for c in range(3):
+                self.assertAlmostEqual(float(load_n[:, c].sum()), res.measurements["applied_force_N"][c], delta=1e-3)
+                self.assertAlmostEqual(float(react_n[:, c].sum()), res.measurements["reaction_force_N"][c], delta=1e-3)
 
     def test_accelerating_up_loads_it_as_gravity_down(self):
         self.assertEqual(self.lifted.measurements["max_displacement_mm"], self.gravity.measurements["max_displacement_mm"])

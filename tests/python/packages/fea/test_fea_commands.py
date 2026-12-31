@@ -62,6 +62,7 @@ class SolveElsewhereTest(unittest.TestCase):
         made: list = []
         for argv, said in ((["--out", "r"], "--out is a solve's"),
                            (["--deck"], "--deck is a solve's"),
+                           (["--paraview"], "--paraview is a solve's"),
                            (["--study", "{}"], "give --out DIR"),
                            (["--study", "{}", "--out", "PART"], "is a file")):
             with self.subTest(argv=argv), tempfile.TemporaryDirectory() as tmp, elsewhere(made), \

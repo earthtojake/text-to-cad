@@ -36,12 +36,13 @@ __all__ = ["INTEGRATION", "options", "solve_for"]
 #: ``cad[build123d,netgen,calculix]`` when its own does not hold all three (``cad_server.cli.document_types``).
 INTEGRATION = "calculix"
 
-def options(*, study: Any, out: Any, occurrence: str | None, deck: bool = False) -> None:
-    """Refuse the options of the other use: ``out`` or ``deck`` with no study (a setup writes nothing), a study with no
-    ``out`` or an ``out`` that is a file (it names the folder the results go into), and ``occurrence`` beside a study
-    (a study names its parts and faces itself). ``ArgumentRefused`` (a ``ValueError``) naming the fix."""
+def options(*, study: Any, out: Any, occurrence: str | None, deck: bool = False, paraview: bool = False) -> None:
+    """Refuse the options of the other use: ``out``, ``deck`` or ``paraview`` with no study (a setup writes nothing), a
+    study with no ``out`` or an ``out`` that is a file (it names the folder the results go into), and ``occurrence``
+    beside a study (a study names its parts and faces itself). ``ArgumentRefused`` (a ``ValueError``) naming the fix."""
     if study is None:
-        given = [flag for flag, value in (("--out", out), ("--deck", deck or None)) if value is not None]
+        given = [flag for flag, value in (("--out", out), ("--deck", deck or None), ("--paraview", paraview or None))
+                 if value is not None]
         if given:
             listed = ", ".join(given[:-1]) + (" and " if len(given) > 1 else "") + given[-1]
             raise ArgumentRefused(f"{listed} {'is' if len(given) == 1 else 'are'} a solve's: give --study too, or "
@@ -67,6 +68,7 @@ def solve_for(document_type: str) -> Any:
         out: Path | None = None,
         occurrence: str | None = None,
         deck: bool = False,
+        paraview: bool = False,
         verbose: bool = False,
     ) -> FeaResult:
         """A linear static stress study of a part or an assembly bonded where its parts touch.
@@ -89,10 +91,12 @@ def solve_for(document_type: str) -> Any:
         out: the folder a solve writes its results into, made when missing; a study's alone.
         occurrence: the part whose faces the setup lists, by its name or ref, where the document holds several.
         deck: also write ccx.inp, the input CalculiX solved (the finer solve's when there were two); a study's alone.
+        paraview: also write fixtures.vtu, loads.vtu, peak.vtu and scene.py beside result.vtu for ParaView; a
+          study's alone.
         verbose: say every progress line and the timings on stderr. Without it a long solve still says how far
           it has got about every 10 s.
         """
-        options(study=study, out=out, occurrence=occurrence, deck=deck)
+        options(study=study, out=out, occurrence=occurrence, deck=deck, paraview=paraview)
         from cad._internal.document_type import refuse_other
 
         refuse_other(document_type, source)
@@ -111,8 +115,8 @@ def solve_for(document_type: str) -> Any:
                 _missing(error)
                 raise
             assert out is not None
-            return run.solve_study(target, Path(out).expanduser(), study=study, deck=deck, verbose=verbose,
-                                   label=label)
+            return run.solve_study(target, Path(out).expanduser(), study=study, deck=deck, paraview=paraview,
+                                   verbose=verbose, label=label)
 
     solve.__module__ = f"cad.{document_type}"
     solve.__qualname__ = solve.__name__ = "solve"

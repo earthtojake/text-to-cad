@@ -57,8 +57,10 @@ class SkillDocs(unittest.TestCase):
         from cad._internal.fea import run
 
         text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
-        for name in (run.RESULT_JSON, run.RESULT_GLB, run.RESULT_VTU, run.STRESS_PNG, run.DISPLACEMENT_PNG, run.DECK):
+        for name in (run.RESULT_JSON, run.RESULT_GLB, run.RESULT_VTU, run.STRESS_PNG, run.DISPLACEMENT_PNG, run.DECK,
+                     run.FIXTURES_VTU, run.LOADS_VTU, run.PEAK_VTU, run.PARAVIEW_SCENE):
             self.assertIn(f"`{name}`", text)
+        self.assertIn("`--paraview`", text)
 
     def test_the_nodal_peak_is_the_one_documented_as_usually_higher(self):
         text = " ".join((SKILL / "SKILL.md").read_text(encoding="utf-8").split())

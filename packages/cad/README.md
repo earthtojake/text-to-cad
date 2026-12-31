@@ -825,9 +825,10 @@ the folder:
 | --- | --- |
 | `result.json` | the `FeaResult`, as `--json` prints it |
 | `result.glb` | the deformed surface coloured by stress (a ramp texture, so every glTF viewer and the engine's stills draw it), the raw fields as attributes |
-| `result.vtu` | the volume's tetrahedra with displacement and von Mises at their corner nodes, for meshio, PyVista or ParaView |
+| `result.vtu` | the volume's quadratic (10-node) tetrahedra with `von_mises`, `displacement`, `load_N`, `reaction_N` and `held` at every node (and `part` on cells for assemblies), for meshio, PyVista or ParaView |
 | `stress.png`, `displacement.png` | the engine's stills of each field with a colour bar under each, where it can draw (else a `solver_note`) |
 | `ccx.inp` | with `deck`, the input CalculiX solved |
+| `fixtures.vtu`, `loads.vtu`, `peak.vtu`, `scene.py` | with `paraview`, point datasets for fixtures, loads and peak stress beside a standalone ParaView script (kept behind `--paraview` / `paraview=True` so normal solves write only standard data files) |
 
 There is no document type for a result: the answer is the JSON, the pictures are for looking, the GLB
 opens in the viewer as any GLB does, and the VTU is for a program's own questions. An option of the

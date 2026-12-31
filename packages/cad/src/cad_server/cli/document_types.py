@@ -481,7 +481,7 @@ def _solve_elsewhere(document_type: str, target: tuple[str, str], integration: s
 
     def studied() -> FeaResult:
         options(study=keywords.get("study"), out=keywords.get("out"), occurrence=keywords.get("occurrence"),
-                deck=bool(keywords.get("deck")))
+                deck=bool(keywords.get("deck")), paraview=bool(keywords.get("paraview")))
         python = integration_env.environment(integration, said)
         # Paths as absolute text: the runner's process reads them as the command would, in this folder; a model's
         # document id as it is.

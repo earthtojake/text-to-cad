@@ -22,7 +22,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.python.support.fea_fixtures import glb_array, glb_extras, needs_fea, reported, solve, value_error
+from tests.python.support.fea_fixtures import glb_array, glb_extras, needs_fea, read_vtu, reported, solve, value_error
 from tests.python.support.fea_fixtures import STEEL_NUMBERS  # noqa: E402
 
 from cad._internal.fea.study import parse_study  # noqa: E402
@@ -124,6 +124,17 @@ class UniaxialBlock(unittest.TestCase):
                 self.assertLess(float(np.abs(own_moved - expected).max()), 1e-4 * strain * SIZE[2])
                 self.assertAlmostEqual(result.measurements["reaction_force_N"][2], -FORCE, delta=1e-6 * FORCE)
                 self.assertEqual([fixture["type"] for fixture in extras["study"]["fixtures"]], ["roller"])
+                vtu = read_vtu(result.vtu)
+                self.assertTrue((vtu["types"] == 24).all())
+                held = vtu["point_data"]["held"]
+                self.assertTrue({0, 1, 2, 3}.issubset(set(held.tolist())))
+                load_n, react_n = vtu["point_data"]["load_N"], vtu["point_data"]["reaction_N"]
+                # Uniform face traction on linear/quadratic triangle has zero at some corners and non-zero at mid-edges,
+                # yet all nodal loads sum to applied_force_N.
+                self.assertGreater(int(np.any(load_n != 0.0, axis=1).sum()), 0)
+                for col in range(3):
+                    self.assertAlmostEqual(float(load_n[:, col].sum()), result.measurements["applied_force_N"][col], delta=1e-3 * FORCE)
+                    self.assertAlmostEqual(float(react_n[:, col].sum()), result.measurements["reaction_force_N"][col], delta=1e-3 * FORCE)
 
     def test_rollers_on_one_face_leave_the_part_free_and_say_so(self):
         with tempfile.TemporaryDirectory() as name:
@@ -175,6 +186,7 @@ class ConfinedCylinder(unittest.TestCase):
                 "fixtures": [{"faces": [f.ref for f in listed if f.ref != top], "type": "roller"}],
                 "loads": [{"faces": [top], "type": "pressure", "pressure_MPa": pressure}]})
             at, moved, von_mises, _ = _glb(result.glb)
+            vtu = read_vtu(result.vtu)
         expected = pressure * (1 - 2 * NU) / (1 - NU)
         self.assertAlmostEqual(float(np.median(von_mises)) / expected, 1.0, delta=0.03)
         # It only shortens: the curved roller keeps it from bulging out.
@@ -182,6 +194,11 @@ class ConfinedCylinder(unittest.TestCase):
         top_nodes = np.abs(at[:, 2] - height) < 1e-6
         self.assertAlmostEqual(float(-moved[top_nodes, 2].mean()) / squeeze, 1.0, delta=0.03)
         self.assertLess(float(np.abs(moved[:, :2]).max()), 0.05 * squeeze)
+        held = vtu["point_data"]["held"]
+        pts = vtu["points"]
+        curved_interior = (np.hypot(pts[:, 0], pts[:, 1]) > radius - 1e-3) & (pts[:, 2] > 0.1) & (pts[:, 2] < height - 0.1) & (pts[:, 0] > 0.1) & (pts[:, 1] > 0.1)
+        self.assertTrue(curved_interior.any())
+        self.assertTrue((held[curved_interior] == 1).all())
 
 
 if __name__ == "__main__":

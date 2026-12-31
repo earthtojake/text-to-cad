@@ -323,9 +323,9 @@ _INTERFERENCE = Operation("interference", "which parts share volume, as built an
 # solves it. A mesh type has no faces a study can hold or load by, so it has none.
 _SOLVE = Operation("solve", "a linear static stress study of a part or a bonded assembly: with --study and --out DIR, "
                             "the solve, its results written into DIR (result.json, result.glb, result.vtu, stress.png, "
-                            "displacement.png), each part's peak stress and safety factor, and a part that yields "
-                            "failing it; with no --study, the parts, the pairs that touch and a part's faces a study "
-                            "names", "calculix")
+                            "displacement.png; --paraview adds ParaView scenes), each part's peak stress and safety "
+                            "factor, and a part that yields failing it; with no --study, the parts, the pairs that "
+                            "touch and a part's faces a study names", "calculix")
 
 # The joint stops a document with a mechanism shares (``cad._internal.ranges``): each joint swept alone against its
 # parts' surfaces, read and meshed by the kernel. A mesh holds no mechanism, so it has none.

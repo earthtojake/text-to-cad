@@ -1,5 +1,5 @@
 """The files a solve writes into its folder: the coloured surface (``result.glb``), the volume's fields
-(``result.vtu``) and a picture of each field.
+(``result.vtu``), a picture of each field, and (with ``--paraview``) ParaView helper datasets and scene script.
 
 ``result.glb`` is a binary glTF of the deformed boundary surface, coloured by the value ramp as a texture -- a one-row
 PNG of :data:`RAMP` -- read at ``TEXCOORD_0``, the stress normalised to the ramp's range, so OCCT's stills, three.js
@@ -9,8 +9,10 @@ blur it. The raw fields ride along as attributes (``_VON_MISES``, ``_DISPLACEMEN
 its checks. Written by hand (glTF 2.0 is a JSON header and one binary buffer; a PNG is zlib and four chunks) so the
 result path adds no dependency the solver did not already need.
 
-``result.vtu`` is VTK's unstructured grid, binary: the volume's linear tetrahedra with the displacement vector and von
-Mises at each node (and each element's part, for an assembly), which meshio, PyVista and ParaView read as they are.
+``result.vtu`` is VTK's unstructured grid, binary: the volume's quadratic (10-node) tetrahedra with ``von_mises`` (MPa),
+``displacement`` (mm), ``load_N`` (N), ``reaction_N`` (N) and ``held`` (constrained directions per node, 0..3) at every
+node, and ``part`` on each cell for an assembly, which meshio, PyVista and ParaView read as they are.
+:func:`write_paraview` writes ``fixtures.vtu``, ``loads.vtu``, ``peak.vtu`` and ``scene.py`` beside it.
 
 The pictures are the engine's stills of the GLB (``cad.engine.api.snapshot``), one per field, each with a colour bar
 under it giving the field, its units and its range (:func:`draw_pictures`).
@@ -26,8 +28,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import numpy as np
 
-__all__ = ["RAMP", "RAMP_PIXELS", "auto_deformation_scale", "colour_bar", "draw_pictures", "ramp", "ramp_png",
-           "write_glb", "write_vtu"]
+__all__ = ["RAMP", "RAMP_PIXELS", "auto_deformation_scale", "colour_bar", "draw_pictures", "paraview_scene", "ramp",
+           "ramp_png", "write_glb", "write_paraview", "write_vtu"]
 
 #: Blue -> cyan -> green -> yellow -> red: the ramp every FEA post-processor uses, so a reader's eye already knows which
 #: end is hot. Written into the GLB's extras, so a reader that recolours by another field draws the same ramp.
@@ -270,47 +272,455 @@ def write_glb(path: Path, *, positions: "np.ndarray", displacement: "np.ndarray"
         handle.write(binary)
 
 
-def write_vtu(path: Path, *, positions: "np.ndarray", tets: "np.ndarray", displacement: "np.ndarray",
-              values: "np.ndarray", part_of_tet: "np.ndarray | None" = None) -> None:
-    """A binary VTK unstructured grid (XML, each array base64 after its byte count) of linear tetrahedra: the
-    displacement (mm) and von Mises (MPa) at each node, and each element's part where ``part_of_tet`` is given."""
+def _vtu_array(name: str, data: "np.ndarray", kind: str, components: int = 1) -> str:
     import base64
-
     import numpy as np
 
-    def array(name: str, data: "np.ndarray", kind: str, components: int = 1) -> str:
-        raw = np.ascontiguousarray(data).tobytes()
-        encoded = base64.b64encode(struct.pack("<Q", len(raw)) + raw).decode("ascii")
-        named = f' Name="{name}"' if name else ""
-        count = f' NumberOfComponents="{components}"' if components > 1 else ""
-        return f'<DataArray type="{kind}"{named}{count} format="binary">{encoded}</DataArray>'
+    raw = np.ascontiguousarray(data).tobytes()
+    encoded = base64.b64encode(struct.pack("<Q", len(raw)) + raw).decode("ascii")
+    named = f' Name="{name}"' if name else ""
+    count = f' NumberOfComponents="{components}"' if components > 1 else ""
+    return f'<DataArray type="{kind}"{named}{count} format="binary">{encoded}</DataArray>'
 
-    tets = np.asarray(tets, dtype=np.int64)[:, :4]
-    n_points, n_cells = len(positions), len(tets)
-    cell_data = "" if part_of_tet is None else (
-        f'<CellData Scalars="part">{array("part", np.asarray(part_of_tet, dtype=np.int32), "Int32")}</CellData>')
-    text = "\n".join([
+
+def _write_unstructured_vtu(
+    path: Path,
+    *,
+    positions: "np.ndarray",
+    connectivity: "np.ndarray",
+    offsets: "np.ndarray",
+    types: "np.ndarray",
+    point_arrays: "tuple[tuple[str, np.ndarray, str, int], ...]",
+    point_scalars: str = "",
+    point_vectors: str = "",
+    cell_arrays: "tuple[tuple[str, np.ndarray, str, int], ...]" = (),
+    cell_scalars: str = "",
+) -> None:
+    import numpy as np
+
+    pos = np.asarray(positions, dtype=np.float64).reshape(-1, 3)
+    conn = np.asarray(connectivity, dtype=np.int64).reshape(-1)
+    offs = np.asarray(offsets, dtype=np.int64).reshape(-1)
+    kinds = np.asarray(types, dtype=np.uint8).reshape(-1)
+    n_points, n_cells = len(pos), len(kinds)
+
+    attrs = "".join(f' {key}="{value}"' for key, value in (("Scalars", point_scalars), ("Vectors", point_vectors)) if value)
+    point_xml = "".join(_vtu_array(name, data, kind, comp) for name, data, kind, comp in point_arrays)
+    point_block = f"<PointData{attrs}>{point_xml}</PointData>" if point_arrays else ""
+
+    cell_attrs = f' Scalars="{cell_scalars}"' if cell_scalars else ""
+    cell_xml = "".join(_vtu_array(name, data, kind, comp) for name, data, kind, comp in cell_arrays)
+    cell_block = f"<CellData{cell_attrs}>{cell_xml}</CellData>" if cell_arrays else ""
+
+    lines = [
         '<?xml version="1.0"?>',
         '<VTKFile type="UnstructuredGrid" version="1.0" byte_order="LittleEndian" header_type="UInt64">',
         "<UnstructuredGrid>",
         f'<Piece NumberOfPoints="{n_points}" NumberOfCells="{n_cells}">',
-        f'<Points>{array("", np.asarray(positions, dtype=np.float64), "Float64", 3)}</Points>',
+        f'<Points>{_vtu_array("", pos, "Float64", 3)}</Points>',
         "<Cells>",
-        array("connectivity", tets.reshape(-1), "Int64"),
-        array("offsets", np.arange(4, 4 * n_cells + 1, 4, dtype=np.int64), "Int64"),
-        array("types", np.full(n_cells, 10, dtype=np.uint8), "UInt8"),
+        _vtu_array("connectivity", conn, "Int64"),
+        _vtu_array("offsets", offs, "Int64"),
+        _vtu_array("types", kinds, "UInt8"),
         "</Cells>",
-        f'<PointData Scalars="von_mises" Vectors="displacement">'
-        f'{array("von_mises", np.asarray(values, dtype=np.float64), "Float64")}'
-        f'{array("displacement", np.asarray(displacement, dtype=np.float64), "Float64", 3)}</PointData>',
-        cell_data,
-        "</Piece>",
-        "</UnstructuredGrid>",
-        "</VTKFile>",
-        "",
-    ])
+        point_block,
+    ]
+    if cell_block:
+        lines.append(cell_block)
+    lines.extend(["</Piece>", "</UnstructuredGrid>", "</VTKFile>", ""])
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def _write_vertex_vtu(
+    path: Path,
+    *,
+    positions: "np.ndarray",
+    point_arrays: "tuple[tuple[str, np.ndarray, str, int], ...]",
+    point_scalars: str = "",
+    point_vectors: str = "",
+) -> None:
+    import numpy as np
+
+    pos = np.asarray(positions, dtype=np.float64).reshape(-1, 3)
+    n_points = len(pos)
+    _write_unstructured_vtu(
+        path,
+        positions=pos,
+        connectivity=np.arange(n_points, dtype=np.int64),
+        offsets=np.arange(1, n_points + 1, dtype=np.int64),
+        types=np.full(n_points, 1, dtype=np.uint8),
+        point_arrays=point_arrays,
+        point_scalars=point_scalars,
+        point_vectors=point_vectors,
+    )
+
+
+def write_vtu(path: Path, *, positions: "np.ndarray", tets: "np.ndarray", displacement: "np.ndarray",
+              values: "np.ndarray", part_of_tet: "np.ndarray | None" = None,
+              load: "np.ndarray | None" = None, reaction: "np.ndarray | None" = None,
+              held: "np.ndarray | None" = None) -> None:
+    """A binary VTK unstructured grid (XML, each array base64 after its byte count) of quadratic (10-node, or
+    4-node linear when 4-column connectivity is passed) tetrahedra: ``von_mises`` (MPa), ``displacement`` (mm),
+    ``load_N`` (N), ``reaction_N`` (N) and ``held`` (constrained directions per node, 0..3), and each element's
+    ``part`` where ``part_of_tet`` is given."""
+    import numpy as np
+
+    pos = np.asarray(positions, dtype=np.float64).reshape(-1, 3)
+    tets_arr = np.asarray(tets, dtype=np.int64)
+    if tets_arr.ndim != 2 or tets_arr.shape[1] not in (4, 10):
+        raise ValueError(f"write_vtu expects (T, 4) or (T, 10) connectivity, got {tets_arr.shape}")
+    stride = tets_arr.shape[1]
+    cell_type = 24 if stride == 10 else 10
+    n_points, n_cells = len(pos), len(tets_arr)
+    disp = np.asarray(displacement, dtype=np.float64).reshape(n_points, 3)
+    vm = np.asarray(values, dtype=np.float64).reshape(n_points)
+    loads = np.zeros((n_points, 3), dtype=np.float64) if load is None else np.asarray(load, dtype=np.float64).reshape(n_points, 3)
+    reactions = (
+        np.zeros((n_points, 3), dtype=np.float64)
+        if reaction is None
+        else np.asarray(reaction, dtype=np.float64).reshape(n_points, 3)
+    )
+    held_arr = np.zeros(n_points, dtype=np.int32) if held is None else np.asarray(held, dtype=np.int32).reshape(n_points)
+    cell_arrays = () if part_of_tet is None else (("part", np.asarray(part_of_tet, dtype=np.int32), "Int32", 1),)
+    _write_unstructured_vtu(
+        path,
+        positions=pos,
+        connectivity=tets_arr.reshape(-1),
+        offsets=np.arange(stride, stride * n_cells + 1, stride, dtype=np.int64),
+        types=np.full(n_cells, cell_type, dtype=np.uint8),
+        point_arrays=(
+            ("von_mises", vm, "Float64", 1),
+            ("displacement", disp, "Float64", 3),
+            ("load_N", loads, "Float64", 3),
+            ("reaction_N", reactions, "Float64", 3),
+            ("held", held_arr, "Int32", 1),
+        ),
+        point_scalars="von_mises",
+        point_vectors="displacement",
+        cell_arrays=cell_arrays,
+        cell_scalars="part" if part_of_tet is not None else "",
+    )
+
+
+_PARAVIEW_SCENE = '''"""ParaView scene for a cad FEA solve.
+
+Open with ``paraview --script=scene.py``, run via ``pvpython scene.py``,
+or load from Tools -> Python Shell -> Run Script inside ParaView.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+
+from paraview.simple import *  # noqa: F403
+
+paraview.simple._DisableFirstRenderCameraReset()
+
+DEFAULT_SCALE = __DEFAULT_SCALE__
+RAMP = __RAMP__
+
+try:
+    HERE = Path(__file__).resolve().parent
+except NameError:
+    HERE = Path.cwd()
+
+
+def _threshold(source, array_name: str, low: float, high: float, name: str):
+    filt = Threshold(Input=source, Scalars=["POINTS", array_name], registrationName=name)
+    if hasattr(filt, "LowerThreshold"):
+        filt.ThresholdMethod = "Between"
+        filt.LowerThreshold = low
+        filt.UpperThreshold = high
+    else:
+        filt.ThresholdRange = [low, high]
+    return filt
+
+
+def _apply_ramp(lut, top: float) -> None:
+    span = float(top) if float(top) > 0.0 else 1.0
+    points = []
+    for stop, rgb in RAMP:
+        points.extend([float(stop) * span, float(rgb[0]), float(rgb[1]), float(rgb[2])])
+    lut.ColorSpace = "RGB"
+    lut.RGBPoints = points
+    lut.RescaleTransferFunction(0.0, span)
+
+
+def _has_points(source) -> bool:
+    if source is None:
+        return False
+    source.UpdatePipeline()
+    return source.GetDataInformation().GetNumberOfPoints() > 0
+
+
+def _max_vector_magnitude(source, array_name: str) -> float:
+    info = source.GetPointDataInformation().GetArray(array_name)
+    if info is None:
+        return 0.0
+    _, high = info.GetRange(-1)
+    return float(high)
+
+
+def _open_optional(filename: str):
+    path = HERE / filename
+    return OpenDataFile(str(path)) if path.is_file() else None
+
+
+def main() -> None:
+    summary_data = {}
+    result_json = HERE / "result.json"
+    if result_json.is_file():
+        summary_data = json.loads(result_json.read_text(encoding="utf-8")).get("measurements") or {}
+
+    scale = summary_data.get("deformation_scale")
+    scale = float(DEFAULT_SCALE if scale is None else scale)
+
+    result = OpenDataFile(str(HERE / "result.vtu"))
+    if result is None:
+        raise FileNotFoundError(f"result.vtu not found in {HERE}")
+    RenameSource("result", result)
+    result.UpdatePipeline()
+
+    bounds = result.GetDataInformation().GetBounds()
+    diag = math.sqrt(
+        (bounds[1] - bounds[0]) ** 2 + (bounds[3] - bounds[2]) ** 2 + (bounds[5] - bounds[4]) ** 2
+    ) or 1.0
+
+    view_stress = GetActiveViewOrCreate("RenderView")
+    layout = GetLayout(view_stress)
+    if layout is None:
+        layout = CreateLayout("FEA")
+        AssignViewToLayout(view=view_stress, layout=layout, hint=0)
+    layout.SplitHorizontal(0, 0.5)
+    view_disp = CreateView("RenderView")
+    AssignViewToLayout(view=view_disp, layout=layout, hint=2)
+    AddCameraLink(view_stress, view_disp, "camera_link")
+
+    surface_ref = ExtractSurface(Input=result, registrationName="undeformed_surface")
+    edges = FeatureEdges(Input=surface_ref, registrationName="undeformed_edges")
+    for view in (view_stress, view_disp):
+        edge_rep = Show(edges, view, "GeometryRepresentation")
+        edge_rep.DiffuseColor = [0.35, 0.35, 0.40]
+        edge_rep.Opacity = 0.35
+
+    warped = WarpByVector(Input=result, Vectors=["POINTS", "displacement"], ScaleFactor=scale, registrationName="deformed")
+
+    stress_rep = Show(warped, view_stress, "UnstructuredGridRepresentation")
+    ColorBy(stress_rep, ("POINTS", "von_mises"))
+    stress_lut = GetColorTransferFunction("von_mises")
+    max_vm = summary_data.get("max_von_mises_MPa")
+    if max_vm is None:
+        vm_info = result.GetPointDataInformation().GetArray("von_mises")
+        max_vm = vm_info.GetRange(0)[1] if vm_info is not None else 1.0
+    _apply_ramp(stress_lut, float(max_vm))
+    stress_rep.SetScalarBarVisibility(view_stress, True)
+    stress_bar = GetScalarBar(stress_lut, view_stress)
+    stress_bar.Title = "von Mises stress (MPa)"
+    stress_bar.ComponentTitle = ""
+
+    disp_rep = Show(warped, view_disp, "UnstructuredGridRepresentation")
+    ColorBy(disp_rep, ("POINTS", "displacement"))
+    disp_lut = GetColorTransferFunction("displacement")
+    disp_lut.VectorMode = "Magnitude"
+    max_disp = summary_data.get("max_displacement_mm")
+    if max_disp is None:
+        max_disp = _max_vector_magnitude(result, "displacement") or 1.0
+    _apply_ramp(disp_lut, float(max_disp))
+    disp_rep.SetScalarBarVisibility(view_disp, True)
+    disp_bar = GetScalarBar(disp_lut, view_disp)
+    disp_bar.Title = "displacement (mm)"
+    disp_bar.ComponentTitle = ""
+
+    peak = _open_optional("peak.vtu")
+    if _has_points(peak):
+        RenameSource("peak", peak)
+        peak_warped = WarpByVector(Input=peak, Vectors=["POINTS", "displacement"], ScaleFactor=scale, registrationName="peak_deformed")
+        peak_glyph = Glyph(Input=peak_warped, GlyphType="Sphere", registrationName="peak_marker")
+        peak_glyph.OrientationArray = ["POINTS", "No orientation array"]
+        peak_glyph.ScaleArray = ["POINTS", "No scale array"]
+        peak_glyph.ScaleFactor = 0.025 * diag
+        peak_glyph.GlyphMode = "All Points"
+        peak_rep = Show(peak_glyph, view_stress, "GeometryRepresentation")
+        peak_rep.DiffuseColor = [0.95, 0.12, 0.10]
+
+    fixtures = _open_optional("fixtures.vtu")
+    if _has_points(fixtures):
+        RenameSource("fixtures", fixtures)
+        fixtures_warped = WarpByVector(Input=fixtures, Vectors=["POINTS", "displacement"], ScaleFactor=scale, registrationName="fixtures_deformed")
+        fix_glyph = Glyph(Input=fixtures_warped, GlyphType="Box", registrationName="fixture_markers")
+        fix_glyph.OrientationArray = ["POINTS", "No orientation array"]
+        fix_glyph.ScaleArray = ["POINTS", "No scale array"]
+        fix_glyph.ScaleFactor = 0.012 * diag
+        fix_glyph.GlyphMode = "All Points"
+        fix_rep = Show(fix_glyph, view_stress, "GeometryRepresentation")
+        ColorBy(fix_rep, ("POINTS", "held"))
+        held_lut = GetColorTransferFunction("held")
+        held_lut.ColorSpace = "RGB"
+        held_lut.RGBPoints = [1.0, 0.10, 0.75, 0.85, 2.0, 0.98, 0.75, 0.10, 3.0, 0.90, 0.25, 0.15]
+        held_lut.RescaleTransferFunction(1.0, 3.0)
+
+    loads = _open_optional("loads.vtu")
+    if _has_points(loads):
+        RenameSource("loads", loads)
+        loads_warped = WarpByVector(Input=loads, Vectors=["POINTS", "displacement"], ScaleFactor=scale, registrationName="loads_deformed")
+        nodal = _threshold(loads_warped, "is_resultant", 0.0, 0.5, "nodal_loads")
+        if _has_points(nodal):
+            max_nodal = _max_vector_magnitude(nodal, "load_N")
+            if max_nodal > 0.0:
+                load_glyph = Glyph(Input=nodal, GlyphType="Arrow", registrationName="load_arrows")
+                load_glyph.OrientationArray = ["POINTS", "load_N"]
+                load_glyph.ScaleArray = ["POINTS", "load_N"]
+                load_glyph.ScaleFactor = (0.08 * diag) / max_nodal
+                load_glyph.GlyphMode = "All Points"
+                load_rep = Show(load_glyph, view_stress, "GeometryRepresentation")
+                load_rep.DiffuseColor = [0.15, 0.35, 0.90]
+        res = _threshold(loads_warped, "is_resultant", 0.5, 1.5, "resultant_load")
+        if _has_points(res):
+            max_res = _max_vector_magnitude(res, "resultant_N")
+            if max_res > 0.0:
+                res_glyph = Glyph(Input=res, GlyphType="Arrow", registrationName="resultant_arrow")
+                res_glyph.OrientationArray = ["POINTS", "resultant_N"]
+                res_glyph.ScaleArray = ["POINTS", "resultant_N"]
+                res_glyph.ScaleFactor = (0.18 * diag) / max_res
+                res_glyph.GlyphMode = "All Points"
+                res_rep = Show(res_glyph, view_stress, "GeometryRepresentation")
+                res_rep.DiffuseColor = [0.85, 0.10, 0.55]
+
+    lines = []
+    if summary_data:
+        if summary_data.get("max_von_mises_MPa") is not None:
+            lines.append(f"peak von Mises: {summary_data['max_von_mises_MPa']} MPa")
+        if summary_data.get("safety_factor") is not None:
+            lines.append(f"safety factor: {summary_data['safety_factor']}")
+        if summary_data.get("max_displacement_mm") is not None:
+            lines.append(f"max displacement: {summary_data['max_displacement_mm']} mm")
+        if summary_data.get("applied_force_N") is not None:
+            lines.append(f"applied force: {summary_data['applied_force_N']} N")
+        lines.append(f"deformation scale: x{scale}")
+    else:
+        lines.append(f"deformation scale: x{scale}")
+    note = Text(registrationName="summary")
+    note.Text = "\\n".join(lines)
+    note_rep = Show(note, view_stress, "TextSourceRepresentation")
+    note_rep.WindowLocation = "Upper Left Corner"
+    note_rep.FontSize = 11
+
+    ResetCamera(view_stress)
+    RenderAllViews()
+
+
+main()
+'''
+
+
+def paraview_scene(scale: float) -> str:
+    """Self-contained ``scene.py`` script for ParaView (GUI Python Shell, ``paraview --script``, or ``pvpython``)."""
+    return (
+        _PARAVIEW_SCENE
+        .replace("__DEFAULT_SCALE__", repr(float(scale)))
+        .replace("__RAMP__", repr(RAMP))
+    )
+
+
+def write_paraview(
+    folder: Path,
+    *,
+    positions: "np.ndarray",
+    displacement: "np.ndarray",
+    values: "np.ndarray",
+    held: "np.ndarray",
+    hold_direction: "np.ndarray",
+    load: "np.ndarray",
+    reaction: "np.ndarray",
+    scale: float,
+    peak_index: int | None = None,
+) -> None:
+    """Write ``fixtures.vtu``, ``loads.vtu``, ``peak.vtu`` and ``scene.py`` beside ``result.vtu``."""
+    import numpy as np
+
+    pos = np.asarray(positions, dtype=np.float64).reshape(-1, 3)
+    n_points = len(pos)
+    disp = np.asarray(displacement, dtype=np.float64).reshape(n_points, 3)
+    vm = np.asarray(values, dtype=np.float64).reshape(n_points)
+    held_arr = np.asarray(held, dtype=np.int32).reshape(n_points)
+    hold_dir = np.asarray(hold_direction, dtype=np.float64).reshape(n_points, 3)
+    load_arr = np.asarray(load, dtype=np.float64).reshape(n_points, 3)
+    react_arr = np.asarray(reaction, dtype=np.float64).reshape(n_points, 3)
+
+    fix_idx = np.flatnonzero(held_arr > 0)
+    _write_vertex_vtu(
+        folder / "fixtures.vtu",
+        positions=pos[fix_idx],
+        point_arrays=(
+            ("held", held_arr[fix_idx], "Int32", 1),
+            ("hold_direction", hold_dir[fix_idx], "Float64", 3),
+            ("reaction_N", react_arr[fix_idx], "Float64", 3),
+            ("displacement", disp[fix_idx], "Float64", 3),
+        ),
+        point_scalars="held",
+        point_vectors="reaction_N",
+    )
+
+    loaded = np.flatnonzero(np.any(load_arr != 0.0, axis=1))
+    applied = load_arr.sum(axis=0)
+    if len(loaded) > 0:
+        weights = np.linalg.norm(load_arr[loaded], axis=1)
+        weight_sum = float(weights.sum())
+        # The scene scales the resultant to a fixed length, even for roundoff left by opposing loads.
+        if np.linalg.norm(applied) <= 1e-12 * weight_sum:
+            applied[:] = 0.0
+        if weight_sum > 0.0:
+            centroid = (weights[:, None] * pos[loaded]).sum(axis=0) / weight_sum
+            centroid_disp = (weights[:, None] * disp[loaded]).sum(axis=0) / weight_sum
+        else:
+            centroid = pos[loaded].mean(axis=0)
+            centroid_disp = disp[loaded].mean(axis=0)
+        load_pos = np.vstack([pos[loaded], centroid[None, :]])
+        load_vec = np.vstack([load_arr[loaded], np.zeros((1, 3), dtype=np.float64)])
+        res_vec = np.vstack([np.zeros((len(loaded), 3), dtype=np.float64), applied[None, :]])
+        is_res = np.concatenate([np.zeros(len(loaded), dtype=np.int32), np.ones(1, dtype=np.int32)])
+        load_disp = np.vstack([disp[loaded], centroid_disp[None, :]])
+    else:
+        load_pos = np.zeros((0, 3), dtype=np.float64)
+        load_vec = np.zeros((0, 3), dtype=np.float64)
+        res_vec = np.zeros((0, 3), dtype=np.float64)
+        is_res = np.zeros(0, dtype=np.int32)
+        load_disp = np.zeros((0, 3), dtype=np.float64)
+    _write_vertex_vtu(
+        folder / "loads.vtu",
+        positions=load_pos,
+        point_arrays=(
+            ("is_resultant", is_res, "Int32", 1),
+            ("load_N", load_vec, "Float64", 3),
+            ("resultant_N", res_vec, "Float64", 3),
+            ("displacement", load_disp, "Float64", 3),
+        ),
+        point_scalars="is_resultant",
+        point_vectors="load_N",
+    )
+
+    if n_points > 0:
+        idx = int(np.argmax(vm)) if peak_index is None else int(peak_index)
+        peak_pos, peak_vm, peak_disp = pos[idx:idx + 1], vm[idx:idx + 1], disp[idx:idx + 1]
+    else:
+        peak_pos = np.zeros((0, 3), dtype=np.float64)
+        peak_vm = np.zeros(0, dtype=np.float64)
+        peak_disp = np.zeros((0, 3), dtype=np.float64)
+    _write_vertex_vtu(
+        folder / "peak.vtu",
+        positions=peak_pos,
+        point_arrays=(
+            ("von_mises", peak_vm, "Float64", 1),
+            ("displacement", peak_disp, "Float64", 3),
+        ),
+        point_scalars="von_mises",
+        point_vectors="displacement",
+    )
+
+    (folder / "scene.py").write_text(paraview_scene(scale), encoding="utf-8")
 
 
 def draw_pictures(folder: Path, *, glb: Path, stress_png: str, displacement_png: str, surface: dict,

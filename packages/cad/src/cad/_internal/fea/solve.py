@@ -72,6 +72,16 @@ class SolveOutcome:
     #: For an assembly, (parts, M): each part's own von Mises field, from its elements alone (zero off the part), so
     #: stress jumps across a change of material as it does in the part. ``von_mises`` is then their envelope.
     von_mises_parts: "np.ndarray | None" = None
+    #: (T, 10) each element's ten nodes in C3D10 / VTK_QUADRATIC_TETRA order.
+    tets_quadratic: "np.ndarray | None" = None
+    #: (M, 3) applied force at each node in N (surface loads and body loads combined).
+    nodal_loads: "np.ndarray | None" = None
+    #: (M, 3) support reaction force vector at each node in N.
+    nodal_reactions: "np.ndarray | None" = None
+    #: (M,) number of constrained directions per node (0 free, 1 roller face, 2 roller edge, 3 fixed).
+    held: "np.ndarray | None" = None
+    #: (M, 3) unit constrained direction at nodes with ``held == 1``; zero elsewhere.
+    hold_direction: "np.ndarray | None" = None
 
 
 def dof_warning(dofs: int, automatic: bool, small_feature_mm: float | None = None) -> str:
@@ -253,12 +263,13 @@ def solve_linear_static(volume: "VolumeMesh", material: "Material | Sequence[Mat
     # held direction only: along a direction a node is free in, K u is just the force applied there (a top edge's
     # load on a node held across it), and on a held one the load applied there (the clamped face's own weight) is
     # carried by the support too.
+    held_dofs = supports.held()
     reaction = np.zeros(3 * count)
     if "RF" in printed:
         rf = np.zeros((count, 3))
         rows = printed["RF"]
         rf[rows[:, 0].astype(np.int64) - 1] = rows[:, 1:4]
-        for node, axis in supports.held():
+        for node, axis in held_dofs:
             frame = supports.frames.get(node)
             if frame is None:
                 reaction[3 * node + axis] = rf[node, axis] - forces[node, axis]
@@ -266,6 +277,15 @@ def solve_linear_static(volume: "VolumeMesh", material: "Material | Sequence[Mat
                 along = frame[:, axis]
                 reaction[3 * node:3 * node + 3] += (along @ (rf[node] - forces[node])) * along
     reactions = [tuple(float(reaction[dofs][dofs % 3 == c].sum()) for c in range(3)) for dofs in supports.per_fixture]
+    held = np.bincount(supports.fixed // 3, minlength=count).astype(np.int32)
+    hold_direction = np.zeros((count, 3))
+    for node, axis in held_dofs:
+        if held[node] == 1:
+            frame = supports.frames.get(node)
+            if frame is None:
+                hold_direction[node, axis] = 1.0
+            else:
+                hold_direction[node] = frame[:, axis]
 
     started = time.perf_counter()
     stress = np.full((len(tets), 4, 6), np.nan)
@@ -298,5 +318,6 @@ def solve_linear_static(volume: "VolumeMesh", material: "Material | Sequence[Mat
         boundary_quadratic=np.asarray(volume.boundary), reactions=reactions,
         applied=tuple(float(c) for c in applied), dofs=3 * count, element_dofs=tets,
         element_von_mises_gauss=at_points.max(axis=1), timings=timings, warnings=warnings, solver=ccx.label,
-        von_mises_parts=von_mises_parts,
+        von_mises_parts=von_mises_parts, tets_quadratic=elements, nodal_loads=forces,
+        nodal_reactions=reaction.reshape(count, 3), held=held, hold_direction=hold_direction,
     )

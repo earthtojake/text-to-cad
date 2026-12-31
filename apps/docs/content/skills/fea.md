@@ -48,9 +48,10 @@ cad step solve part.step --study study.json --out /tmp/bracket-load --json
 | --- | --- |
 | `result.json` | The answer, findings and measurements |
 | `result.glb` | The deformed surface coloured by stress; opens in the viewer |
-| `result.vtu` | The volume mesh and its fields, for meshio, PyVista or ParaView |
+| `result.vtu` | The quadratic (10-node) volume mesh, its fields and boundary forces, for meshio, PyVista or ParaView |
 | `stress.png`, `displacement.png` | Stills of each field with a colour bar |
 | `ccx.inp` | The CalculiX input, with `--deck` |
+| `fixtures.vtu`, `loads.vtu`, `peak.vtu`, `scene.py` | Boundary-condition points, peak marker and a standalone ParaView scene, with `--paraview` |
 
 Findings are listed errors first: `yields` (the peak is past yield, an error), `low_margin` (it holds but under your margin, a warning), `displacement_over_limit` (an error), and `peak_at_fixture`, which says the peak sits on a rigid support where stress reads high. A part that yields or misses a check exits 1, with the files written all the same. A study that would give a wrong answer, such as a zero load, is refused.
 
