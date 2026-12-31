@@ -74,7 +74,7 @@ test('the web host keeps the URL, the history, the title and the appearance, and
   globalThis.fetch = async (url, init = {}) => {
     libraryCalls.push([url, init.body ? JSON.parse(init.body) : null]);
     if (url === '/api/v1/settings' && init.body) guards.push(init.headers?.['x-cad-viewer']);
-    const telemetry = init.body ? { share: false, reason: 'choice', policy: 'p' } : { share: false, reason: 'untold', policy: 'p' };
+    const telemetry = init.body ? { share: false, reason: 'choice', policy: 'p' } : { share: false, reason: 'untold', ask: true, policy: 'p' };
     const reply = isCatalog(url, init) ? catalogOf(url)
       : url === '/api/v1/documents' ? { documents: [] } : url === '/api/v1/local/pick' ? { path: '/m/picked.step' }
       : url === '/api/v1/local/link' ? { link: '1767225600.abc', expires: 1767225600 }
@@ -274,7 +274,7 @@ test('a page whose engine is gone says so in its language, over the page, until 
       return new Response(JSON.stringify({ error: 'engine token required' }), { status: 403, headers: { 'content-type': 'application/json' } });
     }
     const reply = isCatalog(url, init) ? catalogOf(url) : url === '/api/v1/documents' ? { documents: [] }
-      : url === '/api/v1/settings' ? { language: { locale: 'ja' }, telemetry: { share: false, reason: 'untold', policy: 'p' } } : { ok: true };
+      : url === '/api/v1/settings' ? { language: { locale: 'ja' }, telemetry: { share: false, reason: 'untold', ask: true, policy: 'p' } } : { ok: true };
     return new Response(JSON.stringify(reply), { headers: { 'content-type': 'application/json' } });
   };
   const client = { ...createWebCadClient({ document: window.document }), serverInfo: async () => ({ start: '/m' }) };
@@ -336,7 +336,7 @@ test('the update button: from the server\'s description, a click begins the upda
     }
     if (isCatalog(url, init) && catalog === 'stopped') throw new TypeError('Failed to fetch');
     const reply = isCatalog(url, init) ? catalogOf(url) : url === '/api/v1/documents' ? { documents: [] }
-      : url === '/api/v1/settings' ? { language: { locale: null }, telemetry: { share: false, reason: 'untold', policy: 'p' } } : { ok: true };
+      : url === '/api/v1/settings' ? { language: { locale: null }, telemetry: { share: false, reason: 'untold', ask: true, policy: 'p' } } : { ok: true };
     return new Response(JSON.stringify(reply), { headers: { 'content-type': 'application/json' } });
   };
   // The server's description, read afresh while the page follows the update: gone while it installs, then another
@@ -384,7 +384,7 @@ test('a failed update is the viewer\'s alert, from the server\'s description, an
     const reply = url === '/api/v1/local/update' ? { release: '0.9.0', instance: 'first', cadUpdate: { version: '0.9.0', latest: '0.9.1', state: 'failed',
       at: 42, cause: 'in_use', said: 'in use', dismissed: true } }
       : url === '/api/v1/documents' ? { documents: [] }
-      : url === '/api/v1/settings' ? { language: { locale: null }, telemetry: { share: false, reason: 'untold', policy: 'p' } } : { ok: true };
+      : url === '/api/v1/settings' ? { language: { locale: null }, telemetry: { share: false, reason: 'untold', ask: true, policy: 'p' } } : { ok: true };
     return new Response(JSON.stringify(reply), { headers: { 'content-type': 'application/json' } });
   };
   const client = createWebCadClient({ document: window.document });

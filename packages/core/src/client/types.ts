@@ -105,8 +105,8 @@ export interface CadRecent {
   /** A model's or a shape's: the script it was built from (a shape's home). */
   script?: string;
 }
-/** Whether the person's usage stats are sent (`/api/v1/settings`' `telemetry`; nothing asks): `reason` says who decided. */
-export interface CadConsent { share: boolean; reason: 'default' | 'untold' | 'choice' | 'environment' | 'unavailable'; policy: string; saved?: boolean }
+/** Whether the person's usage stats are sent (`/api/v1/settings`' `telemetry`): `reason` says who decided, `ask` whether the views ask (nobody has answered, and not in CI or a development install). */
+export interface CadConsent { share: boolean; reason: 'default' | 'untold' | 'choice' | 'environment' | 'unavailable'; ask?: boolean; policy: string; saved?: boolean }
 /** What's new (`/api/v1/settings`' `whats_new`): the releases, by their minor (`0.11`), whose notes the person has seen, and the one the engine runs. */
 export interface CadWhatsNew { seen: string[]; release: string | null }
 export interface CadCatalog {

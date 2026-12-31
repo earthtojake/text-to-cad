@@ -66,7 +66,8 @@ class CountedTest(unittest.TestCase):
         self.addCleanup(spawn.stop)
 
     def tell(self) -> None:
-        self.assertTrue(analytics.notify(io.StringIO(), path=self.settings))
+        """The person said yes (telemetry is opt-in: being told is not enough)."""
+        analytics.choose(True, by="cli", path=self.settings)
 
     def count(self, found: run.Facts) -> None:
         command._count(found, analytics.in_force())
@@ -256,15 +257,19 @@ class CountedTest(unittest.TestCase):
     def test_nothing_is_kept_untold_after_a_no_in_ci_from_a_development_build_or_by_the_environment(self) -> None:
         found = facts("person", ("claude", "installed", "", 1.0))
         self.count(found)
-        self.assertEqual(analytics.status(path=self.settings)["reason"], "untold", "nobody told yet")
+        self.assertEqual(analytics.status(path=self.settings)["reason"], "untold", "no yes yet")
         self.assertEqual((kept(self.settings), self.started), ([], []))
+        self.assertTrue(analytics.notify(io.StringIO(), path=self.settings))
+        for switches in ({}, {"CI": "true"}, {"CAD_INSTALLATION_VERSION": f"{RELEASE}-dev.20261119120000"}):
+            with mock.patch.dict(os.environ, switches):
+                self.count(found)
+        self.assertEqual((kept(self.settings), self.started), ([], []), "told is not a yes: telemetry is opt-in")
         self.tell()
-        for switches in ({"DO_NOT_TRACK": "1"}, {"CAD_TELEMETRY": "0"}, {"CI": "true"},
-                         {"CAD_INSTALLATION_VERSION": f"{RELEASE}-dev.20261119120000"}):
+        for switches in ({"DO_NOT_TRACK": "1"}, {"CAD_TELEMETRY": "0"}):
             with mock.patch.dict(os.environ, switches):
                 self.count(found)
         self.assertEqual((kept(self.settings), self.started), ([], []))
-        # A run that began under another answer -- before the person was told, before a yes -- is not kept as it ends.
+        # A run that began under another answer -- before the person's yes -- is not kept as it ends.
         command._count(found, [None, None])
         command._count(found, analytics._UNREAD)
         self.assertEqual(kept(self.settings), [])
@@ -327,7 +332,7 @@ class CountedTest(unittest.TestCase):
             "from cad_server._internal import telemetry_send\n"
             "from cad_server.plugin import run\n"
             "telemetry_send._spawn = lambda settings: None\n"
-            "assert analytics.notify(io.StringIO())\n"
+            "assert analytics.choose(True, by='cli')['saved']\n"
             "before = set(sys.modules)\n"
             "command._count(run.Facts(by='person', apps=[run.AppFact('claude', 'failed', 'command', 1.0)]),"
             " analytics.in_force())\n"
@@ -343,8 +348,8 @@ class CountedTest(unittest.TestCase):
 
 @unittest.skipIf(os.name == "nt", "the stand-ins are scripts run by their #! line")
 class ToldTest(PluginRuns):
-    """Who is told what cad sends before a run, and so whose run is counted: the whole command, on a computer of its
-    own where nobody has been told yet."""
+    """Who is told what cad could send before a run, and whose run is counted: only after the person's yes (telemetry
+    is opt-in; being told is not a yes). The whole command, on a computer of its own where nobody has been told yet."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -361,6 +366,11 @@ class ToldTest(PluginRuns):
     def told(self) -> bool:
         with mock.patch.dict(os.environ, self.environ(), clear=True):
             return analytics.told_at(self.settings) is not None
+
+    def agree(self) -> None:
+        """The person's yes, as ``cad telemetry on`` keeps it."""
+        with self.on_this_computer():
+            analytics.choose(True, by="cli")
 
     def counted(self) -> list[tuple]:
         """The runs kept for a sender, each ``(by, outcome, found)``, taken."""
@@ -379,29 +389,39 @@ class ToldTest(PluginRuns):
             code = cli.main(list(argv))
         return types.SimpleNamespace(returncode=code, stdout=out.getvalue(), stderr=err.getvalue())
 
-    def test_a_person_s_run_is_told_once_before_its_work_and_counted(self) -> None:
+    def test_a_person_s_run_is_told_once_before_its_work_and_counted_only_after_a_yes(self) -> None:
         for argv in (["plugin", "install"], ["plugin", "update"]):
             done = self.cad(*argv)
             self.assertEqual(0, done.returncode, done.stdout + done.stderr)
             self.assertIn("Claude Code: ", done.stdout)
             if argv[1] == "install":  # the first run on this computer: the notice, one line, on stderr alone
-                self.assertEqual(done.stderr.count("cad now sends usage stats and crash reports"), 1)
+                self.assertEqual(done.stderr.count("cad can send anonymous usage stats and crash reports"), 1)
+                self.assertIn("telemetry on", done.stderr)
                 self.assertEqual(len(done.stderr.splitlines()), 1)
                 self.assertNotIn("usage stats", done.stdout)
                 self.assertTrue(self.told())
             else:  # said once: never again
                 self.assertEqual(done.stderr, "")
+            self.assertEqual((self.counted(), self.started), ([], []), f"{argv}: told is not a yes")
+        self.agree()
+        for argv in (["plugin", "install"], ["plugin", "update"]):
+            done = self.cad(*argv)
+            self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
             self.assertEqual(self.counted(), [("person", "ok", 1)], argv)
         self.assertEqual(self.started, [self.settings] * 2, "a sender at once for each run")
 
-    def test_a_run_the_hosted_install_command_handed_over_is_told_and_counted(self) -> None:
+    def test_a_run_the_hosted_install_command_handed_over_is_told_and_counted_only_after_a_yes(self) -> None:
         done = self.cad("plugin", "install", CAD_PLUGIN_BY="script", FAKE_FAIL="claude")
         self.assertEqual(1, done.returncode, done.stdout)
-        self.assertEqual(done.stderr.count("cad now sends usage stats and crash reports"), 1)
+        self.assertEqual(done.stderr.count("cad can send anonymous usage stats and crash reports"), 1)
         self.assertTrue(self.told())
+        self.assertEqual(self.counted(), [], "told is not a yes")
+        self.agree()
+        done = self.cad("plugin", "install", CAD_PLUGIN_BY="script", FAKE_FAIL="claude")
+        self.assertEqual(1, done.returncode, done.stdout)
         self.assertEqual(self.counted(), [("script", "failed", 1)])
 
-    def test_a_run_a_server_began_is_told_nothing_and_counted_only_once_a_person_was_told(self) -> None:
+    def test_a_run_a_server_began_is_told_nothing_and_counted_only_once_a_person_said_yes(self) -> None:
         # Its output is a log's: nothing is said there, so nothing is kept as said, and nothing counted.
         done = self.cad("plugin", "update", CAD_PLUGIN_SERVER_RUN="7.0")
         self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
@@ -416,9 +436,14 @@ class ToldTest(PluginRuns):
         self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
         self.assertFalse(self.told())
         self.assertEqual(self.counted(), [])
-        # Told by a command a person ran, its runs are counted from then on, and still say nothing.
+        # Told by a command a person ran: still nothing counted, for told is not a yes.
         with self.on_this_computer():
             self.assertTrue(analytics.notify(io.StringIO()))
+        done = self.cad("plugin", "install", CAD_PLUGIN_SERVER_RUN="7.0")
+        self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
+        self.assertEqual((self.counted(), self.started), ([], []))
+        # After the person's yes, its runs are counted, and still say nothing.
+        self.agree()
         done = self.cad("plugin", "install", CAD_PLUGIN_SERVER_RUN="7.0")
         self.assertEqual((0, ""), (done.returncode, done.stderr), done.stdout)
         self.assertEqual(self.counted(), [("server", "ok", 1)])
@@ -470,20 +495,19 @@ class ToldTest(PluginRuns):
         self.assertEqual((self.counted(), self.started), ([], []))
         self.assertEqual(sorted(path.name for path in self.state.iterdir() if path.name.startswith("telemetry")), [])
 
-    def test_a_run_that_began_before_the_person_was_told_is_not_counted(self) -> None:
-        """A server's run, nobody told yet; a command a person runs meanwhile tells them. What the run noted began
-        before that, and is never sent."""
+    def test_a_run_that_began_before_the_person_said_yes_is_not_counted(self) -> None:
+        """A server's run, no yes yet; the person says yes meanwhile. What the run noted began before that, and is
+        never sent."""
         real = run.install
 
-        def told_meanwhile(*args, **kwargs):
+        def agreed_meanwhile(*args, **kwargs):
             found = real(*args, **kwargs)
-            self.assertTrue(analytics.notify(io.StringIO()))
+            self.assertTrue(analytics.choose(True, by="cli")["saved"])
             return found
 
-        with mock.patch.object(run, "install", told_meanwhile):
+        with mock.patch.object(run, "install", agreed_meanwhile):
             done = self.cad("plugin", "update", CAD_PLUGIN_SERVER_RUN="7.0")
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
-        self.assertTrue(self.told())
         self.assertEqual((self.counted(), self.started), ([], []))
 
     def test_a_crash_of_the_run_is_reported_as_every_command_s_is(self) -> None:
@@ -492,7 +516,13 @@ class ToldTest(PluginRuns):
         with mock.patch.object(run, "install_apps", side_effect=KeyError("a mistake of ours")), \
                 self.assertRaises(KeyError):
             self.cad("plugin", "install")
-        self.assertTrue(self.told(), "told before its work, so a crash of the first run is one a person was told of")
+        self.assertTrue(self.told(), "told before its work")
+        with mock.patch.dict(os.environ, self.environ(), clear=True):
+            self.assertEqual(sent(self.settings), [], "told is not a yes: no crash report without one")
+        self.agree()
+        with mock.patch.object(run, "install_apps", side_effect=KeyError("a mistake of ours")), \
+                self.assertRaises(KeyError):
+            self.cad("plugin", "install")
         self.assertEqual(self.counted(), [], "a run that did not end says nothing it was")
         with mock.patch.dict(os.environ, self.environ(), clear=True):
             [batch] = sent(self.settings)

@@ -84,20 +84,23 @@ It goes out as the rest of cad's telemetry does: under your random install ID, o
 said in one line that it sends usage stats and crash reports, and never in CI.
 
 The install command sends nothing itself where it ends with a cad that works. Where it fails with
-no working cad to count the failure, it sends one anonymous report to `api.texttocad.dev`: a random
+no working cad to count the failure, and only where you turned telemetry on (`cad telemetry on` on
+that computer before, or `CAD_TELEMETRY=1` where the command runs), it sends one anonymous report to
+`api.texttocad.dev`: a random
 ID made for that one run and kept nowhere, the stage that failed (installing uv, downloading
 `install.py`, running it, installing cad, running the plugin's step, or a crash of the script), an
 exit status, your operating system and processor type, uv's version, and whether a person or cad
 ran it. For a crash it adds the error's type and the function names and line numbers in the install
-script where it happened, never a message or a path. When you run the command, it says so in one
-line near its start, wherever it could send one.
+script where it happened, never a message or a path. When you run the command with telemetry on, it
+says so in one line near its start, wherever it could send one. With telemetry not turned on, it
+sends nothing and says nothing about it.
 
 Where cad itself runs the install command (0.11.12 and 0.11.13 do, and the move from 0.10.0 to
 0.11.11), nobody reads its output, so it prints no such line. Such a run sends a report only where
-cad's settings show that cad had already told you what it sends, or that you said yes, and never
-for a failure before `install.py` runs.
+cad's settings show that you said yes, and never for a failure before `install.py` runs.
 
-To turn both off, set `DO_NOT_TRACK=1` or `CAD_TELEMETRY=0` where the command runs, for example:
+To be sure nothing is sent even where you turned telemetry on, set `DO_NOT_TRACK=1` or
+`CAD_TELEMETRY=0` where the command runs, for example:
 
 ```bash
 curl -fsSL https://texttocad.dev/install.sh | DO_NOT_TRACK=1 sh
@@ -109,8 +112,8 @@ On Windows, in PowerShell, which keeps it for that window:
 $env:DO_NOT_TRACK = "1"; irm https://www.texttocad.dev/install.ps1 | iex
 ```
 
-`cad telemetry off` turns cad's telemetry off for good, and the install command reads that choice
-too. The [privacy policy](https://www.texttocad.dev/privacy-policy) has the details.
+`cad telemetry on` and `cad telemetry off` keep your choice for good, and the install command reads
+that choice too. The [privacy policy](https://www.texttocad.dev/privacy-policy) has the details.
 
 ## Install by hand
 
