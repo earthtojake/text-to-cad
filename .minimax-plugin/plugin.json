@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "name": "text-to-cad",
+  "displayName": "text-to-cad",
+  "version": "0.11.25",
+  "description": "The text-to-cad plugin gives your agent local workflows for generating 3D models as STEP, GLB, STL or 3MF files. It also does design for manufacturing checks, generates engineering drawings, and connects to popular 3D printing, sheet metal and CNC fabrication services.",
+  "author": "earthtojake",
+  "icon": ".claude-plugin/icon.png",
+  "category": "Design & Sites",
+  "exampleQueries": [
+    "Design a 3D-printable phone stand for my desk.",
+    "Design a 50 mm aluminum L-bracket with two M5 holes.",
+    "Check my bracket for CNC machining and tell me what to change."
+  ],
+  "apps": [],
+  "mcpServers": [],
+  "skills": [
+    "skills/cad/SKILL.md",
+    "skills/engineering-drawing/SKILL.md",
+    "skills/fea/SKILL.md",
+    "skills/implicits/SKILL.md",
+    "skills/pcb/SKILL.md",
+    "skills/print3d/SKILL.md",
+    "skills/render/SKILL.md",
+    "skills/robot-simulation/SKILL.md",
+    "skills/sendcutsend/SKILL.md"
+  ]
+}
