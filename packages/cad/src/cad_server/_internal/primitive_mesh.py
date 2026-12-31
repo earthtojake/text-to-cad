@@ -134,7 +134,10 @@ def _box(size: tuple[float, float, float]) -> _Mesh:
 
 def _cylinder(radius: float, length: float) -> _Mesh:
     half = length / 2.0
-    segments = primitive_segments(radius, math.sqrt(2 * (2 * radius) ** 2 + length**2))
+    # math.hypot, not a hand-rolled sqrt of squares: `(2 * radius) ** 2` raises OverflowError
+    # for a radius past ~6.7e153 m (its square leaves double range, which the validator happily
+    # accepts as finite), where the cylinder's bounding diagonal merely grows huge.
+    segments = primitive_segments(radius, math.hypot(2.0 * math.sqrt(2.0) * radius, length))
     mesh = _Mesh()
     top = mesh.ring(segments, radius, 0.0, half)
     bottom = mesh.ring(segments, radius, 0.0, -half)

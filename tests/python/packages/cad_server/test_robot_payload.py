@@ -222,6 +222,17 @@ class UrdfArticulation(_Workspace):
         self.assertGreater(segments, 2 * math.pi / ANGLE - 1)
         self.assertEqual(document["accessors"][0]["count"], 2 * segments + 2 * (segments + 1))
 
+    def test_a_cylinder_whose_squares_leave_double_range_still_reads(self) -> None:
+        # The URDF validator takes any finite positive dimensions; a radius past ~6.7e153 m
+        # used to raise OverflowError out of the mesh diagonal's `(2 * radius) ** 2` instead of
+        # meshing, the way a sphere of any finite radius already read.
+        urdf = ('<robot name="big"><link name="l">'
+                '<visual><geometry><cylinder radius="9e153" length="1e200"/></geometry></visual></link></robot>')
+        prepared = read_robot_description(self.write("big.urdf", urdf))
+        visual = prepared["visuals"][0]
+        data = primitive_glb_bytes(visual["mesh"]["object"])
+        self.assertEqual(struct.unpack("<I", data[:4])[0], 0x46546C67, "the huge cylinder still meshes to a GLB")
+
     def test_links_and_joints_carry_what_the_description_says(self) -> None:
         links = {link["name"]: link for link in self.payload["links"]}
         self.assertEqual([link["name"] for link in self.payload["links"]], ["base", "upper_arm", "carriage", "camera", "finger_left", "finger_right", "wheel"])
