@@ -1598,12 +1598,19 @@ def _write_pdf(docs, sheets: Sequence[Sheet], path: Path) -> None:
                 Frontend(ctx, backend, config=config.Configuration(
                     background_policy=config.BackgroundPolicy.WHITE,
                     color_policy=config.ColorPolicy.BLACK if sheet.ink == "mono" else config.ColorPolicy.COLOR,
+                    # Temporary workaround for https://github.com/mozman/ezdxf/issues/1658:
+                    # ezdxf 1.4.5's MatplotlibBackend passes DXF lineweights in
+                    # millimetres to matplotlib as points (1/72 inch). Without this
+                    # conversion a 0.5 mm outline prints as 0.5 pt (0.176 mm). Remove
+                    # after a stable ezdxf release contains the fix; the PDF-width test
+                    # will fail on double conversion when ezdxf is upgraded.
+                    lineweight_scaling=72.0 / 25.4,
                     # Without a floor of its own the matplotlib backend clamps every
                     # width to 72/dpi, and the sheet printed one width throughout --
                     # the LAYER table resolves 0.5 for VISIBLE against 0.18 for DIM
                     # and CENTER, and none of it reached the page. Thick against thin
-                    # is most of what makes a print readable at a glance. The unit is
-                    # 1/300 inch, so this is a floor low enough to be no floor.
+                    # is most of what makes a print readable at a glance. 0.05 is low
+                    # enough to be no floor.
                     min_lineweight=0.05,
                 )).draw_layout(doc.modelspace(), finalize=False)
                 ax.set_xlim(0, sheet.width)
