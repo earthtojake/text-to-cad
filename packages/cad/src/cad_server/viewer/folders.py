@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import os
 import time
+import unicodedata
 from collections import deque
 from typing import Callable
 
@@ -100,7 +101,8 @@ def search_folder(path: object, query: object, *, limit: int = SEARCH_LIMIT, sec
     says the walk stopped before it was done: at ``limit`` matches, past ``depth`` or past ``seconds``.
     """
     folder = absolute_folder(path)
-    needle = str(query or "").strip().casefold()
+    # Compared composed (NFC): a name from macOS can hold "й" as "и" and its mark, where a keyboard types the one letter.
+    needle = unicodedata.normalize("NFC", str(query or "").strip().casefold())
     deadline = clock() + seconds
     results: list[str] = []
     truncated = False
@@ -128,7 +130,7 @@ def search_folder(path: object, query: object, *, limit: int = SEARCH_LIMIT, sec
                 else:
                     truncated = True
                 continue
-            if needle in _slashed(os.path.relpath(child, folder)).casefold():
+            if needle in unicodedata.normalize("NFC", _slashed(os.path.relpath(child, folder)).casefold()):
                 results.append(_slashed(child))
                 if len(results) >= limit:
                     return {"path": _slashed(folder), "results": results, "truncated": True}

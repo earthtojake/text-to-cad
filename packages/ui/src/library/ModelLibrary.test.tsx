@@ -557,3 +557,23 @@ it("says a file's size before its age, a model's age alone, and counts what is s
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search models' }), { target: { value: 'plate' } });
   expect(screen.getByRole('heading', { level: 1 }).querySelector('.cad-library-count')?.textContent).toBe('1');
 });
+
+// A name from macOS can be decomposed ("й" as "и" and its mark), where a keyboard types it composed: one text to a person.
+it('finds a name however its accents are stored, and opens the very file', async () => {
+  const mac = ['крайний зажим.step', 'Gehäuse.stl', '로봇팔.step', 'ギア.3mf'].map(name => name.normalize('NFD'));
+  // Two files whose names differ in that alone are two cards.
+  const source = library([...mac, 'Gehäuse.stl'.normalize('NFC'), 'bracket.step'].map(name => model(name)));
+  render(<ModelLibrary library={source} />);
+  await screen.findByRole('button', { name: 'Open bracket.step' });
+  const found = (typed: string) => {
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search models' }), { target: { value: typed } });
+    return screen.queryAllByRole('button', { name: /^Open / }).map(card => card.getAttribute('aria-label')!.slice('Open '.length));
+  };
+  expect(found('КРАЙНИЙ'.normalize('NFC'))).toEqual([mac[0]]);
+  expect(found('로봇'.normalize('NFC'))).toEqual([mac[2]]);
+  expect(found('ギア'.normalize('NFC'))).toEqual([mac[3]]);
+  expect(found('Gehause')).toEqual([]);
+  for (const form of ['NFC', 'NFD']) expect(found('gehäuse'.normalize(form))).toEqual([mac[1], 'Gehäuse.stl'.normalize('NFC')]);
+  await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: /^Open / })[0]); });
+  expect(source.open).toHaveBeenCalledWith(expect.objectContaining({ path: `/work/parts/${mac[1]}` }));
+});
