@@ -362,6 +362,11 @@ _TYPES = (
         "glb", "GLB", "a binary glTF scene of triangle meshes", (".glb",), "model/gltf-binary", "mesh",
         ("triangles", "assembly", "names", "colours", "materials", "animations"),
         (_EXPORT_MESH, _SNAPSHOT, _INSPECT_GLB, _DFM_MESH), decorator=True),
+    # Read by the page alone (core's ``lib/blend``), with no Blender: so it is viewed, and has no operation.
+    DocumentTypeEntry(
+        "blend", "Blender", "a Blender file, its saved meshes drawn without Blender: no modifier is applied",
+        (".blend",), "application/x-blender", "mesh",
+        ("triangles", "assembly", "names", "colours", "materials"), ()),
     DocumentTypeEntry(
         "threemf", "3MF", "a 3D Manufacturing Format package of triangle meshes", (".3mf",), "model/3mf", "mesh",
         ("triangles", "assembly", "names", "colours", "materials"),

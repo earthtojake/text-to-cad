@@ -19,13 +19,13 @@ export interface PreparedGlbDocument extends PreparedWorkspaceEntry {
   services: Omit<GlbRendererOptions, 'client'> & { preferences: CadPreferenceSource };
 }
 
-/** A `.glb` is shown as its native glTF scene. Registers without loading three.js, a viewport or a backend connection. */
+/** A `.glb` is shown as its native glTF scene, and a `.blend` as the GLB its saved meshes make. Registers without loading three.js, a viewport or a backend connection. */
 export function createGlbRenderer({ client, ...options }: GlbRendererOptions) {
   const services = { ...options, preferences: options.preferences || createCadPreferences() };
   return defineFileRenderer<PreparedGlbDocument>({
     id: 'glb',
     priority: 100,
-    matches: (file) => /\.glb$/i.test(file.path),
+    matches: (file) => /\.(?:glb|blend)$/i.test(file.path),
     // A GLB has no settings of its own: only Display, which never opens by itself, so the
     // model gets the room.
     async prepare(context) {

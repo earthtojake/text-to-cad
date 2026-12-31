@@ -394,6 +394,29 @@
       ]
     },
     {
+      "id": "blend",
+      "title": "Blender",
+      "summary": "a Blender file, its saved meshes drawn without Blender: no modifier is applied",
+      "extensions": [
+        ".blend"
+      ],
+      "mime": "application/x-blender",
+      "view": "mesh",
+      "content": [
+        "triangles",
+        "assembly",
+        "names",
+        "colours",
+        "materials"
+      ],
+      "operations": [],
+      "decorator": false,
+      "reader": false,
+      "readerIntegration": null,
+      "edit": null,
+      "producers": []
+    },
+    {
       "id": "threemf",
       "title": "3MF",
       "summary": "a 3D Manufacturing Format package of triangle meshes",
