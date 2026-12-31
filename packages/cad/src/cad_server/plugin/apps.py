@@ -101,7 +101,7 @@ class App:
     ``{url}``, ``{branch}``, ``{plugin}``, ``{catalog}`` and ``{folder}`` filled in. ``installed``: whether ours is there
     already; without it, ``update`` runs first and ``install`` where that fails. ``handler``: an app whose old
     copies need more than its commands (Claude Code, Codex, Cursor, Gemini CLI, Grok Build, Claude Desktop,
-    Hermes Agent, Antigravity), or whose commands depend on what it holds already (GitHub Copilot CLI).
+    Hermes Agent, Antigravity), or whose commands depend on what it holds already (GitHub Copilot CLI, Oh My Pi).
     ``folder``: an agent with no plugin command, given the skills in its own folder; ``marks`` find it.
     ``signed_out``: an app that takes a plugin only from a person signed in to it says so in these words; where it does,
     the app is skipped with what it said, not failed (``plugin_command``): nothing a run can do changes it, and a run
@@ -779,6 +779,40 @@ def copilot(app: App, here: Here, context: Context) -> Outcome:
     return Outcome("installed")
 
 
+def omp(app: App, here: Here, context: Context) -> Outcome:
+    """Oh My Pi: our catalog added (``plugin marketplace add earthtojake/text-to-cad``) or, where it has it already,
+    fetched again (``plugin marketplace update earthtojake``: an upgrade installs from its cached copy), then our
+    plugin upgraded (``plugin upgrade text-to-cad@earthtojake``), else installed. Its ``marketplace add`` of a catalog
+    it has ends with exit status 1 (``Marketplace "earthtojake" already exists``), so ``plugin marketplace list``, a
+    line a catalog (its name, its source), says first whether it has ours: asked of omp, whose folder moves with XDG's
+    variables and its own profiles. A catalog of that name from another source is left alone. ``--force``, or an
+    install after an upgrade that failed says only that the plugin is installed already. It takes no ref (its ``add``
+    refuses ``owner/repo#ref``), so this installs from main, as Factory Droid does; and it reads no plugin of Claude
+    Code's home folder, so it needs its own. Verified in its source at 19.7.1, not run: docs/marketplace.md,
+    packages/coding-agent/src/cli/plugin-cli.ts and src/extensibility/plugins/marketplace/ of
+    https://github.com/can1357/oh-my-pi."""
+    cli = here.which("omp")
+    if not cli:
+        return NOT_FOUND
+    source = context.source
+    if source.local:
+        return Outcome("skipped", "no install from a local folder")
+    plugin = f"{PLUGIN}@{source.catalog}"
+    listed = here.must([cli, "plugin", "marketplace", "list"], environ={"FORCE_COLOR": "0"}).out
+    catalogs = dict(words for words in (line.split(None, 1) for line in listed.splitlines()) if len(words) == 2)
+    where = catalogs.get(source.catalog)
+    if where is None:
+        here.must([cli, "plugin", "marketplace", "add", REPOSITORY])
+    elif our_repository(where):
+        here.must([cli, "plugin", "marketplace", "update", source.catalog])
+        if here.run([cli, "plugin", "upgrade", plugin, "--scope", "user"]).ok:
+            return Outcome("updated")
+    else:
+        raise Failed(f"the {source.catalog} catalog is another source's ({where.strip()}): left alone")
+    here.must([cli, "plugin", "install", plugin, "--scope", "user", "--force"])
+    return Outcome("installed")
+
+
 def desktop_config(here: Here) -> Path:
     if here.platform == "darwin":
         return here.home / "Library" / "Application Support" / "Claude" / "claude_desktop_config.json"
@@ -1140,6 +1174,8 @@ APPS: Tuple[App, ...] = (
     App("pi", "Pi", command="pi",
         install=[["install", "git:github.com/{repo}@{branch}"]], update=[["install", "git:github.com/{repo}@{branch}"]],
         local=[["install", "{folder}"]], installed=_pi_installed),
+    # Oh My Pi (``omp``, above), a fork of Pi with plugin commands and a folder of its own.
+    App("omp", "Oh My Pi", command="omp", handler=omp),
     # Muse (Meta's Muse Code). From superpowers' practice and Muse's changelog; not run. It installs a plugin from a local
     # folder and copies it into its own cache (so the fetched `latest` is temporary), then `approve` lets it load;
     # `update <name>`, else the install again. It reads .muse-plugin/plugin.json.

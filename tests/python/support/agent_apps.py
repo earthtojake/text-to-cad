@@ -49,7 +49,8 @@ THEIRS = "---\nname: {name}\ndescription: someone else's\n---\n"
 # <name>` removes that extension's folder, and, with FAKE_GEMINI_RECORD, `gemini extensions install <url> --ref <ref>`
 # writes its record; `copilot plugin` keeps its catalogs in ~/.copilot/settings.json and its plugins in
 # ~/.copilot/config.json as Copilot CLI does, its `marketplace add` failing for a catalog it has already, `install`
-# for one it has not, and `update` for a plugin not installed (as 1.0.114 does); with FAKE_SIGNED_OUT, `devin plugins`
+# for one it has not, and `update` for a plugin not installed (as 1.0.114 does); `omp plugin` does as much with
+# ~/.omp/stand-in.json, listing its catalogs as Oh My Pi 19.7.1 prints them; with FAKE_SIGNED_OUT, `devin plugins`
 # refuses as Devin CLI does with nobody signed in. Each call notes its folder and Gemini's trust.
 #
 # For the install command: each call also notes the variables FAKE_LOG_ENV names and whether the file FAKE_LOG_EXISTS
@@ -197,6 +198,27 @@ STAND_IN = textwrap.dedent('''\
             if not any(entry["name"] == sys.argv[3] for entry in installed["installedPlugins"]):
                 print(f'Failed to update plugin: Plugin "{{sys.argv[3]}}" is not installed')
                 sys.exit(1)
+    if name == "omp" and sys.argv[1:2] == ["plugin"]:
+        kept = Path(os.environ["HOME"]) / ".omp" / "stand-in.json"
+        has = json.loads(kept.read_text()) if kept.exists() else {{"catalogs": {{}}, "plugins": []}}
+        verb = sys.argv[3] if sys.argv[2] == "marketplace" else sys.argv[2]
+        catalog = sys.argv[-1] if verb == "update" else (sys.argv[3:4] or [""])[0].partition("@")[2]
+        if verb == "list":
+            print("Configured Marketplaces:\\n" if has["catalogs"] else "No marketplaces configured")
+            for known, where in has["catalogs"].items():
+                print(f"  {{known}}  {{where}}")
+        elif verb == "add" and "earthtojake" in has["catalogs"]:
+            sys.exit('Failed to add marketplace: Error: Marketplace "earthtojake" already exists')
+        elif verb == "add":
+            has["catalogs"]["earthtojake"] = sys.argv[4]
+        elif verb != "upgrade" and catalog not in has["catalogs"]:
+            sys.exit(f'Error: Marketplace "{{catalog}}" not found')
+        elif verb == "upgrade" and sys.argv[3] not in has["plugins"]:
+            sys.exit(f'Failed to upgrade: Error: Plugin "{{sys.argv[3]}}" is not installed')
+        elif verb == "install":
+            has["plugins"] = [sys.argv[3]]
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_text(json.dumps(has))
     if name == "git" and "clone" in sys.argv:
         target = Path(sys.argv[-1])
         (target / ".git").mkdir(parents=True)
