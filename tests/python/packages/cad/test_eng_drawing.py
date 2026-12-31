@@ -848,15 +848,16 @@ class InkTests(unittest.TestCase):
             self.assertIn(x, walls, f"the bore wall at {x} is missing: {sorted(walls)}")
 
     def test_the_layer_weights_reach_the_pdf(self) -> None:
-        """The backend clamps every width to 72/dpi unless given a floor.
+        """PDF linewidths are the layer table's millimetres converted to points.
 
-        The sample PDF carried one non-zero width operator: 0.72, 180 times.
-        Thick against thin is most of what makes a print readable at a glance.
+        ezdxf resolves DXF lineweights in millimetres, while matplotlib draws in
+        points (1/72 inch). The backend also clamps every width to 72/dpi unless
+        given a floor, so thick against thin survived only with that floor too.
         """
         import re
         import zlib
 
-        from cad.eng_drawing import Sheet, eng_drawing
+        from cad.eng_drawing import _LAYERS, Sheet, eng_drawing
 
         with temporary_directory(prefix="tmp-cad-eng-drawing-") as tmp:
             target = Path(tmp) / "weights.pdf"
@@ -881,10 +882,12 @@ class InkTests(unittest.TestCase):
             widths.update(float(w.group(1)) for w in re.finditer(rb"([\d.]+) w\b", data))
         widths.discard(0.0)
 
-        self.assertGreaterEqual(len(widths), 4, f"one width per layer, not one for all: {sorted(widths)}")
-        self.assertIn(0.5, widths, "VISIBLE, the heavy outline")
-        self.assertIn(0.18, widths, "CENTER and DIM, the thin ones")
-        self.assertNotEqual({0.72}, widths, "0.72 is 72/dpi, the clamp")
+        expected = {round(weight * 72 / 25.4, 3) for _, _, weight in _LAYERS.values()}
+        self.assertEqual(
+            expected,
+            {round(width, 3) for width in widths},
+            f"each layer's millimetres must become points: {sorted(widths)}",
+        )
 
     def test_a_counterbore_gets_one_centre_mark(self) -> None:
         """Two crosses drawn over each other fill the CENTER gaps in.
