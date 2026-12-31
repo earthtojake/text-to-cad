@@ -267,7 +267,8 @@ part of a rewrite, a tidy-up or a fix that happens to reach them. Propose the ch
       under a name it does not know is someone else's, never replaced or removed
       (`tests/python/global/test_plugin_knows_the_skills_shipped.py`).
 - [ ] A new skill is linked from the README's Features and the docs site's (`features` in
-      `apps/docs/src/lib/content.ts`), and named in `.muse-plugin/plugin.json`.
+      `apps/docs/src/lib/content.ts`), and named in `.muse-plugin/plugin.json` and
+      `.minimax-plugin/plugin.json`.
 - [ ] Its page in the docs site's Skills says for a person what the skill is: what it makes, how it
       works and where it stops (`apps/docs/content/skills/<skill>.md`, at `/docs/<skill>`, in the map
       `apps/docs/src/lib/docs/nav.ts`; its feature's `page` links it). A change to what the skill

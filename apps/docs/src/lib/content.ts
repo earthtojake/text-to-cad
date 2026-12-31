@@ -19,7 +19,7 @@ export const installCommands = [
 // What the command does, under the commands. The command name is in backticks, which the page sets as
 // code.
 export const installSummary =
-  "It installs uv if it is missing, then `cad`, the command text-to-cad runs on, then the plugin in each agent app it finds on your computer, with that app's own command (Kimi Code you install by hand), and turns on automatic updates.";
+  "It installs uv if it is missing, then `cad`, the command text-to-cad runs on, then the plugin in each agent app it finds on your computer, with that app's own command (Kimi Code and MiniMax Code you install by hand), and turns on automatic updates.";
 // Installing by hand, each app's own commands, updating and removing: a page in the repository (the
 // README's Quickstart links it too), which the site does not repeat: the documentation shows that file as it
 // is, at `page`.
@@ -43,6 +43,7 @@ export const agents: { name: string; logo?: string }[] = [
   { name: "Pi" },
   { name: "Muse" },
   { name: "Kimi Code" },
+  { name: "MiniMax Code" },
   { name: "Hermes", logo: "nous-research" },
   { name: "Cline", logo: "cline" },
   { name: "Amp", logo: "amp" },
