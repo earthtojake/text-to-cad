@@ -210,7 +210,7 @@ class PassedOn(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             fake = Path(folder) / "gsl"
             fake.write_text(f"#!{sys.executable}\nimport sys\n"
-                            "if sys.argv[1:] == ['--version']:\n    print('gsl 0.2.0'); sys.exit(0)\n"
+                            "if sys.argv[1:] == ['--version']:\n    print('gsl 0.3.0'); sys.exit(0)\n"
                             "print(' | '.join(sys.argv[1:])); sys.exit(3)\n", encoding="utf-8")
             fake.chmod(0o755)
             done = subprocess.run([sys.executable, "-P", "-m", "cad.omega._command", "--prog", "cad gsl skill", "gsl",
