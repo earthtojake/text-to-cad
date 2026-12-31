@@ -411,6 +411,33 @@ test("a slicer's print file, a 3MF of G-code and an empty build, is told from a 
 });
 
 
+test("a 3MF zipped with backslashes in its entry names loads as the same package", async t => {
+  await xmlEnvironment(t);
+  const { zipSync, unzipSync, strToU8 } = await import('three/examples/jsm/libs/fflate.module.js');
+  const { buildMeshDataFrom3MfBuffer } = await import('./threeMfMeshData.js');
+  // A package zipped by hand on Windows names its entries `_rels\.rels` and `3D\3dmodel.model`.
+  const backslashed = entries => zipSync(Object.fromEntries(Object.entries(entries).map(([path, bytes]) => [path.replace(/\//g, '\\'), bytes])));
+  for (const options of [{ noMaterial: true }, {}]) {
+    const entries = unzipSync(await metallicPackage(options));
+    const expected = await buildMeshDataFrom3MfBuffer(zipSync(entries).buffer);
+    const data = await buildMeshDataFrom3MfBuffer(backslashed(entries).buffer);
+    assert.ok(data.indices.length > 0);
+    assert.deepEqual(data, expected);
+  }
+  // With no relationships part three's loader fails and the geometry-only fallback reads the
+  // package; it and the unit read find the root model under its backslashed name too.
+  const inch = await metallicPackage({ noMaterial: true }).then(unzipSync);
+  inch['3D/3dmodel.model'] = strToU8(new TextDecoder().decode(inch['3D/3dmodel.model']).replace('unit="millimeter"', 'unit="inch"'));
+  delete inch['_rels/.rels'];
+  const fallback = await buildMeshDataFrom3MfBuffer(backslashed(inch).buffer);
+  assert.deepEqual([fallback.indices.length > 0, fallback.unit], [true, 'inch']);
+  // Where a package names one entry both ways, the forward-slash entry is the one read.
+  const both = await metallicPackage({ noMaterial: true }).then(unzipSync);
+  both['3D\\3dmodel.model'] = strToU8('not a model');
+  assert.ok((await buildMeshDataFrom3MfBuffer(zipSync(both).buffer)).indices.length > 0);
+});
+
+
 test("the 3MF bridge parses only material tables and preserves geometry markup through XML escapes", async t => {
   await xmlEnvironment(t);
   const { bridgeThreeMfMaterialModel } = await import('./threeMfMeshData.js');

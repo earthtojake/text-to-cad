@@ -11,7 +11,7 @@ export const UPDATE_CAUSES = ["timeout", "no_program", "in_use", "denied", "disk
   "lost", "no_installer", "no_switch", "packaged", "pinned", "unknown"] as const;
 
 /**
- * The causes that are cad's own fault, which Report Issue is offered for: an update whose helper could not start,
+ * The causes that are cad's own fault, which Report bug is offered for: an update whose helper could not start,
  * raised, went silent, or met a uv failure cad does not recognize, or a new release that did not run or whose server
  * did not start. Every other cause is the person's computer, their uv or its settings, or the package index, and its
  * words say what to do: no issue of the project's (as a model's own error is none: `buildFailedAlert`'s `reportable`).
@@ -31,7 +31,7 @@ export function failureWords(failure: UpdateFailure, t: (key: string, params?: R
  * A failed update as the viewer's alert card says it (`ViewerAlertCard`, through `CadViewer`'s `alert`), the card every
  * error is said in: an error that blocks nothing (the person works on, and can put it away), "Couldn't update to
  * {version}", why in plain words and what to do (`failureWords`), Retry as "Try again" where there is a release to
- * update to, Report Issue only for cad's own fault (`UPDATE_REPORTABLE`), and in Details the terminal's way on,
+ * update to, Report bug only for cad's own fault (`UPDATE_REPORTABLE`), and in Details the terminal's way on,
  * `cad update`, and where the helper kept one, its log's path (a line a terminal reads as a comment, so the copy
  * pastes and runs).
  */

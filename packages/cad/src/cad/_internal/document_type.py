@@ -58,7 +58,7 @@ class DocumentType(types.ModuleType):
             how = (f"; a file of it is changed in place with `with cad.{entry.id}.edit(path) as {entry.edit.noun}:`"
                    if entry.edit is not None else "")
             raise TypeError(f"cad.{entry.id} has no decorator: a {entry.title} is authored, not made by a model"
-                            f"{how} (its operations: {', '.join(entry.operation_names)})")
+                            f"{how} (its operations: {', '.join(entry.function_names)})")
         from cad.engine import model
 
         # A GLB's, an STL's or a 3MF's own mesh tolerance and angle go to the engine's decorator, which alone
@@ -112,7 +112,7 @@ class DocumentType(types.ModuleType):
             return lookup(self.__name__, name)
         except AttributeError:
             pass
-        has = [*(["read"] if entry.reader else []), *entry.operation_names, *self._declarations]
+        has = [*(["read"] if entry.reader else []), *entry.function_names, *self._declarations]
         raise AttributeError(f"cad.{entry.id} has no {name!r}; it has {', '.join(has)}")
 
     #: What a script declares with the type beside its decorator, by name: none but the model's (``ModelType``).
@@ -120,7 +120,7 @@ class DocumentType(types.ModuleType):
 
     def __dir__(self) -> list[str]:
         entry = self.entry
-        names = {*super().__dir__(), *entry.operation_names, *(["read"] if entry.reader else []), *self._declarations}
+        names = {*super().__dir__(), *entry.function_names, *(["read"] if entry.reader else []), *self._declarations}
         return sorted(name for name in names if not name.startswith("_") or name.startswith("__"))
 
     def __repr__(self) -> str:

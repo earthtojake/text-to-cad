@@ -84,7 +84,8 @@ const mesh = 'solid triangle\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvert
 // A phone's scale (`globals.css`, `docs/design-system.md`, "Two scales"): the primitives read the tokens, so at the phone
 // breakpoint every control is 36px and every text 2px over the desktop's, from the navbar to the strip (15/20), a menu
 // and the panel's tabs (14/20);
-// the navbar's left controls 4px apart inside the row's inset; a finger's tap leaves no fill or ring behind.
+// the navbar's left controls 8px apart inside the row's inset, its ⋯ last at its right, each taking 44px to press; a
+// finger's tap leaves no fill or ring behind.
 test('a phone\'s scale: the primitives read the tokens (36px controls, each text 2px up), and a tap leaves no fill or ring', async (t) => {
   const origin = await serve(t);
   const context = await browser.newContext({ viewport: { width: 390, height: 700 }, hasTouch: true });
@@ -99,12 +100,17 @@ test('a phone\'s scale: the primitives read the tokens (36px controls, each text
   const row = () => pane.locator('[data-viewer-navbar]').evaluate((bar, selectors) => {
     const top = bar.getBoundingClientRect();
     const boxes = selectors.map(selector => bar.querySelector(selector).getBoundingClientRect());
+    const more = bar.querySelector('[data-testid="file-actions"]');
     return { left: Math.round(boxes[0].left - top.left), heights: boxes.map(box => Math.round(box.height)), widths: [0, 1, 3].map(at => Math.round(boxes[at].width)),
-      gaps: boxes.slice(1).map((box, at) => Math.round(box.left - boxes[at].right)), centred: boxes.every(box => Math.abs(box.top + box.height / 2 - (top.top + top.height / 2)) < 1) };
+      gaps: boxes.slice(1, 3).map((box, at) => Math.round(box.left - boxes[at].right)), centred: boxes.every(box => Math.abs(box.top + box.height / 2 - (top.top + top.height / 2)) < 1),
+      last: more === bar.lastElementChild.querySelectorAll('button, a')[bar.lastElementChild.querySelectorAll('button, a').length - 1],
+      presses: [0, 1, 3].map(at => { const area = getComputedStyle(bar.querySelector(selectors[at]), '::after'); return `${area.width} ${area.height}`; }) };
   }, SELECTORS);
   await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-viewer-navbar]').getBoundingClientRect().height === 48);
-  // The logo first on the row's 8px, the toggle right after it, the name and its ⋯, all 4px apart.
-  assert.deepEqual(await row(), { left: 8, heights: [36, 36, 36, 36], widths: [36, 36, 36], gaps: [4, 4, 4], centred: true }, 'the left end, regular');
+  // The logo first on the row's 8px, the toggle right after it and the name, 8px apart; the ⋯ the row's last control.
+  // Each button takes 44px square to press.
+  assert.deepEqual(await row(), { left: 8, heights: [36, 36, 36, 36], widths: [36, 36, 36], gaps: [8, 8], centred: true, last: true,
+    presses: ['44px 44px', '44px 44px', '44px 44px'] }, 'the row, regular');
   // What each primitive draws at, read off the page: [height, font size / line height].
   const drawn = selector => page.locator(selector).first().evaluate(element => {
     const style = getComputedStyle(element);
@@ -199,7 +205,11 @@ for (const phone of [true, false]) {
     await page.getByRole('menuitem', { name: 'Note the press', exact: true }).click();
     await pane.locator('[data-quick-edit-box] [data-quick-edit-context]').waitFor();
     await walk('Quick Edit with an attachment');
-    await press(pane.locator('[data-view-preview]'));
+    // Preview: a desktop's navbar button, a phone's ⋯ row.
+    if (phone) {
+      await press(pane.locator('[data-viewer-navbar] [data-testid="file-actions"]'));
+      await press(page.locator('[role=menu] [data-more-row="preview"]'));
+    } else await press(pane.locator('[data-view-preview]'));
     await pane.locator('[data-preview-bar]').waitFor();
     // Preview's cover holds over its bar until its first frame is drawn (slow on a software GPU): a press waits for it.
     // The cover lifted and faded out (it fades over the bar as it goes).
@@ -269,7 +279,9 @@ test('a phone: every popup trigger opens on one tap and shuts on a second tap on
   }
   await pane.locator('[data-navbar-panel="left"]').tap();
   await page.locator('[data-panel-sheet]').waitFor({ state: 'detached' });
-  await pane.locator('[data-view-preview]').tap();
+  // Preview, a phone's ⋯'s first row.
+  await pane.locator('[data-viewer-navbar] [data-testid="file-actions"]').tap();
+  await page.locator('[role=menu] [data-more-row="preview"]').tap();
   // Preview's cover holds over its bar until its first frame is drawn (slow on a software GPU): a tap waits for it.
   // The cover lifted and faded out (it fades over the bar as it goes).
   await pane.locator('[data-preview-cover]').waitFor({ state: 'detached' });
@@ -283,7 +295,7 @@ test('a phone: every popup trigger opens on one tap and shuts on a second tap on
   await page.touchscreen.tap(settings.x + settings.width / 2, settings.y + settings.height / 2);
   await page.locator('[data-settings-card-slide="in"] [data-preview-settings-panel]').waitFor();
   await sweep('Preview\'s Settings', '[data-settings-card-slide="in"]');
-  const expected = ['the view: File actions', 'the view: Style: Solid',
+  const expected = ['the view: More', 'the view: Style: Solid',
     ...['Colour source', 'Quality', 'Placement', 'Finish'].map(label => `Preview's Settings: ${label}`)];
   for (const name of expected) assert.ok(tried.includes(name), `missing ${name} among the triggers tried: ${JSON.stringify(tried)}`);
 });
@@ -372,7 +384,9 @@ test('a finger on a phone: the navbar\'s menus stay open, a held press opens the
   // Fitted again: the zoom the view opened at (from the direction it is looked at now, as Zoom to fit does).
   assert.ok(Math.abs(turned[6] - opened[6]) > 1e-3 && Math.abs(fitted[6] - opened[6]) < 1e-3, `the double tap fitted the view again: ${JSON.stringify({ opened, turned, fitted })}`);
   // Preview: its bar goes when idle; a tap brings it back, and the lift of that finger leaves it up.
-  await pane.locator('[data-view-preview]').tap();
+  // Preview, a phone's ⋯'s first row.
+  await pane.locator('[data-viewer-navbar] [data-testid="file-actions"]').tap();
+  await page.locator('[role=menu] [data-more-row="preview"]').tap();
   const bar = pane.locator('[data-preview-bar]');
   await bar.waitFor();
   await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-preview-bar]')?.getAttribute('data-state') === 'hidden');

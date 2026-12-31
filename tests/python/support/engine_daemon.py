@@ -19,6 +19,7 @@ asks for a daemon; absence of a daemon is not evidence that the command has hung
 
 from __future__ import annotations
 
+import contextlib
 import json
 import locale
 import os
@@ -30,7 +31,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any, Callable, Iterator, Sequence
 
 SITE = Path(__file__).resolve().parent / "engine_journal"
 JOURNAL = "CAD_TEST_JOURNAL"
@@ -243,8 +244,9 @@ def stacks(env: dict[str, str]) -> str:
             text = path.read_text(encoding="utf-8", errors="replace").strip()
         except OSError:
             continue
-        if text and (role == "daemon" or not _alive(pid)):
-            lines.append(f"--- {role} {pid} ({'alive' if _alive(pid) else 'gone'}): its stacks")
+        alive = _alive(pid, _started(env, role, pid))
+        if text and (role == "daemon" or not alive):
+            lines.append(f"--- {role} {pid} ({'alive' if alive else 'gone'}): its stacks")
             lines.extend(text.splitlines()[-200:])
     return "\n".join(lines)
 
@@ -287,9 +289,20 @@ def _processes(env: dict[str, str]) -> list[tuple[str, int]]:
     return found
 
 
-def _alive(pid: int) -> bool:
+def _started(env: dict[str, str], role: str, pid: int) -> float | None:
+    """When the journaled process ``role``-``pid`` began (its journal's first line, ``time.time()``'s
+    seconds), or None where that line cannot be read."""
+    try:
+        with open(Path(env[JOURNAL]) / f"{role}-{pid}.txt", encoding="utf-8") as handle:
+            return float(handle.readline().split(" ", 1)[0])
+    except (KeyError, OSError, ValueError):
+        return None
+
+
+def _alive(pid: int, since: float | None = None) -> bool:
+    """Whether process ``pid`` -- on Windows, the one that began at ``since`` (``_started``) -- is alive."""
     if os.name == "nt":
-        return not _windows_exited(pid, 0)
+        return not _windows_exited(pid, 0, since)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -299,21 +312,60 @@ def _alive(pid: int) -> bool:
     return True
 
 
-def _windows_exited(pid: int, milliseconds: int) -> bool:
-    """The native termination signal, not an exit-code query: a failed query never means gone.
-    Holding the handle throughout the wait also keeps the PID from being reused underneath it."""
+SYNCHRONIZE, PROCESS_TERMINATE, PROCESS_QUERY_LIMITED_INFORMATION = 0x100000, 0x0001, 0x1000
+
+
+@contextlib.contextmanager
+def _windows_process(pid: int, access: int, since: float | None = None) -> Iterator[int | None]:
+    """A handle on process ``pid`` with ``access``, held while the block runs, so its id is not given to
+    another process meanwhile; None where no process has that id. Windows hands a freed id out again
+    soon, on a busy machine to another test file's process (POSIX gives ids in turn, so one comes round
+    again only after the whole range), so ``since``, when the journaled process began, tells it from a
+    later one: a process created after it holds the id the journaled one left behind (None too), and so
+    does one this user may not open, since every process a test starts is its user's."""
     import _winapi
 
     try:
-        handle = _winapi.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
+        handle = _winapi.OpenProcess(access | (PROCESS_QUERY_LIMITED_INFORMATION if since is not None else 0),
+                                     False, pid)
     except OSError as error:
-        if error.winerror == 87:  # ERROR_INVALID_PARAMETER: this PID no longer exists
-            return True
-        raise
+        # ERROR_INVALID_PARAMETER (87): no process has this id; ERROR_ACCESS_DENIED (5): another user's has it.
+        if error.winerror != 87 and not (error.winerror == 5 and since is not None):
+            raise
+        handle = None
+    if handle is None:
+        yield None
+        return
     try:
-        return _winapi.WaitForSingleObject(handle, milliseconds) == _winapi.WAIT_OBJECT_0
+        yield None if since is not None and _windows_created(handle) > since else handle
     finally:
         _winapi.CloseHandle(handle)
+
+
+def _windows_created(handle: int) -> float:
+    """When the process ``handle`` opens was created, in ``time.time()``'s seconds."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+    kernel32.GetProcessTimes.restype = wintypes.BOOL
+    times = [wintypes.FILETIME() for _ in range(4)]  # created, exited, kernel and user time
+    if not kernel32.GetProcessTimes(handle, *(ctypes.byref(each) for each in times)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    ticks = times[0].dwHighDateTime << 32 | times[0].dwLowDateTime  # 100 ns since 1601-01-01 (UTC)
+    return ticks / 10_000_000 - 11_644_473_600
+
+
+def _windows_exited(pid: int, milliseconds: int, since: float | None = None) -> bool:
+    """The native termination signal, not an exit-code query: a failed query never means gone.
+    Holding the handle throughout the wait also keeps the PID from being reused underneath it; one
+    already reused by a process created after ``since`` means the process that began then is gone
+    (``_windows_process``)."""
+    import _winapi
+
+    with _windows_process(pid, SYNCHRONIZE, since) as handle:
+        return handle is None or _winapi.WaitForSingleObject(handle, milliseconds) == _winapi.WAIT_OBJECT_0
 
 
 def await_exit(pid: int | None, within: float = 30.0) -> bool:
@@ -331,16 +383,25 @@ def survivors(env: dict[str, str], within: float = 60.0) -> list[tuple[str, int]
     """Every process the journal of ``env`` names -- the engine daemon, its workers, readers and
     render processes, the commands -- awaited gone for up to ``within`` s once the engine was asked
     to stop; those still alive then are killed, so a failing test leaves none behind. The ones it
-    found alive, as ``(role, pid)``: a test asserts there are none."""
+    found alive, as ``(role, pid)``: a test asserts there are none. On Windows a process is the one the
+    journal names only if it was created no later than that one began (``_windows_process``): an id it left
+    is soon another's, on CI another test file's process, which is neither awaited nor killed."""
     import signal
 
     deadline = time.monotonic() + within
-    while (alive := [(role, pid) for role, pid in sorted(_processes(env)) if _alive(pid)]) \
-            and time.monotonic() < deadline:
+    while (alive := [(role, pid) for role, pid in sorted(_processes(env))
+                     if _alive(pid, _started(env, role, pid))]) and time.monotonic() < deadline:
         time.sleep(0.05)
-    for _role, pid in alive:
+    for role, pid in alive:
         try:
-            os.kill(pid, signal.SIGKILL if hasattr(signal, "SIGKILL") else signal.SIGTERM)
+            if os.name != "nt":
+                os.kill(pid, signal.SIGKILL)
+                continue
+            import _winapi
+
+            with _windows_process(pid, PROCESS_TERMINATE, _started(env, role, pid)) as handle:
+                if handle is not None:  # still the journaled process, never one that took its id since
+                    _winapi.TerminateProcess(handle, signal.SIGTERM)
         except OSError:
             pass
     return alive
@@ -375,7 +436,7 @@ def report(env: dict[str, str], started: float, read: dict[str, list[bytes]]) ->
     lines.append(f"daemons started: {len(daemons)}; listened: {len(listened)}; first listened: "
                  + ("none started" if not daemons else "yes" if daemons[0] in listened else "no"))
     for role, pid, text in entries:
-        lines.append(f"--- {role} {pid} ({'alive' if _alive(pid) else 'gone'})")
+        lines.append(f"--- {role} {pid} ({'alive' if _alive(pid, _started(env, role, pid)) else 'gone'})")
         for line in text:
             stamp, _, rest = line.partition(" ")
             try:

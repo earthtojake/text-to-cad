@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useContext, useId, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Search, X } from "lucide-react";
 
 import { Dialog, DialogClose as DialogCloseButton, DialogContent, DialogDescription, DialogTitle } from "@cad/ui/primitives/dialog";
@@ -11,6 +11,8 @@ import { SegmentedControl } from "../../primitives/segmented-control.jsx";
 import { Switch } from "../../primitives/switch.jsx";
 import { ValueDropdown } from "../../primitives/value-dropdown.jsx";
 
+import { FeedbackDialog } from "../../feedback/FeedbackDialog.js";
+import { ViewerHostContext } from "../../host/context.js";
 import { useViewerMobile } from "../responsive.js";
 import { useControlUsage } from "../../usage/controls.js";
 import { useFollow } from "./NavbarLinks.jsx";
@@ -31,15 +33,16 @@ const SECTION_CLASS = "flex min-h-[calc(var(--cad-control)+4px)] w-full shrink-0
  * cog (`SettingsButton.jsx`), which hands it `open` and `onOpenChange` and gets the focus back (`returnFocus`) as it
  * closes. Its header is the title and its X; at its left a search, then the sections (`settingsSections.js`), a hairline
  * between their groups, the one shown on a soft fill; at its right the section's name and its rows, each a label, one
- * muted sentence and one control. A change is made, and kept, as it is made: there is no OK, Apply or Cancel. The
+ * muted sentence and one control (Help's rows, the viewer's controls, show a key or a gesture there). A change is made, and kept, as it is made: there is no OK, Apply or Cancel. The
  * search narrows every section's rows by their words to those that hold it, each under its section's name; Enter in it
  * takes the first row's control, and Escape there empties it before it closes the dialog. The sections' list is one
- * Tab stop, its keys ↑ and ↓ (← and → on a phone's row), Home and End, a section shown as it is reached.
+ * Tab stop, its keys ↑ and ↓ (← and → on a phone's row), Home and End, a section shown as it is reached. About's Send
+ * feedback opens the feedback dialog (`FeedbackDialog`) over it.
  *
  * @param {{ open: boolean, onOpenChange(open: boolean): void, returnFocus?: import("react").RefObject<HTMLElement | null>,
  *   links?: import("../../host/types.js").ViewerLinks, appSettings?: readonly import("../types.js").AppSetting[],
  *   colorScheme?: import("../types.js").ColorSchemeSetting, language?: import("../types.js").LanguageSetting,
- *   display?: object | null, community?: import("../../host/types.js").ViewerHost["community"] }} props
+ *   display?: object | null, platform?: string, community?: import("../../host/types.js").ViewerHost["community"] }} props
  */
 export function SettingsDialog({ open, onOpenChange, returnFocus = null, ...menu }) {
   return <Dialog open={open} onOpenChange={onOpenChange}>
@@ -52,7 +55,11 @@ function SettingsCard({ menu, returnFocus }) {
   const mobile = useViewerMobile();
   const usage = useControlUsage();
   const follow = useFollow(menu.links);
-  const groups = useMemo(() => settingsSections(menu, { t, follow, used: name => usage.used(name) }), [menu, t, follow, usage]);
+  // About's Send feedback opens its dialog over this one, where the host sends reports; closing it comes back here.
+  const sends = Boolean(useContext(ViewerHostContext)?.feedback);
+  const [writing, setWriting] = useState(false);
+  const feedback = useMemo(() => (sends ? { open: writing, onOpen: () => setWriting(true) } : null), [sends, writing]);
+  const groups = useMemo(() => settingsSections(menu, { t, follow, used: name => usage.used(name), feedback, mobile }), [menu, t, follow, usage, feedback, mobile]);
   const sections = groups.flat();
   const [chosen, setChosen] = useState(sections[0]?.id ?? null);
   const [query, setQuery] = useState("");
@@ -132,6 +139,7 @@ function SettingsCard({ menu, returnFocus }) {
       </ScrollArea>
     </div>
     <DialogDescription className="sr-only">{t("settings.description")}</DialogDescription>
+    {sends ? <FeedbackDialog open={writing} onOpenChange={setWriting} /> : null}
   </DialogContent>;
 }
 
@@ -173,7 +181,16 @@ function Control({ control, label, named }) {
   if (control.kind === "switch") {
     return <Switch checked={control.value} disabled={control.disabled} onCheckedChange={checked => control.onChange(checked === true)} {...named} />;
   }
+  // Help's: no control, the key or the gesture that does what the row says, each on a keycap.
+  if (control.kind === "keys") {
+    return <span className="flex flex-wrap justify-end gap-1.5">{control.keys.map(key => <kbd key={key}
+      className="rounded-sm border border-border bg-muted px-1.5 py-0.5 font-sans text-xs whitespace-nowrap text-muted-foreground">{key}</kbd>)}</span>;
+  }
   if (control.kind === "segmented") return <SegmentedControl value={control.value} options={control.options} onChange={control.onChange} label={label} />;
+  if (control.kind === "dialog") {
+    return <Button type="button" variant="outline" size="control" aria-haspopup="dialog" aria-expanded={control.open}
+      aria-describedby={named["aria-describedby"]} onClick={control.onClick}>{control.label}</Button>;
+  }
   if (control.kind === "select") {
     return <ValueDropdown value={control.value} options={control.options} onChange={control.onChange} label={label} className="min-w-40"
       optionProps={option => (option.lang ? { lang: option.lang } : {})} />;

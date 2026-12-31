@@ -118,12 +118,12 @@ def _integration_lines() -> str:
     tool's files are found by name in its own folders, that tool (``cad.registry``)."""
     listed = [name for name in INTEGRATION_COMMANDS if not INTEGRATIONS[name].deprecated]
     width = max(len(name) for name in listed)
-    ops = {name: ", ".join(INTEGRATIONS[name].operation_names) for name in listed}
+    ops = {name: ", ".join(operation.name for operation in INTEGRATIONS[name].listed) for name in listed}
     ops_width = max(len(text) for text in ops.values())
 
     def takes(entry) -> str:
         if entry.files:
-            return f"{entry.operations[0].summary.split(':')[0]}: {', '.join(entry.files)}"
+            return f"{entry.listed[0].summary.split(':')[0]}: {', '.join(entry.files)}"
         return f"found by name in {entry.summary.split(',')[0]}'s own folders"
 
     return "\n".join(f"  {name.ljust(width)}  {ops[name].ljust(ops_width)}  {takes(INTEGRATIONS[name])}"
@@ -234,9 +234,9 @@ def _output_failed(error: OSError, stream: object, prog: str) -> int:
     takes it. Both streams then go to the null device: Python flushes them again as it exits, and would print that
     flush's own error.
     A command's answer that could not be written comes here from its writer (``cli_from_function.emit``,
-    ``document_types._verdict``), which alone knows whose write failed where nothing is left in the stream for a
-    flush to fail on -- written unbuffered (``-u``, ``PYTHONUNBUFFERED``) or in one write larger than its buffer --
-    and no ``poll`` can say (Windows)."""
+    ``document_types._verdict``, the engine verbs' ``engine.cli._answer``), which alone knows whose write failed
+    where nothing is left in the stream for a flush to fail on -- written unbuffered (``-u``, ``PYTHONUNBUFFERED``)
+    or in one write larger than its buffer -- and no ``poll`` can say (Windows)."""
     import errno
     import signal
 

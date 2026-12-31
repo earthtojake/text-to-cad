@@ -447,8 +447,8 @@ It never stops to ask the person anything, and starts no server. A run that fail
 cad can count it sends one anonymous report of the stage that failed
 ([What it sends](../install.md#what-it-sends)); a run cad started says nothing of it, and sends one
 only where cad's settings show the person was told what cad sends. The docs site serves the script,
-so a production deploy of the site is refused until PyPI's newest cad has `cad plugin install`
-(`scripts/release/newest_cad.py`). cad's table of apps (`cad_server/plugin/apps.py`) is the only
+and is deployed only from a release's commit, once PyPI lists that release
+([Releases](releases.md#the-docs-site)). cad's table of apps (`cad_server/plugin/apps.py`) is the only
 list of apps and of past layouts in the repository.
 
 **Why.** What is left in the script is what cannot be in cad: there is no cad yet, or the one there
@@ -458,7 +458,7 @@ behaviour for the apps means one thing to test (`tests/python/global/test_instal
 running it again is how a broken install is repaired. A failure before any cad runs was one nobody
 saw; a report of the stage is the least that shows it, sent only once a person was told. The script
 goes live with the site and hands over to PyPI's newest cad, so served before the release that
-carries the command, every install would fail: the deploy asks first.
+carries the command, every install would fail: the site ships only with a release.
 
 **What it costs.** The script still has no version: one copy must work with each release that has
 `cad plugin install` and, through `cad@latest`, with the two that do not. Those two and the bridge
@@ -576,7 +576,8 @@ and its name to the server's rule (`cad_server/mcp/host.py`), in one change.
 server when a session opens: `cad server start` starts it, which a command that finds no server tells
 the agent to run (`the cad server is not running: run cad server start`), or `cad mcp`, Codex's
 server line. Every copy of the plugin, the one a person installs by hand and each listing's, carries
-the same skills, byte for byte (`test_plugin_branch.py`).
+the same skills, byte for byte, but for claude.ai's directory's Setup blocks, which pin cad to the release the
+skills were written for (`test_plugin_branch.py`).
 
 **Why.** The copy people install by hand should be the same skills a listing carries, and Claude's
 plugin directory refuses hooks and `allowed-tools` from an organization it has not verified. A hook

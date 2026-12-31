@@ -1307,13 +1307,13 @@ def event(found: dict[str, Any], *, wait: bool = True) -> dict[str, Any] | objec
     stands, that run ``underway``), or None for a record that is none of an ended attempt. That
     run is one begun since the attempt began (``plugin_catch_up.last``, ``since``): a run begun before it is another's.
     An attempt kept as
-    underway and no longer ``believed`` never ends: it is counted ``lost``. Every outcome but ``installed`` says why
-    (``cause``, ``_sent``)."""
+    underway and no longer ``believed`` never ends: it is counted ``lost``, or ``installed`` where the cad that counts
+    it is the release it was for (``_landed``). Every outcome but ``installed`` says why (``cause``, ``_sent``)."""
     outcome = found.get("outcome")
     if outcome == "underway":
         if not _time(found.get("at")) or believed(found, time.time()):
             return None  # still underway (``underway``)
-        outcome = "lost"
+        outcome = "installed" if _landed(found) else "lost"
     elif outcome not in ENDED:
         return None
     reason = None
@@ -1341,6 +1341,15 @@ def event(found: dict[str, Any], *, wait: bool = True) -> dict[str, Any] | objec
     return {"earlier": found.get("from"), "outcome": outcome, "reason": reason,
             "tries": tries if type(tries) is int else 1, "installer": installer, "asked": found.get("asked") is True,
             "plugin": plugin, "cause": None if outcome == "installed" else _sent(found, outcome)}
+
+
+def _landed(found: dict[str, Any]) -> bool:
+    """Whether the attempt ``found``, its worker silent, got where it was going all the same: the cad that reads it is
+    the release it was for, a named release (not ``LATEST``) other than the one it began from. Its worker died after
+    the new release was installed and started (on Windows, mostly ended with the agent's job that started it), so it
+    wrote no outcome; the update itself arrived."""
+    release = found.get("release")
+    return isinstance(release, str) and release not in (LATEST, found.get("from")) and release == _version()
 
 
 def _sent(found: dict[str, Any], outcome: str) -> str:

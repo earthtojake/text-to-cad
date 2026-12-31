@@ -583,6 +583,23 @@ class MeshFileTest(FixtureTest):
         mesh = Mesh.from_bytes(found.buffers[plate["key"]])
         self.assertAlmostEqual(float(np.ptp(mesh.positions[:, 0])), 60.0, places=4)
 
+    def test_a_3mf_zipped_with_backslashes_in_its_entry_names_reads_as_the_same_package(self) -> None:
+        """A package zipped by hand on Windows names its entries ``_rels\\.rels`` and
+        ``3D\\3dmodel.model``; zipfile turns them into forward slashes on Windows alone."""
+        for name in ("slashes", "backslashes"):
+            (self.folder / name).mkdir()
+        source = write_3mf(self.folder / "slashes" / "kit.3mf")
+        path = self.folder / "backslashes" / "kit.3mf"
+        with zipfile.ZipFile(source) as found, zipfile.ZipFile(path, "w") as package:
+            for info in found.infolist():
+                package.writestr(info.filename.replace("/", "\\"), found.read(info))
+        if os.sep == "/":
+            self.assertIn("3D\\3dmodel.model", zipfile.ZipFile(path).namelist())
+        expected, found = formats.read(source), formats.read(path)
+        self.assertEqual(found.structure["prototypes"], expected.structure["prototypes"])
+        self.assertEqual(found.structure["instances"], expected.structure["instances"])
+        self.assertEqual(found.buffers, expected.buffers)
+
     def test_a_3mf_shares_one_vertex_per_position_along_face_seams(self) -> None:
         """A part is meshed once per face, so a seam vertex reaches the writer once per
         face that uses it; the 3MF welds those copies, or a slicer reads every seam edge

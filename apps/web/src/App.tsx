@@ -20,6 +20,7 @@ import { createWebPromptContext } from './host/promptContext';
 import { useViewerLinks } from './host/viewerLinks.js';
 import { EngineStopped } from './EngineStopped';
 import { documentHref, readDefaultFileParam, readDocumentId, writeDocumentId } from './client/workbench/fileParam.js';
+import { viewerBase } from './host/basePath.js';
 import { applyColorSchemeToDocument, resolveColorSchemeMode } from './client/ui/colorScheme.js';
 
 /** The keyboard the page is typed on — ⌘ on Apple devices, Ctrl elsewhere: the host's one platform answer. */
@@ -64,8 +65,11 @@ export default function App({ client, server, tabStore, language: chosenLanguage
   // server runs on, labeled for its platform, Copy link, and Open in's apps there (the server's own table).
   const fileActions = useMemo(() => createCadFileActions({ platform: server.platform, clipboard: browserClipboard,
     reveal: path => client.reveal(path), openIn: client,
-    // Copy link: this page's own origin, and a fresh link from the server.
-    link: { origin: () => window.location.origin, client } }), [server.platform, client]);
+    // Copy link: the address this page is served at -- its origin and the sub-path a deployment's own
+    // proxy serves it under (`viewerBase`, the page's `<base>`) -- and a fresh link from the server.
+    // The path alone: a query is the page's, not the address the copied link is built on.
+    link: { origin: () => `${window.location.origin}${viewerBase()}`.replace(/\/+$/u, ''), client } }),
+    [server.platform, client]);
   // A copied Quick Edit's annotation, saved by the server beside it on this machine.
   const promptFiles = useMemo(() => createHttpPromptFiles({ origin: client.origin }), [client]);
   // The view on screen, for the library's pictures of what was opened.
@@ -206,6 +210,8 @@ export default function App({ client, server, tabStore, language: chosenLanguage
       // The controls a person used, and how long a tool was up, counted by the shared viewer.
       controls: counts => client.reportActivity({ controls: counts }) },
     environment: { colorScheme: appearance.colorScheme, locale, platform: keyboardPlatform() },
+    // Send feedback and Report bug: the report goes to this Viewer's server, which sends it on to text-to-cad's API.
+    feedback: { send: report => client.feedback(report), context: () => client.feedbackContext() },
   }), [downloads, client, source, fileActions, promptContext, promptFiles, links, appearance.colorScheme, locale]);
   // The engine gone under the page: said over it, which stays as it was for the engine's return.
   // An update's restart is the button's to say: the server going for it is no notice of its own.

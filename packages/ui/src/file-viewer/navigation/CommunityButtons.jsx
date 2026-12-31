@@ -40,7 +40,8 @@ const DISCORD_CLASS = "grid size-control shrink-0 place-items-center rounded-md 
  * for every view). A press opens its link the host's way (`useFollow`).
  *
  * Donate shows the mug and "Donate" in the brand's fill. Discord shows its icon in its own colour.
- * The phone layout leaves both out to make room for the file name and viewer controls.
+ * A phone's row leaves both out to make room for the file name and the view's controls: they are rows of its ⋯
+ * menu there (`ViewerNavbar.jsx`), whether or not the person put the buttons away.
  *
  * Neither has an X: Settings' Community hides them.
  *

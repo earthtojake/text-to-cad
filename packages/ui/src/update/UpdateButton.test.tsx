@@ -38,20 +38,21 @@ const failing = defineFileRenderer({ id: 'failing', priority: 1, matches: () => 
     return <div className="relative h-40"><p>the model</p><ViewerAlertCard alert={FILE_ALERT} hasContent dismissed={dismissed} onDismiss={dismiss} /></div>;
   } }) });
 const writeText = vi.fn(async (_text: string) => {});
-const ports = (locale: string, issues?: string) => ({
+const send = vi.fn(async (_report: unknown) => ({ id: '3f2a9c1e-0000-4000-8000-000000000000' }));
+const ports = (locale: string, reports?: boolean) => ({
   files: { id: 'one', stat: async (path: string) => ({ path, name: path.split('/').pop()!, kind: 'file' as const, extension: 'step', size: 1 }) },
   clipboard: { writeText, writeImage: async () => {} }, promptContext: unavailablePromptContext,
   environment: { colorScheme: 'light' as const, locale }, navigation: { openFile() {}, home() {} },
-  ...(issues ? { links: { issues, version: '0.9.0' } } : {}),
+  ...(reports ? { links: { version: '0.9.0' }, feedback: { send } } : {}),
 });
 
 /** A host as the apps are: the update's state, its button in the navbar, its failure the viewer's alert (as `CadViewer` composes it). */
-function Host({ server, initial = reply(behind()), followed = null, onRestarted, locale = 'en', file = null, renderer = plain, issues }: {
+function Host({ server, initial = reply(behind()), followed = null, onRestarted, locale = 'en', file = null, renderer = plain, reports }: {
   server: UpdateCalls; initial?: UpdateReply | null; followed?: string | null; onRestarted?: (reply: UpdateReply) => void;
-  locale?: string; file?: string | null; renderer?: typeof plain; issues?: string;
+  locale?: string; file?: string | null; renderer?: typeof plain; reports?: boolean;
 }) {
   const updater = useUpdate(server, initial, { instance: initial?.instance, followed, onRestarted });
-  const host = useMemo(() => ports(locale, issues), [locale, issues]);
+  const host = useMemo(() => ports(locale, reports), [locale, reports]);
   const renderers = useMemo(() => [renderer], [renderer]);
   const alert = useMemo(() => hostAlertSlot(updater.alert, translator(locale)), [updater.alert, locale]);
   return <FileViewer file={file} host={host as never} renderers={renderers} state={{}} onStateChange={() => {}}
@@ -225,7 +226,7 @@ it('a failed update is the viewer\'s alert over the home: its title, why and wha
   expect(card.querySelector('h2 svg')!.getAttribute('class')).toContain('text-destructive');
   expect(card.textContent).toContain('A file uv was writing was in use by another program: try again.');
   expect(within(card).getByRole('button', { name: 'Dismiss' })).toBeTruthy();
-  expect(card.querySelector('[data-report-issue]')).toBeNull();  // the person's to fix
+  expect(card.querySelector('[data-report-bug]')).toBeNull();  // the person's to fix
   // Details: the terminal's way on and the update's log, copied whole, as a terminal can run it.
   expect(card.querySelector('[data-alert-details] pre')!.textContent).toBe(`cad update\n# The update's log: ${LOG}`);
   await act(async () => { fireEvent.click(within(card).getByRole('button', { name: 'Copy error details' })); });
@@ -238,19 +239,24 @@ it('a failed update is the viewer\'s alert over the home: its title, why and wha
   expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('1');  // the server's answer: underway
 });
 
-it('Report Issue is offered for cad\'s own causes alone, never for one that is the person\'s to fix', async () => {
+it('Report bug is offered for cad\'s own causes alone, never for one that is the person\'s to fix', async () => {
   expect([...UPDATE_REPORTABLE].sort()).toEqual(['broken', 'helper_crash', 'helper_start', 'lost', 'start_failed', 'unknown']);
   for (const cause of [...UPDATE_CAUSES, 'a word of a later release']) {
-    show({ server: calls(), initial: failed(cause), issues: 'https://example.test/issues/new' });
-    const report = cards()[0].querySelector<HTMLAnchorElement>('[data-report-issue]');
+    show({ server: calls(), initial: failed(cause), reports: true });
+    const report = cards()[0].querySelector<HTMLButtonElement>('[data-report-bug]');
     expect(Boolean(report), cause).toBe((UPDATE_REPORTABLE as readonly string[]).includes(cause));
     if (report) {
-      const body = new URL(report.href).searchParams.get('body')!;
-      expect(body, cause).toContain('**Couldn’t update to 0.9.1**');
-      expect(body, cause).toContain('# The update\'s log: ~/.local/state/cad/auto-update.log');  // no home of this machine
+      // The feedback dialog, on Bug, the failure under What's sent: its title, and Details with no home of this machine.
+      await act(async () => { fireEvent.click(report); });
+      const dialog = screen.getByRole('dialog', { name: 'Send feedback' });
+      expect(dialog.querySelector('[data-feedback-sent="error-title"]')!.textContent, cause).toBe('Couldn’t update to 0.9.1');
+      expect(dialog.querySelector('[data-feedback-sent="error-details"]')!.textContent, cause)
+        .toContain('# The update\'s log: ~/.local/state/cad/auto-update.log');
+      expect(dialog.textContent, cause).not.toContain('/home/ada');
     }
     cleanup();
   }
+  expect(send).not.toHaveBeenCalled();
 });
 
 it('its icon, first of the navbar\'s right-hand controls, stands while it does and toggles it; put away by its X, Escape or the icon it stays away for every page; a new failure brings it back', async () => {

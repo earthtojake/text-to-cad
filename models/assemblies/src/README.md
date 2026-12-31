@@ -3,7 +3,7 @@
 `models/assemblies` on cadgen 0.8: the repo's demo assemblies, one group per
 assembly, each model a `@model` that writes nothing. `src/<group>/` holds the group's
 scripts and its own `lib/`. A group imports its siblings and its
-own `lib/`, and nothing across groups. There are 23 models. The old project had
+own `lib/`, and nothing across groups. There are 24 models. The old project had
 27 decorated files: `link_robot` and `research_humanoid` were three each, and
 each is one model now.
 

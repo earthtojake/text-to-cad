@@ -37,7 +37,7 @@ credentials, all made from one token:
   it as a Bearer header.
 - **A link** is what every URL text-to-cad prints or opens carries (`cad_show`'s,
   `cad viewer`'s, a build's `view:` line, the page it opens in your
-  browser): `?token=` with an expiry and the token's signature of it. It works
+  browser; none behind a proxy of your own, below): `?token=` with an expiry and the token's signature of it. It works
   until you rotate the token (`cad server --rotate-token`, which ends every link
   and every session at once), as a Jupyter server's URL token does; the token is
   kept in cad's data folder and survives restarts, reboots and updates, and so do
@@ -78,6 +78,21 @@ when it restarts. Behind the credentials:
   only a page already holding the link can; no credentials header is ever sent,
   so the session cookie never rides a cross-origin read. A link in a URL, the
   cookie, your own token and `/mcp` get no CORS headers.
+
+**Behind a proxy of your own** (a container, a remote IDE: a deployment where the person is never on the
+server's machine), `CAD_VIEWER_URL` in the server's environment names the address your proxy serves the
+viewer at, an http or https origin with an optional path (`https://cad.example.com/cad-viewer`; a query,
+a fragment or a user name is refused when the server starts to serve). Every page address text-to-cad
+then prints or opens is at that address and carries **no link**: a build's `view:` line, `cad serve`'s,
+`cad viewer` (and its `--json`, which then names no `token`), `cad_show`'s and a CAD app card's page. So
+nothing handed to a person, a chat or a log is a credential, and your proxy must supply one: it admits
+the person by its own login and sends the server the token (`engines/token`; read it per request, and a
+rotation needs no restart) as a Bearer header, on loopback. The setting changes nothing else: the server
+listens where it did, the token is the same, and it admits the same credentials; only `cad viewer
+--api-only --json` prints the token, as before. Whatever your proxy forwards, whoever it admits can do
+what a link can, so let through only what you mean to offer. Behind the setting, `GET /api/v1/local/link`
+issues no link (`{}`): a page's own **Copy link** and the address it keeps carry no token, only its bare
+address under the deployment's origin and sub-path.
 
 **The credentials are the boundary.** Whoever holds the token, a link, or a session cookie can read any CAD file on your machine by its path, list
 folders, export, and use every Viewer action. So keep links private: treat a
@@ -142,6 +157,15 @@ asks the server what `cad update` asks: the newest release there is, from
 the package index uv already uses, never an older one; or it marks a
 failed attempt put away in the update's record. So whoever holds a credential can have cad update
 itself now, as it would by itself, and nothing more.
+
+**The route that sends feedback.** The feedback dialog's `POST /api/v1/feedback` is behind the same
+Host check, guard header and credentials. Its body is the person's report, `{kind, message, email?,
+language?, alert?, screenshots?, include_context}` (24 MiB at most: up to three images the person added, 5 MiB
+each), and the server forwards it to
+`api.texttocad.dev/v1/feedback` with its own release, platform and agent app unless the person left
+them out. It names no URL, path or file the server reads: the server sends what the page wrote and
+what it knows of itself, and answers with what the API said. So whoever holds a credential can send
+the project a report, as the person can, and nothing more.
 
 **The CAD app in agent hosts.** The page's own tools (`cad_sync`,
 `cad_capture_reply` and `cad_http`, its requests of the viewer's routes) need a
@@ -272,12 +296,13 @@ plugin install` installs, is `latest`, the newest of all.
   that can act as its host.
 - A way to publish to PyPI or the install branches (`latest`, `claude-plugin`,
   `codex-plugin`) other than a merged release, or to change what texttocad.dev
-  serves as the install scripts.
+  serves as the install scripts (it is built from the `release` branch, which only
+  a release writes).
 - A way to make cad install, by itself, anything but a release of `cad` from
   PyPI and the plugin from this repository's `latest` branch, or to make it move
   to an older release than the one that ran.
 - `api.texttocad.dev`: anything beyond its documented behaviour (version feed,
-  consented analytics), including a way to make the feed name a release it should
+  consented analytics, the reports people send), including a way to make the feed name a release it should
   not.
 
 Out of scope: what someone who already has your token, a link or

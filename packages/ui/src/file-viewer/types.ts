@@ -104,8 +104,8 @@ export interface FileNavigationAction {
 /**
  * An alert as the viewer's alert card reads it (`renderers/kit/status/ViewerAlertCard.jsx`): its colour (`severity`),
  * its title and short name (`summary`), the words under it, the whole diagnostic (`details`, English, as it is
- * reported), whether it has Retry (`reload`, and `retryLabel` where that is said otherwise), whether Report Issue is
- * offered (`reportable: false`: no issue of the project's) and whether the person can work on under it (`blocking:
+ * reported), whether it has Retry (`reload`, and `retryLabel` where that is said otherwise), whether Report bug is
+ * offered (`reportable: false`: no bug of the project's) and whether the person can work on under it (`blocking:
  * false`: it can be put away). A notice of the project's also has a link (`link`: "Learn more", opened as the viewer
  * opens every link) and a button in words that puts it away (`dismissLabel`, in place of the X).
  */

@@ -43,12 +43,6 @@ export function viewerGithubReleaseUrl(version = "", value = "", fallback = DEFA
   return releaseNotesUrl(viewerGithubRepositoryUrl(value, fallback), version);
 }
 
-/** Where Feedback and Report Issue open a new issue: `issues/new` on this build's repository. */
-export function viewerGithubIssueUrl(value = "", fallback = DEFAULT_VIEWER_GITHUB_URL) {
-  const repositoryUrl = viewerGithubRepositoryUrl(value, fallback);
-  return repositoryUrl ? `${repositoryUrl}/issues/new` : "";
-}
-
 function normalizeHttpUrlCandidate(value = "") {
   const rawValue = String(value ?? "").trim();
   if (!rawValue) {

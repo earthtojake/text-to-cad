@@ -89,6 +89,8 @@ export const ViewerNavbar: ComponentType<{
   /** Over the home: the two places its controls go ("Recent" and its count; the search and Open), on the grid's column (`../navbarSlots.js`). */
   homeSlots?: { left(element: HTMLElement | null): void; right(element: HTMLElement | null): void } | null;
   viewSlot?: ((element: HTMLElement | null) => void) | null;
+  /** Over a file on a phone: its view's controls (Preview), as the ⋯'s first rows (`../navbarSlots.js`). */
+  viewRows?: readonly import("../navbarSlots.js").NavbarViewRow[];
   className?: string;
 }>;
 

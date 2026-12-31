@@ -706,6 +706,77 @@ class PoolStopTest(unittest.TestCase):
             time.sleep(0.05)
 
 
+class PoolLingerTest(unittest.TestCase):
+    """The pool goes once it has held no job for ``MESH_LINGER`` seconds, and the next job starts a new one
+    (#1051: a daemon's pool held a kernel per core for its whole life)."""
+
+    def setUp(self) -> None:
+        patched = mock.patch.object(serve, "MESH_LINGER", 0.05)
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def test_an_idle_pool_goes_and_the_next_job_starts_a_new_one(self) -> None:
+        from tests.python.support import engine_daemon
+
+        mesher = serve.Mesher("processes", workers=1)
+        self.addCleanup(mesher.stop)
+        first = mesher.run(os.getpid).result(120)
+        deadline = time.monotonic() + 30
+        while engine_daemon._alive(first):
+            self.assertLess(time.monotonic(), deadline, "the idle pool's process ended")
+            time.sleep(0.05)
+        self.assertFalse(mesher.warm)
+        second = mesher.run(os.getpid).result(120)
+        self.assertNotEqual(second, first, "a new pool's process ran the next job")
+
+    def test_a_pool_running_a_job_when_its_linger_runs_out_is_kept(self) -> None:
+        pools: list[object] = []
+        handed: list[concurrent.futures.Future] = []
+        changed = threading.Condition()
+
+        def handed_by(count: int) -> None:
+            with changed:
+                self.assertTrue(changed.wait_for(lambda: len(handed) >= count, timeout=30), "the job was handed over")
+
+        class Pool:  # a ProcessPoolExecutor that runs nothing: the test settles each job it is handed
+            def __init__(self, *args, **kwargs) -> None:
+                self._broken, self.shut = False, False
+                pools.append(self)
+
+            def submit(self, fn, *args):
+                future: concurrent.futures.Future = concurrent.futures.Future()
+                with changed:
+                    handed.append(future)
+                    changed.notify_all()
+                return future
+
+            def shutdown(self, *args, **kwargs) -> None:
+                self.shut = True
+
+            def terminate_workers(self) -> None:
+                self.shut = True
+
+        with mock.patch.object(serve.concurrent.futures, "ProcessPoolExecutor", Pool):
+            mesher = serve.Mesher("processes", workers=1)
+            self.addCleanup(mesher.stop)
+            running = mesher.run("a job")
+            handed_by(1)
+            started = mesher._idle  # set as the pool started, before it was handed the job
+            started.join()
+            self.assertEqual((len(pools), pools[0].shut), (1, False), "a busy pool is kept")
+            handed[0].set_result(1)
+            self.assertEqual(running.result(30), 1)
+            settled = mesher._idle  # set as the job settled; None once it has run out already
+            if settled is not None:
+                settled.join()
+            self.assertTrue(pools[0].shut, "the pool went once it held no job")
+            again = mesher.run("another job")
+            handed_by(2)
+            self.assertEqual(len(pools), 2, "the next job was handed to a new pool")
+            handed[1].set_result(2)
+            self.assertEqual(again.result(30), 2)
+
+
 class MeshCacheTest(unittest.TestCase):
     def test_mesh_all_publishes_buffers_and_unmeshed_notes_before_done_callbacks_finish(self) -> None:
         from types import SimpleNamespace

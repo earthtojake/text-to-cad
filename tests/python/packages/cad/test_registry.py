@@ -71,15 +71,17 @@ class TheTableIsTheSource(unittest.TestCase):
                 self.assertTrue(set(integration.platforms) <= set(registry.PLATFORMS))
         self.assertEqual(("build123d", "kicad"), registry.integrations_of(["build123d.topology", "kicode", "os"]))
         # An integration has operations of its own only on its tool's own files, which are no document type (files
-        # cad checks or writes and never shows): a MuJoCo model's, which mujoco checks, and OrcaSlicer's presets,
-        # found by name, which orcaslicer lists and writes complete. A name is a type's or an integration's, a
+        # cad checks or writes and never shows): a MuJoCo model's, which mujoco checks, OrcaSlicer's G-code, which
+        # orcaslicer writes thumbnails into, and OrcaSlicer's presets, found by name, which orcaslicer lists and writes
+        # complete (deprecated). A name is a type's or an integration's, a
         # suffix one or the other's, and a type's file has its operations there alone: a GSL
         # model is a type, shown as a field, and omega is the tool behind its operations.
-        self.assertEqual({"mujoco": (("check",), (".xml", ".mjcf")), "orcaslicer": (("presets", "complete"), ())},
+        self.assertEqual({"mujoco": (("check",), (".xml", ".mjcf")),
+                          "orcaslicer": (("thumbnails", "presets", "complete"), (".gcode",))},
                          {name: (found.operation_names, found.files)
                           for name, found in registry.INTEGRATIONS.items() if found.operations})
-        self.assertEqual(("check", "presets", "complete"), registry.INTEGRATION_OPERATIONS)
-        self.assertEqual(("check",), registry.FILE_OPERATIONS)
+        self.assertEqual(("check", "presets", "complete", "thumbnails"), registry.INTEGRATION_OPERATIONS)
+        self.assertEqual(("check", "thumbnails"), registry.FILE_OPERATIONS)
         self.assertFalse(set(registry.INTEGRATIONS) & set(registry.DOCUMENT_TYPES))
         for found in registry.INTEGRATIONS.values():
             self.assertEqual(bool(set(found.operation_names) & set(registry.FILE_OPERATIONS)), bool(found.files))
@@ -91,8 +93,15 @@ class TheTableIsTheSource(unittest.TestCase):
         self.assertIsNone(registry.type_of("robot.xml"))
         self.assertIn("operations (on .xml, .mjcf):\n  check  ", registry.integration_help("mujoco"))
         self.assertIn("operations: none of its own", registry.integration_help("trimesh"))
-        self.assertIn("extra: none (a program the person installs)\noperations:\n  presets   ",
-                      registry.integration_help("orcaslicer"))
+        # A deprecated operation is named apart, and an integration is deprecated only where all of its are.
+        orcaslicer = registry.integration_help("orcaslicer")
+        self.assertIn("extra: none (a program the person installs)\noperations (on .gcode):\n  thumbnails  ", orcaslicer)
+        self.assertTrue(orcaslicer.endswith("\ndeprecated, and still run: presets, complete"), orcaslicer)
+        self.assertEqual(("", ("thumbnails",)), (registry.INTEGRATIONS["orcaslicer"].deprecated,
+                                                tuple(operation.name for operation in registry.INTEGRATIONS["orcaslicer"].listed)))
+        gone = registry.Integration("tool", "a tool", None, "in-process",
+                                    operations=(registry.Operation("presets", "list them", deprecated="use the app"),))
+        self.assertEqual(("use the app", ()), (gone.deprecated, gone.listed))
         with self.assertRaisesRegex(ValueError, "'validate' is not an integration's operation"):
             registry.Integration("tool", "a tool", "tool", "in-process",
                                  operations=(registry.Operation("validate", "check it"),), files=(".tool",))

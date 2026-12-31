@@ -1,5 +1,6 @@
 """The omega integration: ``cad gsl validate`` judges the mesh omega-core's ``gsl`` writes against the model's field,
-and ``cad run gsl`` is ``gsl`` as it is.
+``cad gsl skill`` and ``cad gsl eval`` are ``gsl skill`` and ``gsl eval`` as they are, and ``cad run gsl`` is ``gsl``
+as it is.
 
 The measurements are numpy alone and tested everywhere. What runs ``gsl`` needs the omega-core wheel, which
 the development environment installs on macOS and Linux (it has no Windows build): those tests skip, by name, where it is
@@ -130,6 +131,107 @@ class Command(unittest.TestCase):
         self.assertIn("cad[omega]", err.getvalue())
 
 
+class PassedOn(unittest.TestCase):
+    """``cad gsl skill`` and ``cad gsl eval``: gsl's own command lines, every word passed on, its exit code the
+    command's, run where ``cad gsl validate`` runs (this environment where it holds omega-core, else ``cad[omega]``'s)."""
+
+    def run_command(self, operation: str, argv: list[str], *, carried: bool = True, python: str = "/env/python",
+                    status: int = 0, failed: Exception | None = None) -> tuple[int, list[list[str]], str]:
+        """The operation run in this process with the program it starts stood in for: its exit status, the
+        command lines it started and what it said on stderr."""
+        import contextlib
+        import io
+        import subprocess
+
+        from cad_server._internal import integration_env
+        from cad_server.cli.document_types import OPERATIONS
+
+        started: list[list[str]] = []
+
+        def popen(command, *args, **kwargs):
+            started.append(list(command))
+            return mock.Mock(wait=mock.Mock(return_value=status))
+
+        err = io.StringIO()
+        made = mock.Mock(side_effect=failed) if failed is not None else mock.Mock(return_value=python)
+        with mock.patch.object(integration_env, "carries", return_value=carried), \
+                mock.patch.object(integration_env, "environment", made), \
+                mock.patch.object(subprocess, "Popen", popen), contextlib.redirect_stderr(err):
+            code = OPERATIONS[("gsl", operation)](argv, f"cad gsl {operation}")
+        return code, started, err.getvalue()
+
+    def test_skill_and_eval_are_gsl_s_own_command_lines_and_no_function_of_the_type(self) -> None:
+        import cad.gsl
+        from cad.registry import DOCUMENT_TYPES
+        from cad_server.cli.document_types import build_parser
+
+        entry = DOCUMENT_TYPES["gsl"]
+        self.assertEqual(("gsl skill", "gsl eval"), (entry.operation("skill").command, entry.operation("eval").command))
+        self.assertEqual(("export", "snapshot", "validate"), entry.function_names)
+        for name in ("skill", "eval"):
+            with self.subTest(operation=name), self.assertRaisesRegex(AttributeError, "it has export, snapshot, validate$"):
+                getattr(cad.gsl, name)
+        # Every word is gsl's: none is read as an option of cad's, --help included.
+        for words in (["--grep", "blend"], ["--help"], ["-I", "lib", "ask.json"], []):
+            with self.subTest(words=words):
+                self.assertEqual(words, build_parser("gsl", "skill").parse_args(words).arguments)
+
+    def test_every_word_goes_to_gsl_as_given_and_its_exit_code_is_the_command_s(self) -> None:
+        import sys
+
+        code, started, err = self.run_command("skill", ["--grep", "blend radius"], status=1)
+        self.assertEqual((1, ""), (code, err))
+        self.assertEqual([[sys.executable, "-P", "-m", "cad.omega._command", "--prog", "cad gsl skill", "gsl", "skill",
+                           "--grep", "blend radius"]], started)
+        code, started, _ = self.run_command("eval", ["--help"])
+        self.assertEqual(0, code)
+        self.assertEqual(["gsl", "eval", "--help"], started[0][-3:])
+
+    def test_where_this_environment_lacks_omega_core_gsl_runs_in_cad_omega_s(self) -> None:
+        code, started, _ = self.run_command("eval", ["ask.json"], carried=False, status=2)
+        self.assertEqual(2, code)
+        self.assertEqual(["/env/python", "-P", "-m", "cad.omega._command", "--prog", "cad gsl eval", "gsl", "eval",
+                          "ask.json"], started[0])
+
+    def test_an_environment_that_cannot_be_made_is_said_as_validate_says_it(self) -> None:
+        from cad_server._internal import integration_env
+
+        words = "cad's omega integration has no build for Windows x86-64"
+        code, started, err = self.run_command("skill", [], carried=False,
+                                              failed=integration_env.Failed(words))
+        self.assertEqual((1, []), (code, started))
+        self.assertEqual(f"cad gsl skill: {words}\n", err)
+
+    @unittest.skipIf(os.name == "nt", "a stand-in gsl is a script with a #! line")
+    def test_the_runner_hands_on_gsl_s_output_and_exit_code(self) -> None:
+        import subprocess
+        import sys
+
+        with tempfile.TemporaryDirectory() as folder:
+            fake = Path(folder) / "gsl"
+            fake.write_text(f"#!{sys.executable}\nimport sys\n"
+                            "if sys.argv[1:] == ['--version']:\n    print('gsl 0.2.0'); sys.exit(0)\n"
+                            "print(' | '.join(sys.argv[1:])); sys.exit(3)\n", encoding="utf-8")
+            fake.chmod(0o755)
+            done = subprocess.run([sys.executable, "-P", "-m", "cad.omega._command", "--prog", "cad gsl skill", "gsl",
+                                   "skill", "--grep", "blend radius"], capture_output=True, text=True,
+                                  env={**os.environ, "CAD_GSL": str(fake)}, check=False)
+        self.assertEqual((3, "skill | --grep | blend radius\n", ""), (done.returncode, done.stdout, done.stderr))
+
+    def test_a_gsl_that_is_not_there_is_said_by_the_command_naming_the_extra(self) -> None:
+        import contextlib
+        import io
+
+        from cad.omega._command import main
+
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {"CAD_GSL": os.path.join(tempfile.gettempdir(), "no-such-gsl")}), \
+                contextlib.redirect_stderr(err):
+            self.assertEqual(2, main(["--prog", "cad gsl skill", "gsl", "skill"]))
+        self.assertTrue(err.getvalue().startswith("cad gsl skill: "), err.getvalue())
+        self.assertIn("cad[omega]", err.getvalue())
+
+
 @unittest.skipUnless(HAS_OMEGA, NEEDS_OMEGA)
 class Check(unittest.TestCase):
     def setUp(self) -> None:
@@ -222,6 +324,27 @@ class Check(unittest.TestCase):
         self.assertEqual(0, main(["gsl", "--version"]))
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertNotEqual(0, main(["gsl", "compile", str(self.folder / "missing.gsl")]))
+
+    def test_cad_gsl_skill_and_eval_are_the_wheel_s_gsl_skill_and_eval(self) -> None:
+        import json
+        import subprocess
+        import sys
+
+        def cad_gsl(*argv: str, stdin: str | None = None) -> subprocess.CompletedProcess:
+            return subprocess.run([sys.executable, "-m", "cad_server.cli.gsl", *argv], capture_output=True, text=True,
+                                  input=stdin, cwd=self.folder, check=False, timeout=120)
+
+        found = cad_gsl("skill", "--grep", "differenceRound")
+        self.assertEqual(0, found.returncode, found.stderr)
+        self.assertIn("differenceRound", found.stdout)
+        self.assertEqual(1, cad_gsl("skill", "--grep", "no-function-says-this").returncode)
+        self.assertIn("certify", cad_gsl("eval", "--help").stdout + cad_gsl("eval", "--help").stderr)
+        self.model("ball", "@scene(24)\nball = sphere(8);\nreturn ball;\n")
+        asked = cad_gsl("eval", "-", stdin=json.dumps({"op": "bounds", "source": "ball.gsl", "expr": "ball"}))
+        self.assertEqual(0, asked.returncode, asked.stderr)
+        answer = json.loads(asked.stdout)
+        self.assertTrue(answer["proven"], answer)
+        self.assertAlmostEqual(8.0, answer["bboxMax"][0], delta=0.1)
 
 
 if __name__ == "__main__":

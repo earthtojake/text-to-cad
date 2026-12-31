@@ -769,6 +769,13 @@ async function threeMfLoaderPackage(buffer) {
   const { unzipSync, zipSync } = await import('three/examples/jsm/libs/fflate.module.js');
   const entries = unzipSync(new Uint8Array(buffer));
   let adapted = false, materialBearing = false, unit = null, gcode = false;
+  // A package zipped by hand on Windows can name its entries with backslashes (`3D\3dmodel.model`),
+  // which three's loader does not find. Read them as the forward-slash names they stand for.
+  for (const path of Object.keys(entries)) {
+    const named = path.replace(/\\/g, '/');
+    if (named === path || named in entries) continue;
+    entries[named] = entries[path]; delete entries[path]; adapted = true;
+  }
   for (const [path, bytes] of Object.entries(entries)) {
     gcode ||= /\.gcode$/i.test(path);
     if (!/\.model$/i.test(path)) continue;
@@ -778,8 +785,8 @@ async function threeMfLoaderPackage(buffer) {
   }
   // Store rather than recompress: this temporary package exists only for the loader.
   const bytes = adapted ? zipSync(entries, { level: 0 }) : null;
-  return { buffer: bytes ? bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) : buffer,
-    materialBearing, gcode, unit: unit || await declared3MfUnit(buffer) };
+  const output = bytes ? bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) : buffer;
+  return { buffer: output, materialBearing, gcode, unit: unit || await declared3MfUnit(output) };
 }
 
 /**
@@ -806,7 +813,7 @@ export async function buildMeshDataFrom3MfBuffer(buffer) {
     // material-bearing loader failure behind a plausible generic surface.
     if (compatible.materialBearing) throw new Error(`3MF material-bearing package could not be decoded without losing its display properties: ${error.message}`, { cause: error });
     try {
-      return { ...await buildMeshDataFrom3MfPackageFallback(THREE, buffer), unit };
+      return { ...await buildMeshDataFrom3MfPackageFallback(THREE, compatible.buffer), unit };
     } catch {
       throw error;
     }

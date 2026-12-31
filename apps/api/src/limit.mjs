@@ -2,8 +2,9 @@
  * A limit on how often one caller may ask for something. /v1/forget is open to anyone and each deletion spends
  * PostHog's personal key, so it is limited per client address and per install id: a real client asks once, when
  * `cad telemetry off` (`cadgen telemetry off` before 0.9) runs, and again only while the deletion it owes has not
- * been taken. /v1/install is limited per client address alone, by a limit of its own. Beyond the limit, a refusal
- * and the time to wait: nothing is queued. A firewall rule of the zone's is the second layer (README.md).
+ * been taken. /v1/install is limited per client address alone, by a limit of its own, and so is /v1/feedback. Beyond
+ * the limit, a refusal and the time to wait: nothing is queued. A firewall rule of the zone's is the second layer
+ * (README.md).
  *
  * Two limiters answer the handler's `take` alike. The Worker's (`bindingLimiter`) counts through Cloudflare's Rate
  * Limiting binding (wrangler.jsonc: `ratelimits`), every isolate of a Cloudflare location together, over a window of
@@ -49,8 +50,8 @@ export function rateLimiter({ limit = FORGET_LIMIT.limit, windowMs = FORGET_LIMI
   };
 }
 
-// The Worker's limits, a minute each (wrangler.jsonc): one deletion an address and an install id may ask for, and 30
-// reports of a failed install an address may send.
+// The Worker's limits, a minute each (wrangler.jsonc): one deletion an address and an install id may ask for, 30
+// reports of a failed install and 5 of feedback an address may send.
 export const LIMIT_PERIOD_SECONDS = 60;
 
 /**

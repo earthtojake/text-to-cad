@@ -28,10 +28,27 @@
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
 
   // Per client address and Cloudflare location, and for /v1/forget per install id too: a deletion, 1 a minute;
-  // a report of a failed install, 30 a minute (limit.mjs).
+  // a report of a failed install, 30 a minute; a person's feedback, 5 a minute (limit.mjs).
   "ratelimits": [
     { "name": "LIMIT_FORGET", "namespace_id": "47401", "simple": { "limit": 1, "period": 60 } },
-    { "name": "LIMIT_INSTALL", "namespace_id": "47402", "simple": { "limit": 30, "period": 60 } }
+    { "name": "LIMIT_INSTALL", "namespace_id": "47402", "simple": { "limit": 30, "period": 60 } },
+    { "name": "LIMIT_FEEDBACK", "namespace_id": "47403", "simple": { "limit": 5, "period": 60 } }
+  ],
+
+  // The feedback database; its tables are migrations/, which each deploy applies before the Worker
+  // (`wrangler d1 migrations apply`; README.md, "Build and deploy").
+  "d1_databases": [
+    {
+      "binding": "FEEDBACK_DB",
+      "database_name": "texttocad-feedback",
+      "database_id": "ec8098aa-5bb3-4de4-b408-355c92fca2d0",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // The screenshots a person adds to their feedback, an object each under the report's id. Private: no public
+  // address, and no route of the Worker's reads it.
+  "r2_buckets": [
+    { "binding": "FEEDBACK_FILES", "bucket_name": "texttocad-feedback" }
   ],
 
   // The Worker logs its own lines (a refused batch's rule, a failed read of PyPI), never a request: Cloudflare's own

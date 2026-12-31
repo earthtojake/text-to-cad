@@ -16,7 +16,7 @@ before a change. Keep it that short. Detail belongs in the document a row below 
 | `packages/core/`, `packages/ui/` | Shared JavaScript: `@cad/core` (no React) and `@cad/ui` (the viewer's components) |
 | `apps/web/` | The viewer's React client, which the server serves |
 | `apps/mcp/` | The CAD app the Codex app shows as tabs |
-| `apps/docs/`, `apps/api/` | The site, texttocad.dev (the homepage, and the documentation under `/docs`: a page per skill, the references generated from the code, and `docs/`'s install and migration guides shown as they are), and `api.texttocad.dev` (the version feed, analytics and a failed install's one report) |
+| `apps/docs/`, `apps/api/` | The site, texttocad.dev (the homepage, and the documentation under `/docs`: a page per skill, the references generated from the code, and `docs/`'s install and migration guides shown as they are), and `api.texttocad.dev` (the version feed, analytics, a failed install's one report and the feedback people send from the viewer and the CAD app) |
 | `models/` | Sample models, built by hand; no test reads them |
 | `scripts/` | Durable repo commands, by purpose: `test/`, `bundle/`, `release/`, `install/`, `bench/` |
 | `tests/` | Every test suite, grouped by what it tests; `tests/python/global/` holds the policy tests |
@@ -49,7 +49,7 @@ Read the one document for what you are changing, then the link it gives you. Not
 **Branches and releases**
 
 - Branch from `main` and open pull requests against it; never push `main`. Never commit to `latest`,
-  `claude-plugin` or `codex-plugin`: a release writes them.
+  `claude-plugin`, `codex-plugin` or `release` (the docs site's source): a release writes them.
 - A pull request that changes `VERSION` is a release, and merging it ships it to every computer. Never
   bump it during other work, never pick the bump yourself (ask: patch, minor or major), and merge a
   release only on the user's explicit word. Never hand-edit a stamped version.

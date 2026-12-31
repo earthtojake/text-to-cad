@@ -140,7 +140,9 @@ document's measurements take two at most while no page has warmed the pool, **Me
 and no inspection, the daemon's only children are the worker and the standby. Measured (before the
 standby) on a 24-part model (5 shapes) on a 10-core machine: 1 child and 0.5 GB with no page,
 against 12 and 3.2 GB when the pool started with the server. The pool's start costs a first page
-about 0.8 s, less the time the page takes to load after the warm.
+about 0.8 s, less the time the page takes to load after the warm. The pool goes once it has held no job
+for five minutes (`serve.MESH_LINGER`), from its start or its last job's end, a page open or not, and
+the next mesh, warm or fact starts it again at that cost.
 
 The pool takes its jobs from two queues and is handed one job per process at a time
 (`Mesher.run`): facts (an inspection's measurements, picked elements, poses, and an inspected

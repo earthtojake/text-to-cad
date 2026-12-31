@@ -8,22 +8,14 @@
 // Importing this module has no environmental effects.
 
 import { toolFamily } from "../../../annotation/tools.js";
+import { DRAWING_SHORTCUTS, PROJECTION_SHORTCUT, TOOL_SHORTCUTS } from "../../../lib/shortcuts.js";
 
-/** A strip tool's key, by what it is. */
-export const TOOL_SHORTCUTS = Object.freeze({ select: "V", measure: "M", fit: "F" });
-
-/** The key that switches a 3D camera between Orthographic and Perspective (the display column's Projection), Blender's 5. */
-export const PROJECTION_SHORTCUT = "5";
+// The keys themselves are the viewer's one table (`lib/shortcuts.js`), which Settings' Help reads too.
+export { DRAWING_SHORTCUTS, PROJECTION_SHORTCUT, TOOL_SHORTCUTS, pageShortcuts, undoShortcuts, zoomShortcuts } from "../../../lib/shortcuts.js";
 
 /** Whether a keydown is the projection's key: 5 alone (the row's or the keypad's), no Shift. */
 export const isProjectionKey = event => Boolean(event) && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey
   && (event.key === PROJECTION_SHORTCUT || event.code === "Numpad5");
-
-/** Each drawing tool's key: Pencil's and Shapes' variants. */
-export const DRAWING_SHORTCUTS = Object.freeze({
-  freedraw: "P", highlighter: "⇧P", eraser: "E",
-  rectangle: "R", line: "L", arrow: "⇧L", ellipse: "O", text: "T",
-});
 
 /** The key a keydown is, as the shortcuts spell it ("P", "⇧P"), or null for anything else. */
 export function shortcutOfEvent(event) {
@@ -64,20 +56,6 @@ export function pressToolKey(event, { tools, selectDrawing = null, fit = null })
 
 /** How far Zoom in and Zoom out go: half again, and back. */
 export const ZOOM_FACTOR = 1.5;
-
-/**
- * The zoom menu's keys, as Figma's shows them: Zoom in and out with ⌘ on a Mac (the host's
- * `environment.platform`) or Ctrl elsewhere — the plain + and - do the same — and ⇧0, F, ⇧2 (⇧1 fits too).
- */
-export const zoomShortcuts = platform => (platform === "darwin"
-  ? { in: "⌘+", out: "⌘-", actual: "⇧0", fit: TOOL_SHORTCUTS.fit, selection: "⇧2" }
-  : { in: "Ctrl+=", out: "Ctrl+-", actual: "⇧0", fit: TOOL_SHORTCUTS.fit, selection: "⇧2" });
-
-/**
- * Undo's and Redo's keys, as the viewer binds them (`kit/shell/useViewerShortcuts.js`) and a tooltip shows them: ⌘Z
- * and ⇧⌘Z on a Mac (the host's `environment.platform`), Ctrl+Z and Ctrl+Y elsewhere.
- */
-export const undoShortcuts = platform => (platform === "darwin" ? { undo: "⌘Z", redo: "⇧⌘Z" } : { undo: "Ctrl+Z", redo: "Ctrl+Y" });
 
 /** What a keydown asks of the zoom: "in", "out", "fit", "selection", "actual", or null. */
 export function zoomKeyOfEvent(event) {

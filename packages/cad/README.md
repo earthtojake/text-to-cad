@@ -74,11 +74,14 @@ These words mean one thing each, in the code, the commands and every document.
   three things: one extra, `cad[<name>]`, grouping the dependencies our code for it needs; our code for it --
   helpers that take its objects, producers and operations; and a process kind: in-process, separate process,
   or both. An integration has an operation of its own only on a file of its tool's that is no document type:
-  `check`, answering findings as a type's check does (`cad mujoco check robot.xml`, `cad.mujoco.check`).
-  The `orcaslicer` integration (`cad orcaslicer presets|complete`, `cad.orcaslicer`) is deprecated: it
-  completed the presets OrcaSlicer stores, from its own folders, for its command line, and cannot from
-  OrcaSlicer 2.5 on, which keeps the built-in ones in binary caches; a project saved from the app slices as
-  it is (law 28). It is kept, unlisted, for the 30 days law 14's first tier gives a command the skills used.
+  `check`, answering findings as a type's check does (`cad mujoco check robot.xml`, `cad.mujoco.check`),
+  or `thumbnails`, writing into one the pictures its printer's screen shows (`cad orcaslicer thumbnails
+  plate_1.gcode --image part.png`, `cad.orcaslicer.thumbnails`): OrcaSlicer's command line writes a G-code
+  that names its thumbnails and holds none. The `orcaslicer` integration's `presets` and `complete` are
+  deprecated: they completed the presets OrcaSlicer stores, from its own folders, for its command line, and
+  cannot from OrcaSlicer 2.5 on, which keeps the built-in ones in binary caches; a project saved from the app
+  slices as it is (law 28). They are kept, unlisted, for the 30 days law 14's first tier gives a command the
+  skills used.
 - **Dependency**: one installable package or binary, named only in the distribution's metadata and lock
   files, never in the API, the CLI or the docs. It becomes an integration only when we write code for that
   tool: OCP is a dependency of `build123d`, not an integration.
@@ -281,8 +284,10 @@ renumbers the list and every citation in the same change.
     both run in the background and fail silently, and no start, command, build or tool call waits on
     them. The waits are the ones a person asks for by name (`cad update`; `cad plugin install`, which
     runs each agent app's own command and fetches the plugin from GitHub; `cad telemetry off`) and the
-    first fetch of an integration's environment, which says so in a line. The
-    pages load nothing from the internet (the server's **cad's own update** and **Telemetry**).
+    first fetch of an integration's environment, which says so in a line. A page's Send feedback is
+    one too: its server forwards the report and waits on the API for its answer, for at most 10 s
+    (30 s with screenshots), only because the person pressed Send. The pages load nothing from the internet (the server's
+    **cad's own update**, **Telemetry** and **HTTP**).
     *Pressure-test*: with every integration's environment made, and every request refused, then
     hanging, start a server, open a view, call each tool, and run a build, a snapshot and each
     integration's operation: each works, and nothing waits on a request.
@@ -300,8 +305,9 @@ renumbers the list and every citation in the same change.
 20. **Operations on documents are Python functions the CLI exposes; process control is the CLI's
     alone.** *Every document.* A type's operations are functions of that type (`cad.model.export`,
     `cad.kicad_pcb.drc`, `cad.urdf.validate`), one to one with the commands that call them (`cad model
-    export`, `cad kicad_pcb drc`, `cad urdf validate`). Serving, the engine's status, stopping it and
-    deleting a document are commands only, with no function of the library. Every successful
+    export`, `cad kicad_pcb drc`, `cad urdf validate`), but for one that is its tool's own command line
+    passed on as it is (`cad gsl skill`, law 28), a command alone. Serving, the engine's status,
+    stopping it and deleting a document are commands only, with no function of the library. Every successful
     server-backed build reports its id and its page.
 21. **Push, not pull: a model is what its last run told the engine.** *Models.* The engine's knowledge
     of a model comes from a run an agent or a person starts, which pushes the model's code, key and
@@ -340,8 +346,9 @@ renumbers the list and every citation in the same change.
 26. **The CLI is `cad <document_type> <operation> <file>`.** *Every document.* `export` and `snapshot`
     are shared by every type that has them (`inspect` and `read` where a type has them); every other
     operation is named for what it does and means one thing: `dfm`, `interference`, `solve`, `ranges`,
-    `drc`, `erc`, `validate`. One result shape per operation: a check returns findings, each with
-    a severity, a code and a location (`cad.results.CheckResult`), and `export` says the files it wrote.
+    `drc`, `erc`, `validate`, and a GSL model's `skill` and `eval`. One result shape per operation: a
+    check returns findings, each with a severity, a code and a location (`cad.results.CheckResult`),
+    `export` says the files it wrote, and `skill` and `eval` answer as gsl does (law 28).
     A new shared operation must be code-free, frequently needed and meaningful across types. A file cad
     checks and never shows has no document type, and its check is its tool's integration's (`cad mujoco
     check robot.xml`, the one such operation). A name is a type's or an integration's, never both, and
@@ -352,7 +359,8 @@ renumbers the list and every citation in the same change.
     module of the server imports an integration's code. A command line an extra installs runs the same
     way (`cad run kicad-cli …`), headless in private homes, never one on PATH. cad runs the program its
     extra pins, unless `CAD_CCX` or `CAD_KICAD_CLI` names another copy of it. An integration with no
-    extra (`orcaslicer`, the standard library alone) runs in the command's own process.
+    extra (`orcaslicer`, the standard library and Pillow, cad's own dependency) runs in the command's own
+    process.
 28. **cad wraps a tool only where it adds something.** *The package.* A helper or a typed command for
     a third-party tool exists only where cad adds what the tool lacks, and says what: one result shape
     for a check (`cad kicad_pcb drc`), a safety guarantee (an edit that saves only when its block
@@ -361,7 +369,12 @@ renumbers the list and every citation in the same change.
     imports it, its command line (through `cad run` where an extra installs it), its app in the
     person's hands. So cad has no command that only passes arguments on, no helper that renames a
     tool's function, and no code that rebuilds from a tool's own folders and caches what the tool
-    exports: a skill teaches the tool's way instead.
+    exports: a skill teaches the tool's way instead. The one exception is a GSL model's `cad gsl skill`
+    and `cad gsl eval`, which are `gsl skill` and `gsl eval` as they are (the registry's
+    `Operation.command`). What they add is cad's own name: an agent reaches gsl's reference and its
+    field queries without running a program cad fetches by its name (`cad run gsl ...`), which a
+    review of an agent's instructions refuses as a download-and-run command. `cad run gsl ...` is
+    still all of gsl.
     *Pressure-test*: delete the helper and write what a skill would say in its place. If that is the
     tool's own command or call and nothing is lost, the helper was a wrapper. `flat_pattern` and the
     five helpers beside it were: each gave what build123d's own `Plane.to_local_coords`, `offset` and

@@ -621,7 +621,7 @@ test('an STL cut short draws the triangles it holds, and a warning says how many
   await card.waitFor();
   assert.match(await card.innerText(), /Part of this model may be missing[\s\S]*“\/models\/cut\.stl” holds 10 of the 12 triangles its header counts/);
   // Nothing to retry or report: the same bytes read the same triangles.
-  for (const name of ['Retry', 'Report Issue']) assert.equal(await card.getByRole('button', { name, exact: true }).count(), 0, `no ${name}`);
+  for (const name of ['Retry', 'Report bug']) assert.equal(await card.getByRole('button', { name, exact: true }).count(), 0, `no ${name}`);
   // The model is there to work on: its tools, and its one body in the Model tab.
   await meshTools(pane, STL_TOOLS);
   assert.equal(await modelRows(pane).count(), 1);

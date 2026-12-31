@@ -214,8 +214,8 @@ def as_docs() -> dict[str, Any]:
     tools = [{
         "name": name, "summary": INTEGRATIONS[name].summary,
         "usage": f"cad {name} <operation> FILE [options]",
-        "operations": [operation(INTEGRATIONS[name], op, integrations.build_parser(name, op), name)
-                       for op in integrations.operations_of(name)],
+        "operations": [operation(INTEGRATIONS[name], op.name, integrations.build_parser(name, op.name), name)
+                       for op in INTEGRATIONS[name].listed],
     } for name in cli.INTEGRATION_COMMANDS if not INTEGRATIONS[name].deprecated]  # as `cad --help` lists them
     commands = []
     # The dispatcher's own table, in its --help order, without the commands its --help never lists.

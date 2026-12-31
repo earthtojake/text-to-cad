@@ -144,7 +144,8 @@ served with its link left in the address bar (no redirect; `Referrer-Policy: no-
 page gives its address a link where it has none (`src/host/addressLink.js`, `GET /api/v1/local/link`:
 on load, and when shown or focused, whenever the address has none, or one an earlier release printed
 that has expired), so the
-address copied into another browser on this machine opens the same page. Programmatic clients send the link or the token as a Bearer header. Every route,
+address copied into another browser on this machine opens the same page. Behind `CAD_VIEWER_URL` the
+route issues no link (`{}`) and the page keeps its bare address. Programmatic clients send the link or the token as a Bearer header. Every route,
 including documents, requires one. The loopback Host check,
 cross-site POST guard and raw-file response headers remain. Binding `--host`
 off loopback exposes these same authenticated routes; anyone with a link or the cookie has
@@ -210,7 +211,7 @@ restarting an engine you own, then rerunning the launcher. Vite handles client H
 ## Export and job status
 
 **Export** is the last item of the file menu (the ⋯ beside the file's name, after Copy path, Copy
-link — this page's origin, the document's id and the link from `GET /api/v1/local/link`, on every
+link — this page's origin, any deployment sub-path, the document's id and the link from `GET /api/v1/local/link` (none behind `CAD_VIEWER_URL`: the bare page address), on every
 document — and Open in › Finder / File Explorer / File manager) of a STEP, XBF, held model (a model's document
 the engine holds), GLB, STL or 3MF page: a submenu of the formats that page's file writes, there at once, as nothing is
 inspected first. A held model's menu also has Copy path and Open in › Finder (File Explorer,
@@ -359,8 +360,8 @@ made of it, and a new version fetches only the parts it changed (the shared
 [loading](../../packages/ui/docs/loading.md) playbook). The
 viewport carries the opening as its one loading indicator, centred in it, and an update's status centred under
 the strip (a progress icon on mobile); an error is a card over the viewport whose Details keep the complete
-compiler output, whose Retry reloads only that file and whose Report Issue opens a
-new issue titled "Issue: ", labelled `bug`, filled in from the card. A failed update the
+compiler output, whose Retry reloads only that file and whose Report bug opens the
+feedback dialog on Bug with what the card says attached. A failed update the
 model survives can be dismissed, leaving the previous version to inspect.
 
 The page checks its session's `identityToken` every five seconds while it is seen, and at once when it is focused or
@@ -502,14 +503,16 @@ The Viewer has the one navbar every app shares (see
 [the host contract](../../packages/ui/docs/viewer-host.md#host-chrome-slots)): at the
 left the logo (the C mark, on the home and over a file alike), Home, a link to `/`; then the panel's toggle, then the
 open file's name (plain text, no glyph), with its ⋯ (Export, over a file that writes formats). On desktop layouts, Donate and Discord sit before the Settings cog. At every width the cog opens the person's settings (Theme and the model view's, Language — Automatic or a named language —, Telemetry,
-which community buttons show, and in About the version, a link to its release notes, Send feedback (a new issue
-titled "Feedback: "), GitHub and "Made by @…"), as in the CAD app, over a file and on the
-home alike.
+which community buttons show, and in About the version, a link to its release notes, Send feedback (the
+feedback dialog), GitHub and "Made by @…"), as in the CAD app, over a file and on the
+home alike. Send feedback and an error card's Report bug send the person's report through this host's `feedback`
+(`src/App.tsx`): the client's `feedback`, `POST /api/v1/feedback` to the Viewer's own server, which sends it on to
+the project's API ([backend](docs/backend.md)).
 At its right end the view portals Preview for a 3D file or a board;
 in Preview the navbar gives way to Preview's own bar. This host
 supplies the links (`src/host/viewerLinks.js`): its version (with its build's id,
-`v0.10.0-dev.b80844940`, for any build but the release's own), the GitHub (where new
-issues open) and Discord its build names (`VIEWER_GITHUB_URL`, `VIEWER_DISCORD_URL`);
+`v0.10.0-dev.b80844940`, for any build but the release's own), the GitHub and Discord its build names
+(`VIEWER_GITHUB_URL`, `VIEWER_DISCORD_URL`);
 links open in a new tab. Outermost at the navbar's right end, over a file and on the home, is the update button
 (`@cad/ui/update`) while a global install of cad is behind a newer release of its own major (`GET /api/v1/server`'s
 `cadUpdate`, read with the server's description in `main.tsx`, so it draws with the page, again when the person comes
@@ -521,7 +524,7 @@ server that comes back on the new release once nothing on it is unsaved (`reload
 the release it followed the update from across the reload (`host/followedUpdate.js`). An automatic update the page
 finds underway is followed the same way. A failed one, automatic or not, is the viewer's alert card, the one every
 error is said in (`CadViewer`'s `alert`, `useUpdate`'s), over a file and on the home, from the server's record (so
-through a reload too): why and what to do, Try again, Details with `cad update` and the update's log, Report Issue
+through a reload too): why and what to do, Try again, Details with `cad update` and the update's log, Report bug
 where the cause is cad's own. Its X puts it away on the server (`POST /api/v1/local/update {dismiss}`), so every page
 keeps it behind its icon in the navbar until another attempt begins. The project's notices for this cad
 (`cadNotices`, `cad_server/notices.py`) are said in the same card, one at a time, after a failure on screen: the
