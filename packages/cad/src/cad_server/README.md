@@ -93,8 +93,9 @@ cad_server/
   `cad gsl snapshot MODEL.gsl OUT.png` draws it as a GLB's still, both from the mesh kept by what made it. `cad
   gsl skill [NAME] [--grep TEXT]` and `cad gsl eval ASK.json` are `gsl skill` and `gsl eval` as they are, every
   word passed on and gsl's exit code the command's, run where `validate` runs; `cad run gsl ...` is all of `gsl`.
-- **Integrations**, for a tool's own files that are no document type: `cad mujoco check MODEL.xml` and `cad
-  orcaslicer thumbnails PLATE.gcode --image PICTURE.png` (`cli/integrations.py`). `cad orcaslicer
+- **Integrations**, for the files that are no document type, a tool's own or ones its tool reads: `cad mujoco
+  check MODEL.xml`, `cad orcaslicer thumbnails PLATE.gcode --image PICTURE.png` and `cad pdfminer read
+  SHEET.pdf`, a page of a drawing read back as data (`cli/integrations.py`). `cad orcaslicer
   presets|complete` are deprecated: unlisted, still run, and say so.
 - **The server**: `cad server start` starts it, detached, and says so; `cad server stop` stops it;
   `cad server status` says whether it runs, its release, its workers and what they build.

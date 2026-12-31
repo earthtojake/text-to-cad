@@ -13,7 +13,8 @@ An operation's options are its function's signature (``cad_server._internal.cli_
 in this process where this environment holds the integration (a checkout's; always, for an integration with no
 extra, whose code is the library's own), else in the integration's
 environment (``cad[<integration>]`` at this installation's release, made on first need:
-``cad_server._internal.integration_env``), through the library's runner of one operation.
+``cad_server._internal.integration_env``), through the library's runner of one operation, whose answer is made
+the function's own result again: so a result's fields are plain data, a path, or a tuple of them.
 """
 
 from __future__ import annotations
@@ -66,6 +67,23 @@ def _refuse_other_file(integration: str, operation: str, source: str) -> None:
         raise Failure(f"no such file: {source}", "not_found")
 
 
+def _result(verb: Callable[..., object], found: dict[str, object]) -> object:
+    """An operation's result, made again from the data its run in the integration's environment answered: the
+    dataclass its function returns, a path a ``Path`` again and a list the tuple it was."""
+    import dataclasses
+    import typing
+
+    made = typing.get_type_hints(verb)["return"]
+    hints = typing.get_type_hints(made)
+
+    def again(name: str, value: object) -> object:
+        if hints[name] is Path:
+            return Path(str(value))
+        return tuple(value) if isinstance(value, list) else value
+
+    return made(**{field.name: again(field.name, found[field.name]) for field in dataclasses.fields(made)})
+
+
 def _run(integration: str, operation: str) -> Callable[[list[str], str], int]:
     def run(argv: list[str], prog: str) -> int:
         from cad.results import CheckFinding, CheckResult
@@ -88,10 +106,12 @@ def _run(integration: str, operation: str) -> Callable[[list[str], str], int]:
         def said(line: str) -> None:
             print(f"{prog}: {line}", file=sys.stderr, flush=True)
 
-        def elsewhere() -> CheckResult:
+        def elsewhere() -> object:
             python = integration_env.environment(integration, said)
             found = integration_env.call(python, integration, operation,
                                          [str(Path(value).expanduser().resolve()) for value in positional], keywords)
+            if operation != "check":
+                return _result(verb, found)
             return CheckResult(ok=bool(found["ok"]), path=Path(found["path"]),
                                findings=tuple(CheckFinding(**finding) for finding in found.get("findings") or ()),
                                summary=str(found.get("summary") or ""), measurements=found.get("measurements") or {})
