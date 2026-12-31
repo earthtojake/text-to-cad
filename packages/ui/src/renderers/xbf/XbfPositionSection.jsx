@@ -10,6 +10,7 @@ import { SliderField } from "../kit/inspector/SliderField.jsx";
 import { DEFAULT_POSE_VALUE, KinematicsPoseRow, KinematicsResetRow, NO_PRESET_VALUE } from "../kit/inspector/kinematicsControls.jsx";
 import { useControlUsage } from "../../usage/controls.js";
 import { useI18n } from "@cad/ui/i18n";
+import XbfMachineRow from "./XbfMachineRow.jsx";
 
 // An engine document's Position: the view's panel's tab exactly as a STEP's is (the STEP
 // renderer's `PoseControlsSection.js` and `MotionControlsSection.js`, copied: one again at the
@@ -158,17 +159,20 @@ export function useXbfPose(kinematics) {
  *   ever — nothing that moves the model disables another (one motion at a time): an edit here first lets
  *   the motion go (`onRelease`, explicitly, so an edit that lands on the pose as built still frees it),
  *   then sets the pose, a slider from the frame it showed (nothing jumps), a named position or Reset outright.
+ *   While watching a machine, its readings own the pose and the joints are read-only.
  */
-export default function XbfPositionSection({ kinematics, motion = null, ...own }) {
+export default function XbfPositionSection({ kinematics, motion = null, machine = null, ...own }) {
   const frame = useMotionFrame(kinematics, motion);
-  if (!frame) return <PositionBody kinematics={kinematics} {...own} />;
+  // While a machine is watched it owns the pose: the joints show where it is, and take no edit.
+  const watched = Boolean(machine && machine.phase !== "idle");
+  if (!frame) return <PositionBody kinematics={kinematics} machine={machine} readOnly={watched} {...own} />;
   const atRest = xbfSamePose(frame, xbfPoseValues(kinematics));
   const takeOver = act => (...args) => { motion.onRelease?.(); return act?.(...args); };
-  return <PositionBody kinematics={kinematics} values={frame} couplings={xbfCouplingValues(kinematics, frame)}
+  return <PositionBody kinematics={kinematics} machine={machine} readOnly={watched} values={frame} couplings={xbfCouplingValues(kinematics, frame)}
     preset={atRest ? DEFAULT_POSE_VALUE : NO_PRESET_VALUE} onValues={takeOver(own.onValues)} onPreset={takeOver(own.onPreset)} onReset={takeOver(own.onReset)} />;
 }
 
-function PositionBody({ kinematics, values, couplings = null, preset, onValues, onPreset, onReset }) {
+function PositionBody({ kinematics, values, couplings = null, preset, onValues, onPreset, onReset, readOnly = false, machine = null }) {
   const routine = useContext(JointsMotionContext);
   const usage = useControlUsage();
   const { t } = useI18n();
@@ -192,7 +196,7 @@ function PositionBody({ kinematics, values, couplings = null, preset, onValues, 
   // A joint a person moves, counted once a drag (`usage/controls.js`).
   const slider = (control, currentValue, writeValue, title, rest = 0) => {
     const write = (...args) => { usage.changed("position_joint"); return writeValue(...args); };
-    return <SliderField key={control.id} label={control.label} labelTitle={title} name={control.label}
+    return <SliderField disabled={readOnly} key={control.id} label={control.label} labelTitle={title} name={control.label}
       text={`${formatControlNumber(currentValue)}${unitSuffix(control.unit)}`}
       onTextCommit={text => write(control, parseFileSheetNumberInput(text, { fallback: currentValue, min: control.min, max: control.max }))}
       textLabel={t("position.sliderValue", { name: control.label })}
@@ -208,11 +212,11 @@ function PositionBody({ kinematics, values, couplings = null, preset, onValues, 
     <div>
       {routine ? <>
         <div className="flex flex-col gap-1 pb-3" data-joints-motion="">
-          <AnimationControls runtime={routine.runtime} kind="motion" disabled={routine.disabled} />
+          <AnimationControls runtime={routine.runtime} kind="motion" disabled={readOnly || routine.disabled} />
         </div>
         <div className="border-t border-border pt-3" data-joints-rule="" />
       </> : null}
-      {posable ? <KinematicsPoseRow poses={poseNames.map(name => ({ value: name, label: name }))}
+      {posable && !readOnly ? <KinematicsPoseRow poses={poseNames.map(name => ({ value: name, label: name }))}
         activeValue={preset} onSelect={onPreset} onReset={onReset} /> : null}
       {coupled.map(control => slider(control, Number(shown[control.coupling]) || 0, couple,
         t("position.couples", { name: control.label, pairs: control.pairs.join(", ") })))}
@@ -224,7 +228,9 @@ function PositionBody({ kinematics, values, couplings = null, preset, onValues, 
       {/* What the document's mechanism cannot pose, and why. */}
       {[...unposable].map(([label, why]) => <FileSheetStatusText key={label}>{t("position.cannotPose", { name: label, reason: why })}</FileSheetStatusText>)}
       {others.map(text => <FileSheetStatusText key={text}>{text}</FileSheetStatusText>)}
-      {posable ? <KinematicsResetRow activeValue={preset} onReset={onReset}
+      {/* A machine's twin: its joints follow the machine a controller reports (`useMachineMirror.js`). */}
+      {machine?.available && !held?.runtime?.enabled ? <XbfMachineRow mirror={machine} /> : null}
+      {posable && !readOnly ? <KinematicsResetRow activeValue={preset} onReset={onReset}
         routine={routine ? { away: Boolean(held) && routineAway(held.runtime), reset: () => held.runtime.onRelease?.() } : null} /> : null}
     </div>
   </ToolPanel>;
