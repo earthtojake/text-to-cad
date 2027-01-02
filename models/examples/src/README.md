@@ -8,6 +8,7 @@ exports the two STEPs it reads.
 | --- | --- | --- |
 | `l_bracket.py` | — | L-bracket with gussets and a filleted transition (`lib/part_common.safe_fillet`) |
 | `electronics_enclosure_base.py` | — | Open-top enclosure with rounded corners and standoffs |
+| `build_plate_scraper.py` | — | Parametric one-piece FDM scraper: intersect a Bezier outline and thickness profile, with a vertical hanging hole (PLA) |
 | `basic_shape_mating_test_fixture.py` | — | Seven parts and a sub-assembly seated on a base plate by build123d joints |
 | `electronics_enclosure_base_import.py` | `STEP/electronics_enclosure_base.step`, `STEP/basic_shape_mating_test_fixture.step` (its `__main__` exports them) | The enclosure's and the fixture's STEP read back with `read_step` |
 | `electronics_enclosure_base_drawing.py` | `PDF/electronics_enclosure_base_drawing.pdf` | **Engineering drawing** (`@eng_drawing`) of the enclosure, calling its model: three views with hidden lines and centre marks, measured dimensions, hole callouts, title block. Build the enclosure first. |
